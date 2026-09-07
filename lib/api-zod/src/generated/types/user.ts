@@ -12,6 +12,12 @@ export interface User {
   /** @nullable */
   phone?: string | null;
   name: string;
+  /** @nullable */
+  firstName: string | null;
+  /** @nullable */
+  lastName: string | null;
+  /** @nullable */
+  defaultAddress: string | null;
   role: UserRole;
   createdAt: Date;
 }

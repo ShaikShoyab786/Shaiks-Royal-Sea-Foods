@@ -132,6 +132,41 @@ paths:
             application/json:
               schema:
                 $ref: "#/components/schemas/ErrorResponse"
+    patch:
+      operationId: updateMyProfile
+      tags: [auth]
+      summary: Complete or update the current customer profile
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/CustomerProfileInput"
+      responses:
+        "200":
+          description: Updated customer profile
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/User"
+        "400":
+          description: Invalid profile
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        "401":
+          description: Unauthorized
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        "403":
+          description: Customers only
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
 
   /products:
     get:
@@ -575,6 +610,8 @@ components:
       properties:
         phone:
           type: string
+          minLength: 10
+          maxLength: 16
       required:
         - phone
 
@@ -596,6 +633,7 @@ components:
           type: string
         otp:
           type: string
+          pattern: '^\d{6}$'
       required:
         - phone
         - otp
@@ -618,9 +656,12 @@ components:
           type: string
         user:
           $ref: "#/components/schemas/User"
+        needsProfile:
+          type: boolean
       required:
         - token
         - user
+        - needsProfile
 
     User:
       type: object
@@ -631,6 +672,12 @@ components:
           type: ["string", "null"]
         name:
           type: string
+        firstName:
+          type: ["string", "null"]
+        lastName:
+          type: ["string", "null"]
+        defaultAddress:
+          type: ["string", "null"]
         role:
           type: string
           enum: [customer, admin, executive]
@@ -640,8 +687,31 @@ components:
       required:
         - id
         - name
+        - firstName
+        - lastName
+        - defaultAddress
         - role
         - createdAt
+
+    CustomerProfileInput:
+      type: object
+      properties:
+        firstName:
+          type: string
+          minLength: 1
+          maxLength: 80
+        lastName:
+          type: string
+          minLength: 1
+          maxLength: 80
+        defaultAddress:
+          type: string
+          minLength: 5
+          maxLength: 500
+      required:
+        - firstName
+        - lastName
+        - defaultAddress
 
     Product:
       type: object

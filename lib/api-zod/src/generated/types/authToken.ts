@@ -10,4 +10,5 @@ import type { User } from './user';
 export interface AuthToken {
   token: string;
   user: User;
+  needsProfile: boolean;
 }

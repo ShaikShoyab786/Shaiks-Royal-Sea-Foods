@@ -19,8 +19,13 @@ export const HealthCheckResponse = zod.object({
 /**
  * @summary Send OTP to phone number
  */
+export const sendOtpBodyPhoneMin = 10;
+export const sendOtpBodyPhoneMax = 16;
+
+
+
 export const SendOtpBody = zod.object({
-  "phone": zod.string()
+  "phone": zod.string().min(sendOtpBodyPhoneMin).max(sendOtpBodyPhoneMax)
 })
 
 export const SendOtpResponse = zod.object({
@@ -32,9 +37,12 @@ export const SendOtpResponse = zod.object({
 /**
  * @summary Verify OTP and get auth token
  */
+export const verifyOtpBodyOtpRegExp = new RegExp('^\\d{6}$');
+
+
 export const VerifyOtpBody = zod.object({
   "phone": zod.string(),
-  "otp": zod.string()
+  "otp": zod.string().regex(verifyOtpBodyOtpRegExp)
 })
 
 export const VerifyOtpResponse = zod.object({
@@ -43,9 +51,13 @@ export const VerifyOtpResponse = zod.object({
   "id": zod.number(),
   "phone": zod.string().nullish(),
   "name": zod.string(),
+  "firstName": zod.string().nullable(),
+  "lastName": zod.string().nullable(),
+  "defaultAddress": zod.string().nullable(),
   "role": zod.enum(['customer', 'admin', 'executive']),
   "createdAt": zod.coerce.date()
-})
+}),
+  "needsProfile": zod.boolean()
 })
 
 
@@ -63,9 +75,13 @@ export const AdminLoginResponse = zod.object({
   "id": zod.number(),
   "phone": zod.string().nullish(),
   "name": zod.string(),
+  "firstName": zod.string().nullable(),
+  "lastName": zod.string().nullable(),
+  "defaultAddress": zod.string().nullable(),
   "role": zod.enum(['customer', 'admin', 'executive']),
   "createdAt": zod.coerce.date()
-})
+}),
+  "needsProfile": zod.boolean()
 })
 
 
@@ -76,6 +92,39 @@ export const GetMeResponse = zod.object({
   "id": zod.number(),
   "phone": zod.string().nullish(),
   "name": zod.string(),
+  "firstName": zod.string().nullable(),
+  "lastName": zod.string().nullable(),
+  "defaultAddress": zod.string().nullable(),
+  "role": zod.enum(['customer', 'admin', 'executive']),
+  "createdAt": zod.coerce.date()
+})
+
+
+/**
+ * @summary Complete or update the current customer profile
+ */
+export const updateMyProfileBodyFirstNameMax = 80;
+
+export const updateMyProfileBodyLastNameMax = 80;
+
+export const updateMyProfileBodyDefaultAddressMin = 5;
+export const updateMyProfileBodyDefaultAddressMax = 500;
+
+
+
+export const UpdateMyProfileBody = zod.object({
+  "firstName": zod.string().min(1).max(updateMyProfileBodyFirstNameMax),
+  "lastName": zod.string().min(1).max(updateMyProfileBodyLastNameMax),
+  "defaultAddress": zod.string().min(updateMyProfileBodyDefaultAddressMin).max(updateMyProfileBodyDefaultAddressMax)
+})
+
+export const UpdateMyProfileResponse = zod.object({
+  "id": zod.number(),
+  "phone": zod.string().nullish(),
+  "name": zod.string(),
+  "firstName": zod.string().nullable(),
+  "lastName": zod.string().nullable(),
+  "defaultAddress": zod.string().nullable(),
   "role": zod.enum(['customer', 'admin', 'executive']),
   "createdAt": zod.coerce.date()
 })

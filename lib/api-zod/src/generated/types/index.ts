@@ -8,6 +8,7 @@
 
 export * from './adminLoginInput';
 export * from './authToken';
+export * from './customerProfileInput';
 export * from './dailyReport';
 export * from './errorResponse';
 export * from './executive';

@@ -7,5 +7,9 @@
  */
 
 export interface OtpRequest {
+  /**
+     * @minLength 10
+     * @maxLength 16
+     */
   phone: string;
 }

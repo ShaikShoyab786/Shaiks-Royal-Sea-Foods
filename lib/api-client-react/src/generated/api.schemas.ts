@@ -14,6 +14,10 @@ export interface ErrorResponse {
 }
 
 export interface OtpRequest {
+  /**
+     * @minLength 10
+     * @maxLength 16
+     */
   phone: string;
 }
 
@@ -24,6 +28,7 @@ export interface OtpResponse {
 
 export interface OtpVerify {
   phone: string;
+  /** @pattern ^\d{6}$ */
   otp: string;
 }
 
@@ -46,6 +51,12 @@ export interface User {
   /** @nullable */
   phone?: string | null;
   name: string;
+  /** @nullable */
+  firstName: string | null;
+  /** @nullable */
+  lastName: string | null;
+  /** @nullable */
+  defaultAddress: string | null;
   role: UserRole;
   createdAt: string;
 }
@@ -53,6 +64,25 @@ export interface User {
 export interface AuthToken {
   token: string;
   user: User;
+  needsProfile: boolean;
+}
+
+export interface CustomerProfileInput {
+  /**
+     * @minLength 1
+     * @maxLength 80
+     */
+  firstName: string;
+  /**
+     * @minLength 1
+     * @maxLength 80
+     */
+  lastName: string;
+  /**
+     * @minLength 5
+     * @maxLength 500
+     */
+  defaultAddress: string;
 }
 
 export interface Product {

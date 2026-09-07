@@ -8,5 +8,6 @@
 
 export interface OtpVerify {
   phone: string;
+  /** @pattern ^\d{6}$ */
   otp: string;
 }
