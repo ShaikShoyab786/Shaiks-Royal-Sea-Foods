@@ -40,6 +40,11 @@ export async function sendOtpEmail(email: string, otp: string): Promise<void> {
   }
 
   if (!response.ok) {
+    if (response.status === 403) {
+      throw new EmailDeliveryError(
+        "Resend only allows the account owner with its test sender. Verify a sending domain and set OTP_FROM_EMAIL before sending customer OTPs.",
+      );
+    }
     throw new EmailDeliveryError(`Email provider returned status ${response.status}`);
   }
 }

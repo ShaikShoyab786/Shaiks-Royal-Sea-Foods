@@ -158,7 +158,7 @@ router.post("/auth/send-otp", async (req, res): Promise<void> => {
     }
     if (error instanceof EmailDeliveryError) {
       req.log.error({ err: error, portal }, "Email OTP request failed");
-      res.status(502).json({ error: "Could not send the email. Please try again" });
+      res.status(502).json({ error: error.message });
       return;
     }
     throw error;
