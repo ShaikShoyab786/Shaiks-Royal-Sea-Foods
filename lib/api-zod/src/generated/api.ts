@@ -17,15 +17,17 @@ export const HealthCheckResponse = zod.object({
 
 
 /**
- * @summary Send OTP to phone number
+ * @summary Send OTP to an email address
  */
-export const sendOtpBodyPhoneMin = 10;
-export const sendOtpBodyPhoneMax = 16;
+export const sendOtpBodyEmailMax = 254;
 
+
+export const sendOtpBodyEmailRegExp = new RegExp('^[^\\s@]+@[^\\s@]+\\.[^\\s@]+$');
 
 
 export const SendOtpBody = zod.object({
-  "phone": zod.string().min(sendOtpBodyPhoneMin).max(sendOtpBodyPhoneMax)
+  "email": zod.string().max(sendOtpBodyEmailMax).regex(sendOtpBodyEmailRegExp),
+  "portal": zod.enum(['customer', 'executive'])
 })
 
 export const SendOtpResponse = zod.object({
@@ -37,18 +39,27 @@ export const SendOtpResponse = zod.object({
 /**
  * @summary Verify OTP and get auth token
  */
+export const verifyOtpBodyEmailMax = 254;
+
+
+export const verifyOtpBodyEmailRegExp = new RegExp('^[^\\s@]+@[^\\s@]+\\.[^\\s@]+$');
 export const verifyOtpBodyOtpRegExp = new RegExp('^\\d{6}$');
 
 
 export const VerifyOtpBody = zod.object({
-  "phone": zod.string(),
-  "otp": zod.string().regex(verifyOtpBodyOtpRegExp)
+  "email": zod.string().max(verifyOtpBodyEmailMax).regex(verifyOtpBodyEmailRegExp),
+  "otp": zod.string().regex(verifyOtpBodyOtpRegExp),
+  "portal": zod.enum(['customer', 'executive'])
 })
+
+export const verifyOtpResponseUserEmailRegExp = new RegExp('^[^\\s@]+@[^\\s@]+\\.[^\\s@]+$');
+
 
 export const VerifyOtpResponse = zod.object({
   "token": zod.string(),
   "user": zod.object({
   "id": zod.number(),
+  "email": zod.string().regex(verifyOtpResponseUserEmailRegExp).nullable(),
   "phone": zod.string().nullish(),
   "name": zod.string(),
   "firstName": zod.string().nullable(),
@@ -69,10 +80,14 @@ export const AdminLoginBody = zod.object({
   "password": zod.string()
 })
 
+export const adminLoginResponseUserEmailRegExp = new RegExp('^[^\\s@]+@[^\\s@]+\\.[^\\s@]+$');
+
+
 export const AdminLoginResponse = zod.object({
   "token": zod.string(),
   "user": zod.object({
   "id": zod.number(),
+  "email": zod.string().regex(adminLoginResponseUserEmailRegExp).nullable(),
   "phone": zod.string().nullish(),
   "name": zod.string(),
   "firstName": zod.string().nullable(),
@@ -88,8 +103,12 @@ export const AdminLoginResponse = zod.object({
 /**
  * @summary Get current user info
  */
+export const getMeResponseEmailRegExp = new RegExp('^[^\\s@]+@[^\\s@]+\\.[^\\s@]+$');
+
+
 export const GetMeResponse = zod.object({
   "id": zod.number(),
+  "email": zod.string().regex(getMeResponseEmailRegExp).nullable(),
   "phone": zod.string().nullish(),
   "name": zod.string(),
   "firstName": zod.string().nullable(),
@@ -107,6 +126,9 @@ export const updateMyProfileBodyFirstNameMax = 80;
 
 export const updateMyProfileBodyLastNameMax = 80;
 
+export const updateMyProfileBodyPhoneMin = 10;
+export const updateMyProfileBodyPhoneMax = 16;
+
 export const updateMyProfileBodyDefaultAddressMin = 5;
 export const updateMyProfileBodyDefaultAddressMax = 500;
 
@@ -115,11 +137,18 @@ export const updateMyProfileBodyDefaultAddressMax = 500;
 export const UpdateMyProfileBody = zod.object({
   "firstName": zod.string().min(1).max(updateMyProfileBodyFirstNameMax),
   "lastName": zod.string().min(1).max(updateMyProfileBodyLastNameMax),
+  "phone": zod.string().min(updateMyProfileBodyPhoneMin).max(updateMyProfileBodyPhoneMax),
   "defaultAddress": zod.string().min(updateMyProfileBodyDefaultAddressMin).max(updateMyProfileBodyDefaultAddressMax)
 })
 
+export const updateMyProfileResponseUserEmailRegExp = new RegExp('^[^\\s@]+@[^\\s@]+\\.[^\\s@]+$');
+
+
 export const UpdateMyProfileResponse = zod.object({
+  "token": zod.string(),
+  "user": zod.object({
   "id": zod.number(),
+  "email": zod.string().regex(updateMyProfileResponseUserEmailRegExp).nullable(),
   "phone": zod.string().nullish(),
   "name": zod.string(),
   "firstName": zod.string().nullable(),
@@ -127,6 +156,8 @@ export const UpdateMyProfileResponse = zod.object({
   "defaultAddress": zod.string().nullable(),
   "role": zod.enum(['customer', 'admin', 'executive']),
   "createdAt": zod.coerce.date()
+}),
+  "needsProfile": zod.boolean()
 })
 
 
@@ -582,9 +613,13 @@ export const MarkCashCollectedResponse = zod.object({
 /**
  * @summary List all field executives (admin)
  */
+export const listExecutivesResponseEmailRegExp = new RegExp('^[^\\s@]+@[^\\s@]+\\.[^\\s@]+$');
+
+
 export const ListExecutivesResponseItem = zod.object({
   "id": zod.number(),
   "name": zod.string(),
+  "email": zod.string().regex(listExecutivesResponseEmailRegExp).nullable(),
   "phone": zod.string(),
   "isActive": zod.boolean(),
   "todayDeliveries": zod.number(),
@@ -598,14 +633,22 @@ export const ListExecutivesResponse = zod.array(ListExecutivesResponseItem)
 /**
  * @summary Add a new field executive (admin)
  */
+export const createExecutiveBodyEmailRegExp = new RegExp('^[^\\s@]+@[^\\s@]+\\.[^\\s@]+$');
+
+
 export const CreateExecutiveBody = zod.object({
   "name": zod.string(),
+  "email": zod.string().regex(createExecutiveBodyEmailRegExp),
   "phone": zod.string()
 })
+
+export const createExecutiveResponseEmailRegExp = new RegExp('^[^\\s@]+@[^\\s@]+\\.[^\\s@]+$');
+
 
 export const CreateExecutiveResponse = zod.object({
   "id": zod.number(),
   "name": zod.string(),
+  "email": zod.string().regex(createExecutiveResponseEmailRegExp).nullable(),
   "phone": zod.string(),
   "isActive": zod.boolean(),
   "todayDeliveries": zod.number(),

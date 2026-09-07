@@ -13,12 +13,21 @@ export interface ErrorResponse {
   error: string;
 }
 
+export type OtpRequestPortal = typeof OtpRequestPortal[keyof typeof OtpRequestPortal];
+
+
+export const OtpRequestPortal = {
+  customer: 'customer',
+  executive: 'executive',
+} as const;
+
 export interface OtpRequest {
   /**
-     * @minLength 10
-     * @maxLength 16
+     * @maxLength 254
+     * @pattern ^[^\s@]+@[^\s@]+\.[^\s@]+$
      */
-  phone: string;
+  email: string;
+  portal: OtpRequestPortal;
 }
 
 export interface OtpResponse {
@@ -26,10 +35,23 @@ export interface OtpResponse {
   expiresIn: number;
 }
 
+export type OtpVerifyPortal = typeof OtpVerifyPortal[keyof typeof OtpVerifyPortal];
+
+
+export const OtpVerifyPortal = {
+  customer: 'customer',
+  executive: 'executive',
+} as const;
+
 export interface OtpVerify {
-  phone: string;
+  /**
+     * @maxLength 254
+     * @pattern ^[^\s@]+@[^\s@]+\.[^\s@]+$
+     */
+  email: string;
   /** @pattern ^\d{6}$ */
   otp: string;
+  portal: OtpVerifyPortal;
 }
 
 export interface AdminLoginInput {
@@ -48,6 +70,11 @@ export const UserRole = {
 
 export interface User {
   id: number;
+  /**
+     * @nullable
+     * @pattern ^[^\s@]+@[^\s@]+\.[^\s@]+$
+     */
+  email: string | null;
   /** @nullable */
   phone?: string | null;
   name: string;
@@ -78,6 +105,11 @@ export interface CustomerProfileInput {
      * @maxLength 80
      */
   lastName: string;
+  /**
+     * @minLength 10
+     * @maxLength 16
+     */
+  phone: string;
   /**
      * @minLength 5
      * @maxLength 500
@@ -246,6 +278,11 @@ export interface OrderStatusUpdate {
 export interface Executive {
   id: number;
   name: string;
+  /**
+     * @nullable
+     * @pattern ^[^\s@]+@[^\s@]+\.[^\s@]+$
+     */
+  email: string | null;
   phone: string;
   isActive: boolean;
   todayDeliveries: number;
@@ -256,6 +293,8 @@ export interface Executive {
 
 export interface ExecutiveInput {
   name: string;
+  /** @pattern ^[^\s@]+@[^\s@]+\.[^\s@]+$ */
+  email: string;
   phone: string;
 }
 

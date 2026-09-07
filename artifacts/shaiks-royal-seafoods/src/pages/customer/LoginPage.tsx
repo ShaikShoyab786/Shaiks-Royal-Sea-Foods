@@ -17,11 +17,11 @@ import { Input } from '@/components/ui/input';
 import { Textarea } from '@/components/ui/textarea';
 import { Form, FormControl, FormField, FormItem, FormLabel, FormMessage } from '@/components/ui/form';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
-import { Loader2, Phone, ShieldCheck, UserRound } from 'lucide-react';
+import { Loader2, Mail, Phone, ShieldCheck, UserRound } from 'lucide-react';
 import { useRequireNoAuth } from '@/hooks/useAuthGuard';
 
-const phoneSchema = z.object({
-  phone: z.string().regex(/^\+?[1-9]\d{9,14}$/, 'Enter a valid phone number (e.g. +919999999999)'),
+const emailSchema = z.object({
+  email: z.string().trim().email('Enter a valid email address'),
 });
 
 const otpSchema = z.object({
@@ -31,6 +31,7 @@ const otpSchema = z.object({
 const profileSchema = z.object({
   firstName: z.string().trim().min(1, 'First name is required').max(80),
   lastName: z.string().trim().min(1, 'Last name is required').max(80),
+  phone: z.string().regex(/^\+?[1-9]\d{9,14}$/, 'Enter a valid phone number (e.g. +919999999999)'),
   defaultAddress: z.string().trim().min(5, 'Enter your complete delivery address').max(500),
 });
 
@@ -38,8 +39,8 @@ export default function LoginPage() {
   useRequireNoAuth();
   const [, setLocation] = useLocation();
   const { setAuth } = useAuthStore();
-  const [step, setStep] = useState<'phone' | 'otp' | 'profile'>('phone');
-  const [phoneNumber, setPhoneNumber] = useState('');
+  const [step, setStep] = useState<'email' | 'otp' | 'profile'>('email');
+  const [emailAddress, setEmailAddress] = useState('');
   const [pendingAuth, setPendingAuth] = useState<AuthToken | null>(null);
 
   const sendOtpMutation = useSendOtp();
@@ -50,9 +51,9 @@ export default function LoginPage() {
       : undefined,
   });
 
-  const phoneForm = useForm<z.infer<typeof phoneSchema>>({
-    resolver: zodResolver(phoneSchema),
-    defaultValues: { phone: '' },
+  const emailForm = useForm<z.infer<typeof emailSchema>>({
+    resolver: zodResolver(emailSchema),
+    defaultValues: { email: '' },
   });
 
   const otpForm = useForm<z.infer<typeof otpSchema>>({
@@ -62,15 +63,15 @@ export default function LoginPage() {
 
   const profileForm = useForm<z.infer<typeof profileSchema>>({
     resolver: zodResolver(profileSchema),
-    defaultValues: { firstName: '', lastName: '', defaultAddress: '' },
+    defaultValues: { firstName: '', lastName: '', phone: '', defaultAddress: '' },
   });
 
-  const onPhoneSubmit = (values: z.infer<typeof phoneSchema>) => {
+  const onEmailSubmit = (values: z.infer<typeof emailSchema>) => {
     sendOtpMutation.mutate(
-      { data: { phone: values.phone } },
+      { data: { email: values.email, portal: 'customer' } },
       {
         onSuccess: (res) => {
-          setPhoneNumber(values.phone);
+          setEmailAddress(values.email);
           setStep('otp');
           toast.success(res.message || 'OTP sent successfully');
         },
@@ -83,13 +84,13 @@ export default function LoginPage() {
 
   const onOtpSubmit = (values: z.infer<typeof otpSchema>) => {
     verifyOtpMutation.mutate(
-      { data: { phone: phoneNumber, otp: values.otp } },
+      { data: { email: emailAddress, otp: values.otp, portal: 'customer' } },
       {
         onSuccess: (res) => {
           if (res.user.role === 'customer' && res.needsProfile) {
             setPendingAuth(res);
             setStep('profile');
-            toast.success('Mobile number verified');
+            toast.success('Email address verified');
             return;
           }
 
@@ -109,7 +110,7 @@ export default function LoginPage() {
   const onProfileSubmit = (values: z.infer<typeof profileSchema>) => {
     if (!pendingAuth) {
       toast.error('Your verification session has expired. Please start again.');
-      setStep('phone');
+      setStep('email');
       return;
     }
 
@@ -117,8 +118,8 @@ export default function LoginPage() {
       { data: values },
       {
         onSuccess: (user) => {
-          setAuth(pendingAuth.token, user);
-          toast.success(`Welcome, ${user.firstName || values.firstName}!`);
+          setAuth(user.token, user.user);
+          toast.success(`Welcome, ${user.user.firstName || values.firstName}!`);
           setLocation('/products');
         },
         onError: (err: any) => {
@@ -128,19 +129,19 @@ export default function LoginPage() {
     );
   };
 
-  const resetToPhone = () => {
+  const resetToEmail = () => {
     setPendingAuth(null);
-    setPhoneNumber('');
+    setEmailAddress('');
     otpForm.reset();
     profileForm.reset();
-    setStep('phone');
+    setStep('email');
   };
 
   const title = step === 'profile' ? 'Complete Your Profile' : 'Welcome Back';
-  const description = step === 'phone'
-    ? 'Enter your mobile number to access the royal portal'
+  const description = step === 'email'
+    ? 'Enter your email address to access the royal portal'
     : step === 'otp'
-      ? `Enter the 6-digit code sent to ${phoneNumber}`
+      ? `Enter the 6-digit code sent to ${emailAddress}`
       : 'Just a few details before your first order';
 
   return (
@@ -154,8 +155,8 @@ export default function LoginPage() {
         <Card className="w-full max-w-md border-primary/20 shadow-2xl bg-card/80 backdrop-blur-xl">
           <CardHeader className="text-center space-y-4 pb-8">
             <div className="mx-auto w-16 h-16 rounded-full bg-primary/10 flex items-center justify-center border border-primary/20 mb-2">
-              {step === 'phone'
-                ? <Phone className="h-8 w-8 text-primary" />
+              {step === 'email'
+                ? <Mail className="h-8 w-8 text-primary" />
                 : step === 'otp'
                   ? <ShieldCheck className="h-8 w-8 text-primary" />
                   : <UserRound className="h-8 w-8 text-primary" />}
@@ -164,17 +165,17 @@ export default function LoginPage() {
             <CardDescription className="text-base">{description}</CardDescription>
           </CardHeader>
           <CardContent>
-            {step === 'phone' ? (
-              <Form {...phoneForm}>
-                <form onSubmit={phoneForm.handleSubmit(onPhoneSubmit)} className="space-y-6">
+            {step === 'email' ? (
+              <Form {...emailForm}>
+                <form onSubmit={emailForm.handleSubmit(onEmailSubmit)} className="space-y-6">
                   <FormField
-                    control={phoneForm.control}
-                    name="phone"
+                    control={emailForm.control}
+                    name="email"
                     render={({ field }) => (
                       <FormItem>
-                        <FormLabel>Phone Number</FormLabel>
+                        <FormLabel>Email Address</FormLabel>
                         <FormControl>
-                          <Input placeholder="+91 99999 99999" className="h-12 text-lg bg-background/50 focus-visible:ring-primary" {...field} />
+                          <Input type="email" autoComplete="email" placeholder="you@example.com" className="h-12 text-lg bg-background/50 focus-visible:ring-primary" {...field} />
                         </FormControl>
                         <FormMessage />
                       </FormItem>
@@ -224,9 +225,9 @@ export default function LoginPage() {
                       type="button" 
                       variant="ghost" 
                       className="text-muted-foreground hover:text-primary"
-                      onClick={resetToPhone}
+                      onClick={resetToEmail}
                     >
-                      Change Phone Number
+                      Change Email Address
                     </Button>
                   </div>
                 </form>
@@ -264,11 +265,28 @@ export default function LoginPage() {
                   </div>
 
                   <FormItem>
-                    <FormLabel>Verified Mobile Number</FormLabel>
+                    <FormLabel>Verified Email Address</FormLabel>
                     <FormControl>
-                      <Input value={phoneNumber} readOnly className="h-11 bg-secondary/20 text-muted-foreground" />
+                      <Input value={emailAddress} readOnly className="h-11 bg-secondary/20 text-muted-foreground" />
                     </FormControl>
                   </FormItem>
+
+                  <FormField
+                    control={profileForm.control}
+                    name="phone"
+                    render={({ field }) => (
+                      <FormItem>
+                        <FormLabel>Mobile Number for Delivery</FormLabel>
+                        <FormControl>
+                          <div className="relative">
+                            <Phone className="absolute left-3 top-3 h-4 w-4 text-muted-foreground" />
+                            <Input autoComplete="tel" placeholder="+91 99999 99999" className="h-11 pl-10 bg-background/50 focus-visible:ring-primary" {...field} />
+                          </div>
+                        </FormControl>
+                        <FormMessage />
+                      </FormItem>
+                    )}
+                  />
 
                   <FormField
                     control={profileForm.control}

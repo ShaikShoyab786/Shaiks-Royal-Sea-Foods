@@ -10,10 +10,12 @@ description: Full-stack frozen seafood delivery app for Vijayawada — 3 portals
 - `lib/api-client-react` — Orval-generated React Query hooks, uses `setAuthTokenGetter` from `custom-fetch.ts`
 - `lib/api-zod` — Orval-generated Zod schemas
 
-## Auth
-- Customer/Executive: Phone OTP (`/api/auth/send-otp` + `/api/auth/verify-otp`) — OTP returned in response body (dev demo, no SMS)
-- Admin: username=`admin`, password=`admin123`, login at `/admin/login` → `POST /api/auth/admin/login`
-- JWT stored in `localStorage` under key `auth_token`; `setAuthTokenGetter(() => localStorage.getItem('auth_token'))` called in main.tsx
+## Authentication decision
+Customer and field-executive login uses verified email OTP through Resend while preserving custom JWT sessions. Phone is an unverified delivery/contact field; admin login remains separate.
+
+**Why:** Email avoids Indian DLT onboarding and SMS verification costs while retaining the existing role-based session architecture.
+
+**How to apply:** New customer and executive identity work should treat normalized email as the verified login identifier and never infer account ownership from a submitted phone number.
 
 ## Key Decisions
 - `deliveryDate` is `zod.coerce.date()` in generated schema — must convert to `YYYY-MM-DD` string before DB insert in orders route

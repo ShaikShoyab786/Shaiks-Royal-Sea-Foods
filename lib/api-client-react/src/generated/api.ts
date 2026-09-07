@@ -160,7 +160,7 @@ export const getSendOtpUrl = () => {
 }
 
 /**
- * @summary Send OTP to phone number
+ * @summary Send OTP to an email address
  */
 export const sendOtp = async (otpRequest: OtpRequest, options?: RequestInit): Promise<OtpResponse> => {
 
@@ -209,7 +209,7 @@ const {mutation: mutationOptions, request: requestOptions} = options ?
     export type SendOtpMutationError = ErrorType<ErrorResponse>
 
     /**
- * @summary Send OTP to phone number
+ * @summary Send OTP to an email address
  */
 export const useSendOtp = <TError = ErrorType<ErrorResponse>,
     TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof sendOtp>>, TError,{data: BodyType<OtpRequest>}, TContext>, request?: SecondParameter<typeof customFetch>}
@@ -452,9 +452,9 @@ export const getUpdateMyProfileUrl = () => {
 /**
  * @summary Complete or update the current customer profile
  */
-export const updateMyProfile = async (customerProfileInput: CustomerProfileInput, options?: RequestInit): Promise<User> => {
+export const updateMyProfile = async (customerProfileInput: CustomerProfileInput, options?: RequestInit): Promise<AuthToken> => {
 
-  return customFetch<User>(getUpdateMyProfileUrl(),
+  return customFetch<AuthToken>(getUpdateMyProfileUrl(),
   {
     ...options,
     method: 'PATCH',

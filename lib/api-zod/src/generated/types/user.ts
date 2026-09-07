@@ -9,6 +9,11 @@ import type { UserRole } from './userRole';
 
 export interface User {
   id: number;
+  /**
+     * @nullable
+     * @pattern ^[^\s@]+@[^\s@]+\.[^\s@]+$
+     */
+  email: string | null;
   /** @nullable */
   phone?: string | null;
   name: string;

@@ -18,6 +18,11 @@ export interface CustomerProfileInput {
      */
   lastName: string;
   /**
+     * @minLength 10
+     * @maxLength 16
+     */
+  phone: string;
+  /**
      * @minLength 5
      * @maxLength 500
      */

@@ -5,6 +5,9 @@ import router from "./routes";
 import { logger } from "./lib/logger";
 
 const app: Express = express();
+// Replit's preview/deployment proxy is the only trusted hop. This makes req.ip
+// use the proxy-provided client address without trusting arbitrary forwarded hops.
+app.set("trust proxy", 1);
 
 app.use(
   pinoHttp({

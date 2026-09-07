@@ -5,11 +5,13 @@
  * Shaik's Royal Sea Foods API
  * OpenAPI spec version: 0.1.0
  */
+import type { OtpRequestPortal } from './otpRequestPortal';
 
 export interface OtpRequest {
   /**
-     * @minLength 10
-     * @maxLength 16
+     * @maxLength 254
+     * @pattern ^[^\s@]+@[^\s@]+\.[^\s@]+$
      */
-  phone: string;
+  email: string;
+  portal: OtpRequestPortal;
 }

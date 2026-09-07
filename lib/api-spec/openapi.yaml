@@ -43,7 +43,7 @@ paths:
     post:
       operationId: sendOtp
       tags: [auth]
-      summary: Send OTP to phone number
+      summary: Send OTP to an email address
       requestBody:
         required: true
         content:
@@ -58,7 +58,7 @@ paths:
               schema:
                 $ref: "#/components/schemas/OtpResponse"
         "400":
-          description: Invalid phone
+          description: Invalid email
           content:
             application/json:
               schema:
@@ -144,11 +144,11 @@ paths:
               $ref: "#/components/schemas/CustomerProfileInput"
       responses:
         "200":
-          description: Updated customer profile
+          description: Updated customer profile and refreshed session
           content:
             application/json:
               schema:
-                $ref: "#/components/schemas/User"
+                $ref: "#/components/schemas/AuthToken"
         "400":
           description: Invalid profile
           content:
@@ -608,12 +608,16 @@ components:
     OtpRequest:
       type: object
       properties:
-        phone:
+        email:
           type: string
-          minLength: 10
-          maxLength: 16
+          pattern: '^[^\s@]+@[^\s@]+\.[^\s@]+$'
+          maxLength: 254
+        portal:
+          type: string
+          enum: [customer, executive]
       required:
-        - phone
+        - email
+        - portal
 
     OtpResponse:
       type: object
@@ -629,14 +633,20 @@ components:
     OtpVerify:
       type: object
       properties:
-        phone:
+        email:
           type: string
+          pattern: '^[^\s@]+@[^\s@]+\.[^\s@]+$'
+          maxLength: 254
         otp:
           type: string
           pattern: '^\d{6}$'
+        portal:
+          type: string
+          enum: [customer, executive]
       required:
-        - phone
+        - email
         - otp
+        - portal
 
     AdminLoginInput:
       type: object
@@ -668,6 +678,9 @@ components:
       properties:
         id:
           type: integer
+        email:
+          type: ["string", "null"]
+          pattern: '^[^\s@]+@[^\s@]+\.[^\s@]+$'
         phone:
           type: ["string", "null"]
         name:
@@ -686,6 +699,7 @@ components:
           format: date-time
       required:
         - id
+        - email
         - name
         - firstName
         - lastName
@@ -704,6 +718,10 @@ components:
           type: string
           minLength: 1
           maxLength: 80
+        phone:
+          type: string
+          minLength: 10
+          maxLength: 16
         defaultAddress:
           type: string
           minLength: 5
@@ -711,6 +729,7 @@ components:
       required:
         - firstName
         - lastName
+        - phone
         - defaultAddress
 
     Product:
@@ -989,6 +1008,9 @@ components:
           type: integer
         name:
           type: string
+        email:
+          type: ["string", "null"]
+          pattern: '^[^\s@]+@[^\s@]+\.[^\s@]+$'
         phone:
           type: string
         isActive:
@@ -1005,6 +1027,7 @@ components:
       required:
         - id
         - name
+        - email
         - phone
         - isActive
         - todayDeliveries
@@ -1017,10 +1040,14 @@ components:
       properties:
         name:
           type: string
+        email:
+          type: string
+          pattern: '^[^\s@]+@[^\s@]+\.[^\s@]+$'
         phone:
           type: string
       required:
         - name
+        - email
         - phone
 
     DailyReport:

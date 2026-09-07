@@ -10,11 +10,11 @@ import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Form, FormControl, FormField, FormItem, FormLabel, FormMessage } from '@/components/ui/form';
 import { Card, CardContent, CardHeader, CardTitle, CardDescription } from '@/components/ui/card';
-import { Loader2, Truck, Navigation } from 'lucide-react';
+import { Loader2, Truck, Navigation, Mail } from 'lucide-react';
 import { useRequireNoAuth } from '@/hooks/useAuthGuard';
 
-const phoneSchema = z.object({
-  phone: z.string().regex(/^\+?[1-9]\d{9,14}$/, 'Enter a valid phone number (e.g. +919999999999)'),
+const emailSchema = z.object({
+  email: z.string().trim().email('Enter a valid email address'),
 });
 
 const otpSchema = z.object({
@@ -25,15 +25,15 @@ export default function ExecutiveLoginPage() {
   useRequireNoAuth('/executive');
   const [, setLocation] = useLocation();
   const { setAuth } = useAuthStore();
-  const [step, setStep] = useState<'phone' | 'otp'>('phone');
-  const [phoneNumber, setPhoneNumber] = useState('');
+  const [step, setStep] = useState<'email' | 'otp'>('email');
+  const [emailAddress, setEmailAddress] = useState('');
 
   const sendOtpMutation = useSendOtp();
   const verifyOtpMutation = useVerifyOtp();
 
-  const phoneForm = useForm<z.infer<typeof phoneSchema>>({
-    resolver: zodResolver(phoneSchema),
-    defaultValues: { phone: '' },
+  const emailForm = useForm<z.infer<typeof emailSchema>>({
+    resolver: zodResolver(emailSchema),
+    defaultValues: { email: '' },
   });
 
   const otpForm = useForm<z.infer<typeof otpSchema>>({
@@ -41,13 +41,12 @@ export default function ExecutiveLoginPage() {
     defaultValues: { otp: '' },
   });
 
-  const onPhoneSubmit = (values: z.infer<typeof phoneSchema>) => {
-    // Usually the API checks if user exists and sends OTP.
+  const onEmailSubmit = (values: z.infer<typeof emailSchema>) => {
     sendOtpMutation.mutate(
-      { data: { phone: values.phone } },
+      { data: { email: values.email, portal: 'executive' } },
       {
         onSuccess: (res) => {
-          setPhoneNumber(values.phone);
+          setEmailAddress(values.email);
           setStep('otp');
           toast.success(res.message || 'OTP sent successfully');
         },
@@ -58,7 +57,7 @@ export default function ExecutiveLoginPage() {
 
   const onOtpSubmit = (values: z.infer<typeof otpSchema>) => {
     verifyOtpMutation.mutate(
-      { data: { phone: phoneNumber, otp: values.otp } },
+      { data: { email: emailAddress, otp: values.otp, portal: 'executive' } },
       {
         onSuccess: (res) => {
           if (res.user.role !== 'executive') {
@@ -88,21 +87,24 @@ export default function ExecutiveLoginPage() {
           </div>
           <CardTitle className="font-serif text-3xl font-bold">Field Executive Portal</CardTitle>
           <CardDescription className="text-base text-muted-foreground">
-            {step === 'phone' ? 'Enter registered mobile number' : 'Verify login code'}
+            {step === 'email' ? 'Enter your registered email address' : `Enter the code sent to ${emailAddress}`}
           </CardDescription>
         </CardHeader>
         <CardContent>
-          {step === 'phone' ? (
-            <Form {...phoneForm}>
-              <form onSubmit={phoneForm.handleSubmit(onPhoneSubmit)} className="space-y-6">
+          {step === 'email' ? (
+            <Form {...emailForm}>
+              <form onSubmit={emailForm.handleSubmit(onEmailSubmit)} className="space-y-6">
                 <FormField
-                  control={phoneForm.control}
-                  name="phone"
+                  control={emailForm.control}
+                  name="email"
                   render={({ field }) => (
                     <FormItem>
-                      <FormLabel>Mobile Number</FormLabel>
+                      <FormLabel>Email Address</FormLabel>
                       <FormControl>
-                        <Input placeholder="+91 99999 99999" className="h-12 text-lg bg-background/50 focus-visible:ring-primary" {...field} />
+                        <div className="relative">
+                          <Mail className="absolute left-3 top-4 h-4 w-4 text-muted-foreground" />
+                          <Input type="email" autoComplete="email" placeholder="executive@example.com" className="h-12 pl-10 text-lg bg-background/50 focus-visible:ring-primary" {...field} />
+                        </div>
                       </FormControl>
                       <FormMessage />
                     </FormItem>
@@ -152,7 +154,7 @@ export default function ExecutiveLoginPage() {
                     type="button" 
                     variant="ghost" 
                     className="text-muted-foreground hover:text-primary"
-                    onClick={() => setStep('phone')}
+                    onClick={() => setStep('email')}
                   >
                     Back
                   </Button>

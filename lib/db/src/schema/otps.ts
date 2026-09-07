@@ -2,7 +2,9 @@ import { pgTable, text, serial, timestamp, boolean, integer } from "drizzle-orm/
 
 export const otpsTable = pgTable("otps", {
   id: serial("id").primaryKey(),
-  phone: text("phone").notNull(),
+  phone: text("phone"),
+  email: text("email"),
+  purpose: text("purpose").notNull().default("customer"),
   code: text("code").notNull(),
   used: boolean("used").notNull().default(false),
   attempts: integer("attempts").notNull().default(0),

@@ -9,6 +9,11 @@
 export interface Executive {
   id: number;
   name: string;
+  /**
+     * @nullable
+     * @pattern ^[^\s@]+@[^\s@]+\.[^\s@]+$
+     */
+  email: string | null;
   phone: string;
   isActive: boolean;
   todayDeliveries: number;

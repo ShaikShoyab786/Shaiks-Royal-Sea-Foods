@@ -1,5 +1,5 @@
 import { Router, type IRouter } from "express";
-import { eq, sql } from "drizzle-orm";
+import { eq, or, sql } from "drizzle-orm";
 import { db, usersTable, ordersTable } from "@workspace/db";
 import { requireAuth, requireRole } from "../middlewares/auth";
 import {
@@ -61,6 +61,7 @@ router.get("/executives", requireAuth, requireRole("admin"), async (_req, res): 
       return {
         id: e.id,
         name: e.name,
+        email: e.email,
         phone: e.phone ?? "",
         isActive: e.isActive === "true",
         createdAt: e.createdAt.toISOString(),
@@ -80,19 +81,21 @@ router.post("/executives", requireAuth, requireRole("admin"), async (req, res): 
     return;
   }
 
-  // Check if user with this phone exists
-  let [user] = await db.select().from(usersTable).where(eq(usersTable.phone, parsed.data.phone)).limit(1);
+  const email = parsed.data.email.trim().toLowerCase();
+  // Reuse an existing account when either delivery phone or verified email matches.
+  let [user] = await db.select().from(usersTable)
+    .where(or(eq(usersTable.phone, parsed.data.phone), eq(usersTable.email, email))).limit(1);
   if (user) {
     // Promote to executive
     [user] = await db
       .update(usersTable)
-      .set({ role: "executive", name: parsed.data.name })
-      .where(eq(usersTable.phone, parsed.data.phone))
+      .set({ role: "executive", name: parsed.data.name, phone: parsed.data.phone, email })
+      .where(eq(usersTable.id, user.id))
       .returning();
   } else {
     [user] = await db
       .insert(usersTable)
-      .values({ phone: parsed.data.phone, name: parsed.data.name, role: "executive" })
+      .values({ email, phone: parsed.data.phone, name: parsed.data.name, role: "executive" })
       .returning();
   }
 
@@ -101,6 +104,7 @@ router.post("/executives", requireAuth, requireRole("admin"), async (req, res): 
     CreateExecutiveResponse.parse({
       id: user.id,
       name: user.name,
+      email: user.email,
       phone: user.phone ?? "",
       isActive: user.isActive === "true",
       createdAt: user.createdAt.toISOString(),

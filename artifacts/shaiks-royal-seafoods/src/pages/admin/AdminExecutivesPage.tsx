@@ -19,10 +19,11 @@ import { Form, FormControl, FormField, FormItem, FormLabel, FormMessage } from '
 import { useForm } from 'react-hook-form';
 import { zodResolver } from '@hookform/resolvers/zod';
 import { z } from 'zod';
-import { Plus, Trash2, MapPin, IndianRupee, Phone, ShieldCheck, Truck } from 'lucide-react';
+import { Plus, Trash2, MapPin, IndianRupee, Phone, Mail, ShieldCheck, Truck } from 'lucide-react';
 
 const executiveSchema = z.object({
   name: z.string().min(2, 'Name is required'),
+  email: z.string().email('Enter a valid email address'),
   phone: z.string().regex(/^\+?[1-9]\d{9,14}$/, 'Enter a valid phone number'),
 });
 
@@ -37,7 +38,7 @@ export default function AdminExecutivesPage() {
 
   const form = useForm<z.infer<typeof executiveSchema>>({
     resolver: zodResolver(executiveSchema),
-    defaultValues: { name: '', phone: '' }
+    defaultValues: { name: '', email: '', phone: '' }
   });
 
   const onSubmit = (values: z.infer<typeof executiveSchema>) => {
@@ -94,11 +95,14 @@ export default function AdminExecutivesPage() {
                     <FormItem><FormLabel>Full Name</FormLabel><FormControl><Input placeholder="John Doe" {...field} /></FormControl><FormMessage /></FormItem>
                   )} />
                   <FormField control={form.control} name="phone" render={({ field }) => (
-                    <FormItem><FormLabel>Phone Number (Used for login)</FormLabel><FormControl><Input placeholder="+91 99999 99999" {...field} /></FormControl><FormMessage /></FormItem>
+                    <FormItem><FormLabel>Phone Number</FormLabel><FormControl><Input placeholder="+91 99999 99999" {...field} /></FormControl><FormMessage /></FormItem>
+                  )} />
+                  <FormField control={form.control} name="email" render={({ field }) => (
+                    <FormItem><FormLabel>Email Address (Used for login)</FormLabel><FormControl><Input type="email" placeholder="executive@example.com" {...field} /></FormControl><FormMessage /></FormItem>
                   )} />
                   <div className="bg-secondary/30 p-4 rounded-lg border border-border/50 text-sm text-muted-foreground flex gap-3 mt-4">
                     <ShieldCheck className="h-5 w-5 text-primary shrink-0" />
-                    <p>The executive will log in using this phone number and an OTP. No password required.</p>
+                    <p>The executive will receive a secure login code at this email address. No password required.</p>
                   </div>
                   <Button type="submit" className="w-full mt-4" disabled={createExecutive.isPending}>
                     Register Executive
@@ -126,6 +130,9 @@ export default function AdminExecutivesPage() {
                         <CardTitle className="font-serif text-xl">{ex.name}</CardTitle>
                         <p className="text-sm text-muted-foreground flex items-center gap-1 mt-1">
                           <Phone className="h-3 w-3" /> {ex.phone}
+                        </p>
+                        <p className="text-sm text-muted-foreground flex items-center gap-1 mt-1">
+                          <Mail className="h-3 w-3" /> {ex.email ?? 'Email not added'}
                         </p>
                       </div>
                     </div>

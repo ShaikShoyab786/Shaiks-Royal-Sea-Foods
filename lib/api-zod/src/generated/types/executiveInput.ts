@@ -8,5 +8,7 @@
 
 export interface ExecutiveInput {
   name: string;
+  /** @pattern ^[^\s@]+@[^\s@]+\.[^\s@]+$ */
+  email: string;
   phone: string;
 }

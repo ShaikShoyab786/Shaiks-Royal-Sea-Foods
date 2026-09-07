@@ -1,14 +1,10 @@
 import { Router, type IRouter, type Request } from "express";
-import { eq, and, gt, gte, desc, count, or } from "drizzle-orm";
+import { createHmac, randomInt, timingSafeEqual } from "node:crypto";
+import { eq, and, gt, gte, desc, count, ne, lt, sql } from "drizzle-orm";
 import { db, usersTable, otpsTable } from "@workspace/db";
 import { requireAuth, requireRole } from "../middlewares/auth";
 import { signToken } from "../lib/jwt";
-import {
-  Msg91ConfigurationError,
-  Msg91ServiceError,
-  sendMsg91Otp,
-  verifyMsg91Otp,
-} from "../lib/msg91";
+import { EmailDeliveryError, sendOtpEmail } from "../lib/emailOtp";
 import {
   SendOtpBody,
   SendOtpResponse,
@@ -24,9 +20,16 @@ import {
 const router: IRouter = Router();
 const OTP_EXPIRY_SECONDS = 10 * 60;
 const OTP_COOLDOWN_SECONDS = 60;
-const OTP_PHONE_HOURLY_LIMIT = 5;
+const OTP_EMAIL_HOURLY_LIMIT = 5;
 const OTP_IP_HOURLY_LIMIT = 20;
 const OTP_MAX_VERIFY_ATTEMPTS = 5;
+
+class OtpRateLimitError extends Error {
+  constructor(public readonly message: string) {
+    super(message);
+    this.name = "OtpRateLimitError";
+  }
+}
 
 function normalizeIndianPhone(value: string): string | null {
   const digits = value.replace(/\D/g, "");
@@ -35,15 +38,30 @@ function normalizeIndianPhone(value: string): string | null {
   return `91${local}`;
 }
 
+function normalizeEmail(value: string): string {
+  return value.trim().toLowerCase();
+}
+
+function hashOtp(email: string, otp: string): string {
+  const secret = process.env.SESSION_SECRET;
+  if (!secret) throw new Error("SESSION_SECRET is required");
+  return createHmac("sha256", secret).update(`${email}:${otp}`).digest("hex");
+}
+
+function otpMatches(expectedHash: string, actualHash: string): boolean {
+  const expected = Buffer.from(expectedHash, "hex");
+  const actual = Buffer.from(actualHash, "hex");
+  return expected.length === actual.length && timingSafeEqual(expected, actual);
+}
+
 function getRequestIp(req: Request): string {
-  const forwarded = req.headers["x-forwarded-for"];
-  const firstForwarded = Array.isArray(forwarded) ? forwarded[0] : forwarded?.split(",")[0];
-  return firstForwarded?.trim() || req.ip || "unknown";
+  return req.ip || "unknown";
 }
 
 function serializeUser(user: typeof usersTable.$inferSelect) {
   return {
     id: user.id,
+    email: user.email,
     phone: user.phone,
     name: user.name,
     firstName: user.firstName,
@@ -56,7 +74,7 @@ function serializeUser(user: typeof usersTable.$inferSelect) {
 
 function needsCustomerProfile(user: typeof usersTable.$inferSelect): boolean {
   return user.role === "customer" &&
-    (!user.firstName?.trim() || !user.lastName?.trim() || !user.defaultAddress?.trim());
+    (!user.firstName?.trim() || !user.lastName?.trim() || !user.phone?.trim() || !user.defaultAddress?.trim());
 }
 
 // POST /auth/send-otp
@@ -67,59 +85,80 @@ router.post("/auth/send-otp", async (req, res): Promise<void> => {
     return;
   }
 
-  const phone = normalizeIndianPhone(parsed.data.phone);
-  if (!phone) {
-    res.status(400).json({ error: "Enter a valid Indian mobile number" });
-    return;
-  }
+  const email = normalizeEmail(parsed.data.email);
+  const { portal } = parsed.data;
 
   const now = new Date();
   const hourAgo = new Date(now.getTime() - 60 * 60 * 1000);
   const requestIp = getRequestIp(req);
 
-  const [[latest], [phoneCount], [ipCount]] = await Promise.all([
-    db.select({ createdAt: otpsTable.createdAt }).from(otpsTable)
-      .where(eq(otpsTable.phone, phone)).orderBy(desc(otpsTable.createdAt)).limit(1),
-    db.select({ total: count() }).from(otpsTable)
-      .where(and(eq(otpsTable.phone, phone), gte(otpsTable.createdAt, hourAgo))),
-    db.select({ total: count() }).from(otpsTable)
-      .where(and(eq(otpsTable.requestIp, requestIp), gte(otpsTable.createdAt, hourAgo))),
-  ]);
+  if (portal === "executive") {
+    const [executive] = await db.select({ id: usersTable.id }).from(usersTable)
+      .where(and(eq(usersTable.email, email), eq(usersTable.role, "executive"), eq(usersTable.isActive, "true")))
+      .limit(1);
+    if (!executive) {
+      res.json(SendOtpResponse.parse({ message: "If this email is registered, a login code has been sent", expiresIn: OTP_EXPIRY_SECONDS }));
+      return;
+    }
+  }
 
-  if (latest && now.getTime() - latest.createdAt.getTime() < OTP_COOLDOWN_SECONDS * 1000) {
-    res.status(429).json({ error: "Please wait before requesting another OTP" });
-    return;
-  }
-  if ((phoneCount?.total ?? 0) >= OTP_PHONE_HOURLY_LIMIT || (ipCount?.total ?? 0) >= OTP_IP_HOURLY_LIMIT) {
-    res.status(429).json({ error: "Too many OTP requests. Please try again later" });
-    return;
-  }
+  const otp = randomInt(100000, 1000000).toString();
 
   try {
-    await sendMsg91Otp(phone);
-    await db.update(otpsTable).set({ used: true })
-      .where(and(eq(otpsTable.phone, phone), eq(otpsTable.used, false)));
-    await db.insert(otpsTable).values({
-      phone,
-      code: "msg91-managed",
-      requestIp,
-      expiresAt: new Date(now.getTime() + OTP_EXPIRY_SECONDS * 1000),
+    await db.transaction(async (tx) => {
+      const lockKeys = [
+        `otp:email:${email}`,
+        `otp:email:${email}:${portal}`,
+        `otp:ip:${requestIp}`,
+      ].sort();
+      for (const key of lockKeys) {
+        await tx.execute(sql`select pg_advisory_xact_lock(hashtext(${key}))`);
+      }
+
+      const [latest] = await tx.select({ createdAt: otpsTable.createdAt }).from(otpsTable)
+        .where(and(eq(otpsTable.email, email), eq(otpsTable.purpose, portal)))
+        .orderBy(desc(otpsTable.createdAt)).limit(1);
+      const [emailCount] = await tx.select({ total: count() }).from(otpsTable)
+        .where(and(eq(otpsTable.email, email), gte(otpsTable.createdAt, hourAgo)));
+      const [ipCount] = await tx.select({ total: count() }).from(otpsTable)
+        .where(and(eq(otpsTable.requestIp, requestIp), gte(otpsTable.createdAt, hourAgo)));
+
+      if (latest && now.getTime() - latest.createdAt.getTime() < OTP_COOLDOWN_SECONDS * 1000) {
+        throw new OtpRateLimitError("Please wait before requesting another OTP");
+      }
+      if ((emailCount?.total ?? 0) >= OTP_EMAIL_HOURLY_LIMIT || (ipCount?.total ?? 0) >= OTP_IP_HOURLY_LIMIT) {
+        throw new OtpRateLimitError("Too many OTP requests. Please try again later");
+      }
+
+      await tx.update(otpsTable).set({ used: true })
+        .where(and(
+          eq(otpsTable.email, email),
+          eq(otpsTable.purpose, portal),
+          eq(otpsTable.used, false),
+        ));
+      await tx.insert(otpsTable).values({
+        email,
+        purpose: portal,
+        code: hashOtp(email, otp),
+        requestIp,
+        expiresAt: new Date(now.getTime() + OTP_EXPIRY_SECONDS * 1000),
+      });
+      await sendOtpEmail(email, otp);
     });
 
-    req.log.info("OTP sent through MSG91");
+    req.log.info({ portal }, "OTP email sent");
     res.json(SendOtpResponse.parse({
       message: "OTP sent successfully",
       expiresIn: OTP_EXPIRY_SECONDS,
     }));
   } catch (error) {
-    if (error instanceof Msg91ConfigurationError) {
-      req.log.error("MSG91 is not configured");
-      res.status(503).json({ error: "SMS service is not configured" });
+    if (error instanceof OtpRateLimitError) {
+      res.status(429).json({ error: error.message });
       return;
     }
-    if (error instanceof Msg91ServiceError) {
-      req.log.error({ err: error }, "MSG91 OTP request failed");
-      res.status(502).json({ error: "Could not send OTP. Please try again" });
+    if (error instanceof EmailDeliveryError) {
+      req.log.error({ err: error, portal }, "Email OTP request failed");
+      res.status(502).json({ error: "Could not send the email. Please try again" });
       return;
     }
     throw error;
@@ -134,12 +173,8 @@ router.post("/auth/verify-otp", async (req, res): Promise<void> => {
     return;
   }
 
-  const phone = normalizeIndianPhone(parsed.data.phone);
-  const { otp } = parsed.data;
-  if (!phone) {
-    res.status(400).json({ error: "Enter a valid Indian mobile number" });
-    return;
-  }
+  const email = normalizeEmail(parsed.data.email);
+  const { otp, portal } = parsed.data;
   const now = new Date();
 
   const [otpRecord] = await db
@@ -147,7 +182,8 @@ router.post("/auth/verify-otp", async (req, res): Promise<void> => {
     .from(otpsTable)
     .where(
       and(
-        eq(otpsTable.phone, phone),
+        eq(otpsTable.email, email),
+        eq(otpsTable.purpose, portal),
         eq(otpsTable.used, false),
         gt(otpsTable.expiresAt, now)
       )
@@ -164,38 +200,56 @@ router.post("/auth/verify-otp", async (req, res): Promise<void> => {
     return;
   }
 
-  let verified = false;
-  try {
-    verified = await verifyMsg91Otp(phone, otp);
-  } catch (error) {
-    if (error instanceof Msg91ConfigurationError) {
-      res.status(503).json({ error: "SMS service is not configured" });
-      return;
-    }
-    req.log.error({ err: error }, "MSG91 OTP verification failed");
-    res.status(502).json({ error: "Could not verify OTP. Please try again" });
-    return;
-  }
+  const verified = otpMatches(otpRecord.code, hashOtp(email, otp));
 
   if (!verified) {
-    const attempts = otpRecord.attempts + 1;
-    await db.update(otpsTable)
-      .set({ attempts, used: attempts >= OTP_MAX_VERIFY_ATTEMPTS })
-      .where(eq(otpsTable.id, otpRecord.id));
+    const [updated] = await db.update(otpsTable)
+      .set({
+        attempts: sql`${otpsTable.attempts} + 1`,
+        used: sql`${otpsTable.attempts} + 1 >= ${OTP_MAX_VERIFY_ATTEMPTS}`,
+      })
+      .where(and(
+        eq(otpsTable.id, otpRecord.id),
+        eq(otpsTable.used, false),
+        lt(otpsTable.attempts, OTP_MAX_VERIFY_ATTEMPTS),
+      ))
+      .returning({ attempts: otpsTable.attempts });
+    if (!updated) {
+      res.status(429).json({ error: "Too many verification attempts. Request a new OTP" });
+      return;
+    }
     res.status(401).json({ error: "Invalid or expired OTP" });
     return;
   }
 
-  await db.update(otpsTable).set({ used: true }).where(eq(otpsTable.id, otpRecord.id));
+  const [consumed] = await db.update(otpsTable)
+    .set({ used: true })
+    .where(and(
+      eq(otpsTable.id, otpRecord.id),
+      eq(otpsTable.used, false),
+      lt(otpsTable.attempts, OTP_MAX_VERIFY_ATTEMPTS),
+      gt(otpsTable.expiresAt, now),
+    ))
+    .returning({ id: otpsTable.id });
+  if (!consumed) {
+    res.status(401).json({ error: "Invalid or expired OTP" });
+    return;
+  }
 
-  // Find or create user
-  let [user] = await db.select().from(usersTable)
-    .where(or(eq(usersTable.phone, phone), eq(usersTable.phone, `+${phone}`))).limit(1);
-  if (!user) {
+  let [user] = await db.select().from(usersTable).where(eq(usersTable.email, email)).limit(1);
+  if (portal === "executive") {
+    if (!user || user.role !== "executive" || user.isActive !== "true") {
+      res.status(403).json({ error: "Executive access is not available for this account" });
+      return;
+    }
+  } else if (!user) {
     [user] = await db
       .insert(usersTable)
-      .values({ phone, name: "", role: "customer" })
+      .values({ email, name: "", role: "customer" })
       .returning();
+  } else if (user.role !== "customer") {
+    res.status(403).json({ error: "Use the correct portal for this account" });
+    return;
   }
 
   // Check if this is an executive logging in (role stored in DB)
@@ -265,20 +319,32 @@ router.patch("/auth/me", requireAuth, requireRole("customer"), async (req, res):
 
   const firstName = parsed.data.firstName.trim();
   const lastName = parsed.data.lastName.trim();
+  const phone = normalizeIndianPhone(parsed.data.phone);
   const defaultAddress = parsed.data.defaultAddress.trim();
-  if (!firstName || !lastName || defaultAddress.length < 5) {
-    res.status(400).json({ error: "First name, last name and a valid address are required" });
+  if (!firstName || !lastName || !phone || defaultAddress.length < 5) {
+    res.status(400).json({ error: "First name, last name, a valid Indian mobile number and address are required" });
+    return;
+  }
+
+  const [current] = await db.select().from(usersTable).where(eq(usersTable.id, req.user!.userId)).limit(1);
+  if (!current?.email) {
+    res.status(404).json({ error: "User not found" });
+    return;
+  }
+
+  const profile = { firstName, lastName, name: `${firstName} ${lastName}`, phone, defaultAddress };
+  const [existingPhoneUser] = await db.select().from(usersTable)
+    .where(and(eq(usersTable.phone, phone), ne(usersTable.id, current.id)))
+    .limit(1);
+
+  if (existingPhoneUser) {
+    res.status(409).json({ error: "This mobile number is already linked to another account" });
     return;
   }
 
   const [user] = await db.update(usersTable)
-    .set({
-      firstName,
-      lastName,
-      name: `${firstName} ${lastName}`,
-      defaultAddress,
-    })
-    .where(eq(usersTable.id, req.user!.userId))
+    .set(profile)
+    .where(eq(usersTable.id, current.id))
     .returning();
 
   if (!user) {
@@ -286,7 +352,12 @@ router.patch("/auth/me", requireAuth, requireRole("customer"), async (req, res):
     return;
   }
 
-  res.json(UpdateMyProfileResponse.parse(serializeUser(user)));
+  const token = signToken({ userId: user.id, role: "customer", phone: user.phone ?? undefined });
+  res.json(UpdateMyProfileResponse.parse({
+    token,
+    user: serializeUser(user),
+    needsProfile: false,
+  }));
 });
 
 export default router;
