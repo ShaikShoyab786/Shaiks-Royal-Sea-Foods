@@ -275,12 +275,17 @@ export default function LoginPage() {
                     />
                   </div>
 
-                  <FormItem>
-                    <FormLabel>Verified Email Address</FormLabel>
-                    <FormControl>
-                      <Input value={emailAddress} readOnly className="h-11 bg-secondary/20 text-muted-foreground" />
-                    </FormControl>
-                  </FormItem>
+                  <div className="space-y-2">
+                    <label htmlFor="verified-email" className="text-sm font-medium">
+                      Verified Email Address
+                    </label>
+                    <Input
+                      id="verified-email"
+                      value={emailAddress}
+                      readOnly
+                      className="h-11 bg-secondary/20 text-muted-foreground"
+                    />
+                  </div>
 
                   <FormField
                     control={profileForm.control}
