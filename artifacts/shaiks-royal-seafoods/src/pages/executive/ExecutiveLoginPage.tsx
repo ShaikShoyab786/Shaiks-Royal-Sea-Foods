@@ -1,4 +1,4 @@
-import React, { useEffect, useState } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import { useForm } from 'react-hook-form';
 import { zodResolver } from '@hookform/resolvers/zod';
 import { z } from 'zod';
@@ -27,6 +27,8 @@ export default function ExecutiveLoginPage() {
   const { setAuth } = useAuthStore();
   const [step, setStep] = useState<'email' | 'otp'>('email');
   const [emailAddress, setEmailAddress] = useState('');
+  const [otpError, setOtpError] = useState('');
+  const otpInputRef = useRef<HTMLInputElement>(null);
 
   const sendOtpMutation = useSendOtp();
   const verifyOtpMutation = useVerifyOtp();
@@ -36,16 +38,11 @@ export default function ExecutiveLoginPage() {
     defaultValues: { email: '' },
   });
 
-  const otpForm = useForm<z.infer<typeof otpSchema>>({
-    resolver: zodResolver(otpSchema),
-    defaultValues: { otp: '' },
-  });
-
   useEffect(() => {
     if (step === 'otp') {
-      otpForm.setFocus('otp');
+      otpInputRef.current?.focus();
     }
-  }, [otpForm, step]);
+  }, [step]);
 
   const onEmailSubmit = (values: z.infer<typeof emailSchema>) => {
     sendOtpMutation.mutate(
@@ -61,9 +58,18 @@ export default function ExecutiveLoginPage() {
     );
   };
 
-  const onOtpSubmit = (values: z.infer<typeof otpSchema>) => {
+  const onOtpSubmit = (event: React.FormEvent<HTMLFormElement>) => {
+    event.preventDefault();
+    const result = otpSchema.safeParse({
+      otp: new FormData(event.currentTarget).get('otp'),
+    });
+    if (!result.success) {
+      setOtpError(result.error.issues[0]?.message || 'OTP must be 6 digits');
+      return;
+    }
+    setOtpError('');
     verifyOtpMutation.mutate(
-      { data: { email: emailAddress, otp: values.otp, portal: 'executive' } },
+      { data: { email: emailAddress, otp: result.data.otp, portal: 'executive' } },
       {
         onSuccess: (res) => {
           if (res.user.role !== 'executive') {
@@ -127,32 +133,26 @@ export default function ExecutiveLoginPage() {
               </form>
             </Form>
           ) : (
-            <Form {...otpForm}>
-              <form onSubmit={otpForm.handleSubmit(onOtpSubmit)} className="space-y-6">
-                <FormField
-                  control={otpForm.control}
-                  name="otp"
-                  render={({ field }) => (
-                    <FormItem>
-                      <FormLabel>One-Time Password</FormLabel>
-                      <FormControl>
-                        <Input 
-                          type="text"
-                          placeholder="• • • • • •" 
-                          className="h-14 text-center text-2xl tracking-[0.5em] bg-background/50 focus-visible:ring-primary font-mono" 
-                          maxLength={6}
-                          inputMode="numeric"
-                          autoComplete="one-time-code"
-                          autoFocus
-                          aria-label="6-digit one-time password"
-                          pattern="[0-9]*"
-                          {...field} 
-                        />
-                      </FormControl>
-                      <FormMessage />
-                    </FormItem>
-                  )}
-                />
+              <form onSubmit={onOtpSubmit} className="space-y-6">
+                <div className="space-y-2">
+                  <label htmlFor="executive-otp" className="text-sm font-medium">One-Time Password</label>
+                  <Input
+                    ref={otpInputRef}
+                    id="executive-otp"
+                    name="otp"
+                    type="text"
+                    placeholder="• • • • • •"
+                    className="h-14 text-center text-2xl tracking-[0.5em] bg-background/50 focus-visible:ring-primary font-mono"
+                    maxLength={6}
+                    inputMode="numeric"
+                    autoComplete="one-time-code"
+                    autoFocus
+                    aria-label="6-digit one-time password"
+                    aria-invalid={Boolean(otpError)}
+                    onInput={() => setOtpError('')}
+                  />
+                  {otpError && <p className="text-sm font-medium text-destructive">{otpError}</p>}
+                </div>
                 <div className="flex flex-col gap-4">
                   <Button 
                     type="submit" 
@@ -166,13 +166,15 @@ export default function ExecutiveLoginPage() {
                     type="button" 
                     variant="ghost" 
                     className="text-muted-foreground hover:text-primary"
-                    onClick={() => setStep('email')}
+                    onClick={() => {
+                      setOtpError('');
+                      setStep('email');
+                    }}
                   >
                     Back
                   </Button>
                 </div>
               </form>
-            </Form>
           )}
         </CardContent>
       </Card>

@@ -1,4 +1,4 @@
-import React, { useEffect, useState } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import { Navbar } from '@/components/Navbar';
 import { useForm } from 'react-hook-form';
 import { zodResolver } from '@hookform/resolvers/zod';
@@ -42,6 +42,8 @@ export default function LoginPage() {
   const [step, setStep] = useState<'email' | 'otp' | 'profile'>('email');
   const [emailAddress, setEmailAddress] = useState('');
   const [pendingAuth, setPendingAuth] = useState<AuthToken | null>(null);
+  const [otpError, setOtpError] = useState('');
+  const otpInputRef = useRef<HTMLInputElement>(null);
 
   const sendOtpMutation = useSendOtp();
   const verifyOtpMutation = useVerifyOtp();
@@ -56,16 +58,11 @@ export default function LoginPage() {
     defaultValues: { email: '' },
   });
 
-  const otpForm = useForm<z.infer<typeof otpSchema>>({
-    resolver: zodResolver(otpSchema),
-    defaultValues: { otp: '' },
-  });
-
   useEffect(() => {
     if (step === 'otp') {
-      otpForm.setFocus('otp');
+      otpInputRef.current?.focus();
     }
-  }, [otpForm, step]);
+  }, [step]);
 
   const profileForm = useForm<z.infer<typeof profileSchema>>({
     resolver: zodResolver(profileSchema),
@@ -88,9 +85,18 @@ export default function LoginPage() {
     );
   };
 
-  const onOtpSubmit = (values: z.infer<typeof otpSchema>) => {
+  const onOtpSubmit = (event: React.FormEvent<HTMLFormElement>) => {
+    event.preventDefault();
+    const result = otpSchema.safeParse({
+      otp: new FormData(event.currentTarget).get('otp'),
+    });
+    if (!result.success) {
+      setOtpError(result.error.issues[0]?.message || 'OTP must be 6 digits');
+      return;
+    }
+    setOtpError('');
     verifyOtpMutation.mutate(
-      { data: { email: emailAddress, otp: values.otp, portal: 'customer' } },
+      { data: { email: emailAddress, otp: result.data.otp, portal: 'customer' } },
       {
         onSuccess: (res) => {
           if (res.user.role === 'customer' && res.needsProfile) {
@@ -138,7 +144,7 @@ export default function LoginPage() {
   const resetToEmail = () => {
     setPendingAuth(null);
     setEmailAddress('');
-    otpForm.reset();
+    setOtpError('');
     profileForm.reset();
     setStep('email');
   };
@@ -198,32 +204,26 @@ export default function LoginPage() {
                 </form>
               </Form>
             ) : step === 'otp' ? (
-              <Form {...otpForm}>
-                <form onSubmit={otpForm.handleSubmit(onOtpSubmit)} className="space-y-6">
-                  <FormField
-                    control={otpForm.control}
-                    name="otp"
-                    render={({ field }) => (
-                      <FormItem>
-                        <FormLabel>One-Time Password</FormLabel>
-                        <FormControl>
-                          <Input 
-                            type="text"
-                            placeholder="• • • • • •" 
-                            className="h-14 text-center text-2xl tracking-[0.5em] bg-background/50 focus-visible:ring-primary font-mono" 
-                            maxLength={6}
-                            inputMode="numeric"
-                            autoComplete="one-time-code"
-                            autoFocus
-                            aria-label="6-digit one-time password"
-                            pattern="[0-9]*"
-                            {...field} 
-                          />
-                        </FormControl>
-                        <FormMessage />
-                      </FormItem>
-                    )}
-                  />
+                <form onSubmit={onOtpSubmit} className="space-y-6">
+                  <div className="space-y-2">
+                    <label htmlFor="customer-otp" className="text-sm font-medium">One-Time Password</label>
+                    <Input
+                      ref={otpInputRef}
+                      id="customer-otp"
+                      name="otp"
+                      type="text"
+                      placeholder="• • • • • •"
+                      className="h-14 text-center text-2xl tracking-[0.5em] bg-background/50 focus-visible:ring-primary font-mono"
+                      maxLength={6}
+                      inputMode="numeric"
+                      autoComplete="one-time-code"
+                      autoFocus
+                      aria-label="6-digit one-time password"
+                      aria-invalid={Boolean(otpError)}
+                      onInput={() => setOtpError('')}
+                    />
+                    {otpError && <p className="text-sm font-medium text-destructive">{otpError}</p>}
+                  </div>
                   <div className="flex flex-col gap-4">
                     <Button 
                       type="submit" 
@@ -243,7 +243,6 @@ export default function LoginPage() {
                     </Button>
                   </div>
                 </form>
-              </Form>
             ) : (
               <Form {...profileForm}>
                 <form onSubmit={profileForm.handleSubmit(onProfileSubmit)} className="space-y-5">
