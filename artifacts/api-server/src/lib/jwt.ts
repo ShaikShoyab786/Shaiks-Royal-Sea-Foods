@@ -9,7 +9,9 @@ export interface JwtPayload {
 }
 
 export function signToken(payload: JwtPayload): string {
-  return jwt.sign(payload, SECRET, { expiresIn: "30d" });
+  // Sessions are intentionally persistent. The browser keeps this token in
+  // localStorage and removes it only when the user confirms logout.
+  return jwt.sign(payload, SECRET);
 }
 
 export function verifyToken(token: string): JwtPayload | null {
