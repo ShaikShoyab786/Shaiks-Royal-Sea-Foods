@@ -3,10 +3,11 @@ import { ShoppingBag, Menu, X, User as UserIcon } from 'lucide-react';
 import { useState } from 'react';
 import { useAuthStore } from '../store/useAuthStore';
 import { useCartStore } from '../store/useCartStore';
+import { LogoutConfirmation } from './LogoutConfirmation';
 
 export function Navbar() {
   const [isOpen, setIsOpen] = useState(false);
-  const { user, logout } = useAuthStore();
+  const { user } = useAuthStore();
   const { items } = useCartStore();
 
   const cartCount = items.reduce((acc, item) => acc + item.weightKg, 0);
@@ -54,12 +55,13 @@ export function Navbar() {
                   <UserIcon className="h-4 w-4" />
                   My Orders
                 </Link>
-                <button
-                  onClick={logout}
-                  className="text-sm font-medium text-muted-foreground hover:text-destructive transition-colors duration-200"
-                >
-                  Logout
-                </button>
+                <LogoutConfirmation
+                  trigger={
+                    <button className="text-sm font-medium text-muted-foreground hover:text-destructive transition-colors duration-200">
+                      Logout
+                    </button>
+                  }
+                />
               </div>
             ) : (
               <Link href="/login" className="text-sm font-medium text-primary hover:text-primary/80 transition-colors duration-200">
@@ -108,12 +110,14 @@ export function Navbar() {
                 <Link href="/orders" className="block rounded-md px-3 py-2 text-base font-medium text-foreground hover:bg-muted hover:text-primary transition-colors">
                   My Orders
                 </Link>
-                <button
-                  onClick={() => { logout(); setIsOpen(false); }}
-                  className="block w-full text-left rounded-md px-3 py-2 text-base font-medium text-foreground hover:bg-muted hover:text-destructive transition-colors"
-                >
-                  Logout
-                </button>
+                <LogoutConfirmation
+                  onConfirmed={() => setIsOpen(false)}
+                  trigger={
+                    <button className="block w-full text-left rounded-md px-3 py-2 text-base font-medium text-foreground hover:bg-muted hover:text-destructive transition-colors">
+                      Logout
+                    </button>
+                  }
+                />
               </>
             ) : (
               <Link href="/login" className="block rounded-md px-3 py-2 text-base font-medium text-primary hover:bg-muted transition-colors">

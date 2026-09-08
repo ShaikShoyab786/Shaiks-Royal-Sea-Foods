@@ -4,16 +4,14 @@ import { UserRole, useGetMyDeliveries } from '@workspace/api-client-react';
 import { User as UserIcon2 } from 'lucide-react';
 import { format } from 'date-fns';
 import { Link } from 'wouter';
-import { useAuthStore } from '@/store/useAuthStore';
-
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { MapPin, Navigation, IndianRupee, LogOut, PackageCheck, Phone } from 'lucide-react';
+import { LogoutConfirmation } from '@/components/LogoutConfirmation';
 
 export default function ExecutiveDashboard() {
   const { user } = useRequireAuth([UserRole.executive]);
-  const { logout } = useAuthStore();
   
   // Use the specific executive hook
   const { data: deliveries, isLoading } = useGetMyDeliveries({ 
@@ -37,9 +35,18 @@ export default function ExecutiveDashboard() {
           <h1 className="font-serif text-xl font-bold text-primary">Field Portal</h1>
           <p className="text-xs text-muted-foreground">Hi, {user?.name}</p>
         </div>
-        <Button variant="ghost" size="icon" onClick={logout} className="text-muted-foreground hover:text-destructive hover:bg-destructive/10">
-          <LogOut className="h-5 w-5" />
-        </Button>
+        <LogoutConfirmation
+          trigger={
+            <Button
+              variant="ghost"
+              size="icon"
+              aria-label="Log out"
+              className="text-muted-foreground hover:text-destructive hover:bg-destructive/10"
+            >
+              <LogOut className="h-5 w-5" />
+            </Button>
+          }
+        />
       </header>
 
       <div className="p-4 flex-1 space-y-6">

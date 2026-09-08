@@ -1,6 +1,6 @@
 import { Router, type IRouter, type Request } from "express";
 import { createHmac, randomInt, timingSafeEqual } from "node:crypto";
-import { eq, and, gt, gte, desc, count, ne, lt, sql } from "drizzle-orm";
+import { eq, and, gt, gte, desc, asc, count, ne, lt, sql } from "drizzle-orm";
 import { db, usersTable, otpsTable } from "@workspace/db";
 import { requireAuth, requireRole } from "../middlewares/auth";
 import { signToken } from "../lib/jwt";
@@ -25,7 +25,7 @@ const OTP_IP_HOURLY_LIMIT = 20;
 const OTP_MAX_VERIFY_ATTEMPTS = 5;
 
 class OtpRateLimitError extends Error {
-  constructor(public readonly message: string) {
+  constructor(public readonly message: string, public readonly retryAfterSeconds?: number) {
     super(message);
     this.name = "OtpRateLimitError";
   }
@@ -56,6 +56,14 @@ function otpMatches(expectedHash: string, actualHash: string): boolean {
 
 function getRequestIp(req: Request): string {
   return req.ip || "unknown";
+}
+
+function formatOtpWait(seconds: number): string {
+  if (seconds < 60) {
+    return `${seconds} second${seconds === 1 ? "" : "s"}`;
+  }
+  const minutes = Math.ceil(seconds / 60);
+  return `about ${minutes} minute${minutes === 1 ? "" : "s"}`;
 }
 
 function serializeUser(user: typeof usersTable.$inferSelect) {
@@ -124,10 +132,44 @@ router.post("/auth/send-otp", async (req, res): Promise<void> => {
         .where(and(eq(otpsTable.requestIp, requestIp), gte(otpsTable.createdAt, hourAgo)));
 
       if (latest && now.getTime() - latest.createdAt.getTime() < OTP_COOLDOWN_SECONDS * 1000) {
-        throw new OtpRateLimitError("Please wait before requesting another OTP");
+        const retryAfterSeconds = Math.max(
+          1,
+          Math.ceil((latest.createdAt.getTime() + OTP_COOLDOWN_SECONDS * 1000 - now.getTime()) / 1000),
+        );
+        throw new OtpRateLimitError(
+          `Please wait ${formatOtpWait(retryAfterSeconds)} before requesting another OTP`,
+          retryAfterSeconds,
+        );
       }
       if ((emailCount?.total ?? 0) >= OTP_EMAIL_HOURLY_LIMIT || (ipCount?.total ?? 0) >= OTP_IP_HOURLY_LIMIT) {
-        throw new OtpRateLimitError("Too many OTP requests. Please try again later");
+        const retryAt: Date[] = [];
+
+        if ((emailCount?.total ?? 0) >= OTP_EMAIL_HOURLY_LIMIT) {
+          const [oldestEmailRequest] = await tx.select({ createdAt: otpsTable.createdAt }).from(otpsTable)
+            .where(and(eq(otpsTable.email, email), gte(otpsTable.createdAt, hourAgo)))
+            .orderBy(asc(otpsTable.createdAt)).limit(1);
+          if (oldestEmailRequest) {
+            retryAt.push(new Date(oldestEmailRequest.createdAt.getTime() + 60 * 60 * 1000));
+          }
+        }
+
+        if ((ipCount?.total ?? 0) >= OTP_IP_HOURLY_LIMIT) {
+          const [oldestIpRequest] = await tx.select({ createdAt: otpsTable.createdAt }).from(otpsTable)
+            .where(and(eq(otpsTable.requestIp, requestIp), gte(otpsTable.createdAt, hourAgo)))
+            .orderBy(asc(otpsTable.createdAt)).limit(1);
+          if (oldestIpRequest) {
+            retryAt.push(new Date(oldestIpRequest.createdAt.getTime() + 60 * 60 * 1000));
+          }
+        }
+
+        const retryAtMs = retryAt.length > 0
+          ? Math.max(...retryAt.map((date) => date.getTime()))
+          : now.getTime() + 60 * 60 * 1000;
+        const retryAfterSeconds = Math.max(1, Math.ceil((retryAtMs - now.getTime()) / 1000));
+        throw new OtpRateLimitError(
+          `Too many OTP requests. Please try again in ${formatOtpWait(retryAfterSeconds)}`,
+          retryAfterSeconds,
+        );
       }
 
       await tx.update(otpsTable).set({ used: true })
@@ -153,6 +195,9 @@ router.post("/auth/send-otp", async (req, res): Promise<void> => {
     }));
   } catch (error) {
     if (error instanceof OtpRateLimitError) {
+      if (error.retryAfterSeconds) {
+        res.setHeader("Retry-After", error.retryAfterSeconds.toString());
+      }
       res.status(429).json({ error: error.message });
       return;
     }

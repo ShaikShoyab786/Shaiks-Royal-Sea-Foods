@@ -12,11 +12,10 @@ import {
   Settings
 } from 'lucide-react';
 import { UserRole } from '@workspace/api-client-react';
+import { LogoutConfirmation } from './LogoutConfirmation';
 
 export function AdminSidebar() {
   const [location] = useLocation();
-  const { logout } = useAuthStore();
-
   const links = [
     { href: '/admin', label: 'Dashboard', icon: LayoutDashboard },
     { href: '/admin/orders', label: 'Orders', icon: PackageSearch },
@@ -51,13 +50,14 @@ export function AdminSidebar() {
       </div>
       
       <div className="p-4 border-t border-border/50">
-        <button 
-          onClick={logout}
-          className="flex w-full items-center gap-3 px-4 py-3 rounded-lg text-muted-foreground hover:bg-destructive/10 hover:text-destructive transition-colors"
-        >
-          <LogOut className="h-5 w-5" />
-          Sign Out
-        </button>
+        <LogoutConfirmation
+          trigger={
+            <button className="flex w-full items-center gap-3 px-4 py-3 rounded-lg text-muted-foreground hover:bg-destructive/10 hover:text-destructive transition-colors">
+              <LogOut className="h-5 w-5" />
+              Sign Out
+            </button>
+          }
+        />
       </div>
     </aside>
   );
