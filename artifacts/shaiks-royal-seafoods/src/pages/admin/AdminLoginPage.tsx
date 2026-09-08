@@ -11,7 +11,8 @@ import { Input } from '@/components/ui/input';
 import { Form, FormControl, FormField, FormItem, FormLabel, FormMessage } from '@/components/ui/form';
 import { Card, CardContent, CardHeader, CardTitle, CardDescription } from '@/components/ui/card';
 import { Loader2, ShieldAlert } from 'lucide-react';
-import { useRequireNoAuth } from '@/hooks/useAuthGuard';
+import { useRequireRoleNoAuth } from '@/hooks/useAuthGuard';
+import { UserRole } from '@workspace/api-client-react';
 
 const adminSchema = z.object({
   username: z.string().min(1, 'Username is required'),
@@ -19,7 +20,7 @@ const adminSchema = z.object({
 });
 
 export default function AdminLoginPage() {
-  useRequireNoAuth('/admin');
+  useRequireRoleNoAuth(UserRole.admin, '/admin');
   const [, setLocation] = useLocation();
   const { setAuth } = useAuthStore();
   

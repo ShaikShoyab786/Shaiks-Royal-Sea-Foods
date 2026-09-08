@@ -41,3 +41,14 @@ export function useRequireNoAuth(redirectPath: string = '/') {
     }
   }, [token, user, setLocation, redirectPath]);
 }
+
+export function useRequireRoleNoAuth(requiredRole: UserRole, redirectPath: string) {
+  const { token, user } = useAuthStore();
+  const [, setLocation] = useLocation();
+
+  useEffect(() => {
+    if (token && user?.role === requiredRole) {
+      setLocation(redirectPath);
+    }
+  }, [token, user, requiredRole, setLocation, redirectPath]);
+}

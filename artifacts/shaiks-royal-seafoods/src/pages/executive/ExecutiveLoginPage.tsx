@@ -11,7 +11,8 @@ import { Input } from '@/components/ui/input';
 import { Form, FormControl, FormField, FormItem, FormLabel, FormMessage } from '@/components/ui/form';
 import { Card, CardContent, CardHeader, CardTitle, CardDescription } from '@/components/ui/card';
 import { Loader2, Truck, Navigation, Mail } from 'lucide-react';
-import { useRequireNoAuth } from '@/hooks/useAuthGuard';
+import { useRequireRoleNoAuth } from '@/hooks/useAuthGuard';
+import { UserRole } from '@workspace/api-client-react';
 
 const emailSchema = z.object({
   email: z.string().trim().email('Enter a valid email address'),
@@ -22,7 +23,7 @@ const otpSchema = z.object({
 });
 
 export default function ExecutiveLoginPage() {
-  useRequireNoAuth('/executive');
+  useRequireRoleNoAuth(UserRole.executive, '/executive');
   const [, setLocation] = useLocation();
   const { setAuth } = useAuthStore();
   const [step, setStep] = useState<'email' | 'otp'>('email');
