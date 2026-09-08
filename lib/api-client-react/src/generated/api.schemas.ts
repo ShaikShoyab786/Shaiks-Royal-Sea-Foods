@@ -84,6 +84,10 @@ export interface User {
   lastName: string | null;
   /** @nullable */
   defaultAddress: string | null;
+  /** @nullable */
+  defaultLatitude: number | null;
+  /** @nullable */
+  defaultLongitude: number | null;
   role: UserRole;
   createdAt: string;
 }
@@ -115,6 +119,10 @@ export interface CustomerProfileInput {
      * @maxLength 500
      */
   defaultAddress: string;
+  /** @nullable */
+  defaultLatitude?: number | null;
+  /** @nullable */
+  defaultLongitude?: number | null;
 }
 
 export interface Product {
@@ -248,6 +256,11 @@ export interface OrderItemInput {
 export interface OrderInput {
   timeslotId: number;
   deliveryDate: string;
+  /**
+     * @minLength 10
+     * @maxLength 16
+     */
+  mobileNumber: string;
   deliveryAddress: string;
   latitude: number;
   longitude: number;

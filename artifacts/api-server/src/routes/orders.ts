@@ -25,6 +25,13 @@ import { buildOrderResponse } from "./orderUtils";
 
 const router: IRouter = Router();
 
+function normalizeIndianPhone(value: string): string | null {
+  const digits = value.replace(/\D/g, "");
+  const local = digits.length === 12 && digits.startsWith("91") ? digits.slice(2) : digits;
+  if (!/^[6-9]\d{9}$/.test(local)) return null;
+  return `91${local}`;
+}
+
 // GET /orders
 router.get("/orders", requireAuth, async (req, res): Promise<void> => {
   const queryParams = ListOrdersQueryParams.safeParse(req.query);
@@ -67,7 +74,12 @@ router.post("/orders", requireAuth, requireRole("customer"), async (req, res): P
     return;
   }
 
-  const { timeslotId, deliveryAddress, latitude, longitude, paymentMethod, notes, items } = parsed.data;
+  const { timeslotId, mobileNumber, deliveryAddress, latitude, longitude, paymentMethod, notes, items } = parsed.data;
+  const deliveryPhone = normalizeIndianPhone(mobileNumber);
+  if (!deliveryPhone) {
+    res.status(400).json({ error: "Enter a valid Indian mobile number" });
+    return;
+  }
   // Orval coerces format:date to Date object; convert back to YYYY-MM-DD string for DB
   const deliveryDate = parsed.data.deliveryDate instanceof Date
     ? parsed.data.deliveryDate.toISOString().slice(0, 10)
@@ -97,6 +109,7 @@ router.post("/orders", requireAuth, requireRole("customer"), async (req, res): P
       customerId: req.user!.userId,
       timeslotId,
       deliveryDate,
+      deliveryPhone,
       deliveryAddress,
       latitude,
       longitude,

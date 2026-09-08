@@ -12,6 +12,7 @@ export const ordersTable = pgTable("orders", {
   executiveId: integer("executive_id").references(() => usersTable.id),
   timeslotId: integer("timeslot_id").notNull().references(() => timeslotsTable.id),
   deliveryDate: text("delivery_date").notNull(),
+  deliveryPhone: text("delivery_phone").notNull(),
   deliveryAddress: text("delivery_address").notNull(),
   latitude: real("latitude").notNull(),
   longitude: real("longitude").notNull(),

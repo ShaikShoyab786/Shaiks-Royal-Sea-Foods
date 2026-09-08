@@ -11,6 +11,11 @@ import type { OrderItemInput } from './orderItemInput';
 export interface OrderInput {
   timeslotId: number;
   deliveryDate: Date;
+  /**
+     * @minLength 10
+     * @maxLength 16
+     */
+  mobileNumber: string;
   deliveryAddress: string;
   latitude: number;
   longitude: number;

@@ -65,6 +65,8 @@ export const VerifyOtpResponse = zod.object({
   "firstName": zod.string().nullable(),
   "lastName": zod.string().nullable(),
   "defaultAddress": zod.string().nullable(),
+  "defaultLatitude": zod.number().nullable(),
+  "defaultLongitude": zod.number().nullable(),
   "role": zod.enum(['customer', 'admin', 'executive']),
   "createdAt": zod.coerce.date()
 }),
@@ -93,6 +95,8 @@ export const AdminLoginResponse = zod.object({
   "firstName": zod.string().nullable(),
   "lastName": zod.string().nullable(),
   "defaultAddress": zod.string().nullable(),
+  "defaultLatitude": zod.number().nullable(),
+  "defaultLongitude": zod.number().nullable(),
   "role": zod.enum(['customer', 'admin', 'executive']),
   "createdAt": zod.coerce.date()
 }),
@@ -114,6 +118,8 @@ export const GetMeResponse = zod.object({
   "firstName": zod.string().nullable(),
   "lastName": zod.string().nullable(),
   "defaultAddress": zod.string().nullable(),
+  "defaultLatitude": zod.number().nullable(),
+  "defaultLongitude": zod.number().nullable(),
   "role": zod.enum(['customer', 'admin', 'executive']),
   "createdAt": zod.coerce.date()
 })
@@ -138,7 +144,9 @@ export const UpdateMyProfileBody = zod.object({
   "firstName": zod.string().min(1).max(updateMyProfileBodyFirstNameMax),
   "lastName": zod.string().min(1).max(updateMyProfileBodyLastNameMax),
   "phone": zod.string().min(updateMyProfileBodyPhoneMin).max(updateMyProfileBodyPhoneMax),
-  "defaultAddress": zod.string().min(updateMyProfileBodyDefaultAddressMin).max(updateMyProfileBodyDefaultAddressMax)
+  "defaultAddress": zod.string().min(updateMyProfileBodyDefaultAddressMin).max(updateMyProfileBodyDefaultAddressMax),
+  "defaultLatitude": zod.number().nullish(),
+  "defaultLongitude": zod.number().nullish()
 })
 
 export const updateMyProfileResponseUserEmailRegExp = new RegExp('^[^\\s@]+@[^\\s@]+\\.[^\\s@]+$');
@@ -154,6 +162,8 @@ export const UpdateMyProfileResponse = zod.object({
   "firstName": zod.string().nullable(),
   "lastName": zod.string().nullable(),
   "defaultAddress": zod.string().nullable(),
+  "defaultLatitude": zod.number().nullable(),
+  "defaultLongitude": zod.number().nullable(),
   "role": zod.enum(['customer', 'admin', 'executive']),
   "createdAt": zod.coerce.date()
 }),
@@ -349,9 +359,15 @@ export const ListOrdersResponse = zod.array(ListOrdersResponseItem)
 /**
  * @summary Place a new order (customer)
  */
+export const createOrderBodyMobileNumberMin = 10;
+export const createOrderBodyMobileNumberMax = 16;
+
+
+
 export const CreateOrderBody = zod.object({
   "timeslotId": zod.number(),
   "deliveryDate": zod.coerce.date(),
+  "mobileNumber": zod.string().min(createOrderBodyMobileNumberMin).max(createOrderBodyMobileNumberMax),
   "deliveryAddress": zod.string(),
   "latitude": zod.number(),
   "longitude": zod.number(),

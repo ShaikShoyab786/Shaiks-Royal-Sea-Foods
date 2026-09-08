@@ -1,123 +1,242 @@
-import React, { useEffect, useRef, useState } from 'react';
-import { MapContainer, TileLayer, Marker, useMapEvents } from 'react-leaflet';
-import L from 'leaflet';
-import { Search, Loader2 } from 'lucide-react';
+import { useEffect, useRef, useState } from 'react';
+import { Loader2, MapPin, Search } from 'lucide-react';
 import { Input } from './ui/input';
-import { Button } from './ui/button';
 
-// Gold pin icon — avoids the Vite/leaflet image import issue
-const goldIcon = L.divIcon({
-  html: `<div style="width:22px;height:22px;background:#D4AF37;border:3px solid #fff;border-radius:50%;box-shadow:0 2px 10px rgba(0,0,0,0.5);"></div>`,
-  className: '',
-  iconSize: [22, 22],
-  iconAnchor: [11, 11],
-});
+type GoogleMaps = any;
+
+const GOOGLE_MAPS_API_KEY = import.meta.env.VITE_GOOGLE_MAPS_API_KEY as string | undefined;
+let googleMapsPromise: Promise<GoogleMaps> | null = null;
+
+function loadGoogleMaps(): Promise<GoogleMaps> {
+  if (typeof window === 'undefined') {
+    return Promise.reject(new Error('Google Maps is only available in a browser'));
+  }
+
+  const existingGoogle = (window as any).google;
+  if (existingGoogle?.maps) return Promise.resolve(existingGoogle.maps);
+
+  if (!GOOGLE_MAPS_API_KEY) {
+    return Promise.reject(new Error('Google Maps API key is not configured'));
+  }
+
+  if (!googleMapsPromise) {
+    googleMapsPromise = new Promise((resolve, reject) => {
+      const existingScript = document.getElementById('google-maps-script') as HTMLScriptElement | null;
+      if (existingScript) {
+        existingScript.addEventListener('load', () => resolve((window as any).google.maps), { once: true });
+        existingScript.addEventListener('error', () => reject(new Error('Google Maps could not be loaded')), { once: true });
+        return;
+      }
+
+      const script = document.createElement('script');
+      script.id = 'google-maps-script';
+      script.async = true;
+      script.defer = true;
+      script.src = `https://maps.googleapis.com/maps/api/js?key=${encodeURIComponent(GOOGLE_MAPS_API_KEY)}&libraries=places&v=weekly`;
+      script.onload = () => resolve((window as any).google.maps);
+      script.onerror = () => reject(new Error('Google Maps could not be loaded'));
+      document.head.appendChild(script);
+    });
+  }
+
+  return googleMapsPromise;
+}
+
+export async function geocodeAddress(address: string): Promise<{ lat: number; lng: number } | null> {
+  if (!address.trim()) return null;
+  const maps = await loadGoogleMaps();
+  const geocoder = new maps.Geocoder();
+  const results = await new Promise<any[]>((resolve, reject) => {
+    geocoder.geocode(
+      { address: `${address}, Vijayawada, India` },
+      (matches: any[], status: string) => {
+        if (status === 'OK') resolve(matches);
+        else reject(new Error(`Address lookup failed: ${status}`));
+      },
+    );
+  });
+  const location = results[0]?.geometry?.location;
+  if (!location) return null;
+  return { lat: location.lat(), lng: location.lng() };
+}
+
+export async function reverseGeocodeCoordinates(lat: number, lng: number): Promise<string | null> {
+  const maps = await loadGoogleMaps();
+  const geocoder = new maps.Geocoder();
+  const results = await new Promise<any[]>((resolve, reject) => {
+    geocoder.geocode(
+      { location: { lat, lng } },
+      (matches: any[], status: string) => {
+        if (status === 'OK') resolve(matches);
+        else reject(new Error(`Location lookup failed: ${status}`));
+      },
+    );
+  });
+  return results[0]?.formatted_address ?? null;
+}
 
 interface Props {
   lat: number;
   lng: number;
-  onChange: (lat: number, lng: number) => void;
+  onChange: (lat: number, lng: number, address?: string) => void;
 }
 
-function DraggableMarker({ lat, lng, onChange }: Props) {
-  const markerRef = useRef<L.Marker>(null);
-
-  useMapEvents({
-    click(e) {
-      onChange(e.latlng.lat, e.latlng.lng);
-    },
-  });
-
-  return (
-    <Marker
-      draggable
-      position={[lat, lng]}
-      icon={goldIcon}
-      ref={markerRef}
-      eventHandlers={{
-        dragend() {
-          const m = markerRef.current;
-          if (m) {
-            const pos = m.getLatLng();
-            onChange(pos.lat, pos.lng);
-          }
-        },
-      }}
-    />
-  );
-}
+const markerIcon = (maps: GoogleMaps) => ({
+  path: maps.SymbolPath.CIRCLE,
+  fillColor: '#D4AF37',
+  fillOpacity: 1,
+  strokeColor: '#ffffff',
+  strokeWeight: 3,
+  scale: 9,
+});
 
 export function MapPicker({ lat, lng, onChange }: Props) {
-  const [search, setSearch] = useState('');
-  const [searching, setSearching] = useState(false);
-  const mapRef = useRef<L.Map | null>(null);
+  const mapElementRef = useRef<HTMLDivElement>(null);
+  const mapRef = useRef<GoogleMaps>(null);
+  const markerRef = useRef<GoogleMaps>(null);
+  const autocompleteRef = useRef<GoogleMaps>(null);
+  const searchInputRef = useRef<HTMLInputElement>(null);
+  const [searching, setSearching] = useState(true);
+  const [mapError, setMapError] = useState<string | null>(null);
 
-  const handleSearch = async (e: React.FormEvent) => {
-    e.preventDefault();
-    if (!search.trim()) return;
-    setSearching(true);
-    try {
-      const res = await fetch(
-        `https://nominatim.openstreetmap.org/search?q=${encodeURIComponent(search + ' Vijayawada')}&format=json&limit=1`,
-        { headers: { 'Accept-Language': 'en' } }
-      );
-      const data = await res.json();
-      if (data.length > 0) {
-        const { lat: newLat, lon: newLng } = data[0];
-        const parsedLat = parseFloat(newLat);
-        const parsedLng = parseFloat(newLng);
-        onChange(parsedLat, parsedLng);
-        mapRef.current?.flyTo([parsedLat, parsedLng], 16, { duration: 1 });
-      }
-    } catch {
-      // silent fallback
-    } finally {
-      setSearching(false);
-    }
-  };
-
-  // Pan map when coordinates change externally (e.g. GPS)
   useEffect(() => {
-    mapRef.current?.panTo([lat, lng]);
+    let cancelled = false;
+
+    loadGoogleMaps()
+      .then((maps) => {
+        if (cancelled || !mapElementRef.current) return;
+
+        const map = new maps.Map(mapElementRef.current, {
+          center: { lat, lng },
+          zoom: 15,
+          mapTypeControl: false,
+          streetViewControl: false,
+          fullscreenControl: false,
+          clickableIcons: false,
+          gestureHandling: 'greedy',
+        });
+        mapRef.current = map;
+
+        const marker = new maps.Marker({
+          map,
+          position: { lat, lng },
+          draggable: true,
+          title: 'Delivery location',
+          icon: markerIcon(maps),
+        });
+        markerRef.current = marker;
+
+        map.addListener('click', async (event: any) => {
+          const nextLat = event.latLng.lat();
+          const nextLng = event.latLng.lng();
+          onChange(nextLat, nextLng);
+          try {
+            onChange(nextLat, nextLng, await reverseGeocodeCoordinates(nextLat, nextLng) ?? undefined);
+          } catch {
+            // The pin is still usable if reverse geocoding is temporarily unavailable.
+          }
+        });
+
+        marker.addListener('dragend', async () => {
+          const position = marker.getPosition();
+          if (!position) return;
+          const nextLat = position.lat();
+          const nextLng = position.lng();
+          onChange(nextLat, nextLng);
+          try {
+            onChange(nextLat, nextLng, await reverseGeocodeCoordinates(nextLat, nextLng) ?? undefined);
+          } catch {
+            // The pin is still usable if reverse geocoding is temporarily unavailable.
+          }
+        });
+
+        if (searchInputRef.current) {
+          const autocomplete = new maps.places.Autocomplete(searchInputRef.current, {
+            fields: ['formatted_address', 'geometry', 'name'],
+            componentRestrictions: { country: 'in' },
+            types: ['geocode'],
+          });
+          autocompleteRef.current = autocomplete;
+          autocomplete.addListener('place_changed', () => {
+            const place = autocomplete.getPlace();
+            const location = place.geometry?.location;
+            if (!location) return;
+            const nextLat = location.lat();
+            const nextLng = location.lng();
+            map.panTo({ lat: nextLat, lng: nextLng });
+            map.setZoom(17);
+            marker.setPosition({ lat: nextLat, lng: nextLng });
+            onChange(nextLat, nextLng, place.formatted_address || place.name);
+          });
+        }
+
+        setSearching(false);
+      })
+      .catch((error: Error) => {
+        if (cancelled) return;
+        setSearching(false);
+        setMapError(error.message);
+      });
+
+    return () => {
+      cancelled = true;
+      if (mapRef.current) mapsCleanup(mapRef.current);
+      mapRef.current = null;
+      markerRef.current = null;
+      autocompleteRef.current = null;
+    };
+  }, []);
+
+  useEffect(() => {
+    const map = mapRef.current;
+    const marker = markerRef.current;
+    if (!map || !marker) return;
+    const position = { lat, lng };
+    marker.setPosition(position);
+    map.panTo(position);
   }, [lat, lng]);
 
   return (
     <div className="space-y-3">
-      {/* Search bar */}
-      <form onSubmit={handleSearch} className="flex gap-2">
-        <div className="relative flex-1">
-          <Search className="absolute left-3 top-1/2 -translate-y-1/2 h-4 w-4 text-muted-foreground" />
-          <Input
-            value={search}
-            onChange={e => setSearch(e.target.value)}
-            placeholder="Search area, street or landmark…"
-            className="pl-9 bg-background/50"
-          />
-        </div>
-        <Button type="submit" variant="outline" size="icon" className="border-primary/40 text-primary hover:bg-primary/10 shrink-0" disabled={searching}>
-          {searching ? <Loader2 className="h-4 w-4 animate-spin" /> : <Search className="h-4 w-4" />}
-        </Button>
-      </form>
-
-      {/* Map */}
-      <div className="rounded-xl overflow-hidden border border-border/50 h-56">
-        <MapContainer
-          center={[lat, lng]}
-          zoom={14}
-          style={{ height: '100%', width: '100%' }}
-          ref={mapRef as any}
-          scrollWheelZoom={false}
-        >
-          <TileLayer
-            url="https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png"
-            attribution='&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a>'
-          />
-          <DraggableMarker lat={lat} lng={lng} onChange={onChange} />
-        </MapContainer>
+      <div className="relative">
+        <Search className="absolute left-3 top-1/2 z-10 h-4 w-4 -translate-y-1/2 text-muted-foreground" />
+        <Input
+          ref={searchInputRef}
+          placeholder="Search your address, area or landmark"
+          className="h-12 bg-background pl-9"
+          disabled={Boolean(mapError)}
+        />
       </div>
-      <p className="text-xs text-muted-foreground text-center">
-        Drag the <span className="text-primary font-medium">gold pin</span> or click the map to set your exact delivery location.
+
+      <div className="relative h-72 overflow-hidden rounded-xl border border-primary/25 bg-secondary/20 sm:h-80">
+        <div ref={mapElementRef} className="h-full w-full" />
+        {searching && !mapError && (
+          <div className="absolute inset-0 flex items-center justify-center bg-background/80 backdrop-blur-sm">
+            <div className="flex items-center gap-2 text-sm text-muted-foreground">
+              <Loader2 className="h-4 w-4 animate-spin text-primary" />
+              Loading Google Maps…
+            </div>
+          </div>
+        )}
+        {mapError && (
+          <div className="absolute inset-0 flex flex-col items-center justify-center gap-2 bg-background/95 p-6 text-center">
+            <MapPin className="h-8 w-8 text-primary" />
+            <p className="font-medium">Map unavailable right now</p>
+            <p className="max-w-sm text-xs text-muted-foreground">
+              You can still enter the complete address. Refresh the page if the map does not load.
+            </p>
+          </div>
+        )}
+      </div>
+
+      <p className="text-center text-xs text-muted-foreground">
+        Search for your address, then drag the gold pin to your building entrance.
       </p>
     </div>
   );
+}
+
+function mapsCleanup(map: GoogleMaps) {
+  const maps = (window as any).google?.maps;
+  maps?.event?.clearInstanceListeners(map);
 }

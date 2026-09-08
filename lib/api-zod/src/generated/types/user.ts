@@ -23,6 +23,10 @@ export interface User {
   lastName: string | null;
   /** @nullable */
   defaultAddress: string | null;
+  /** @nullable */
+  defaultLatitude: number | null;
+  /** @nullable */
+  defaultLongitude: number | null;
   role: UserRole;
   createdAt: Date;
 }

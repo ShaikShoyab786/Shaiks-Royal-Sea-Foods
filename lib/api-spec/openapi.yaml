@@ -691,6 +691,10 @@ components:
           type: ["string", "null"]
         defaultAddress:
           type: ["string", "null"]
+        defaultLatitude:
+          type: ["number", "null"]
+        defaultLongitude:
+          type: ["number", "null"]
         role:
           type: string
           enum: [customer, admin, executive]
@@ -704,6 +708,8 @@ components:
         - firstName
         - lastName
         - defaultAddress
+        - defaultLatitude
+        - defaultLongitude
         - role
         - createdAt
 
@@ -726,6 +732,10 @@ components:
           type: string
           minLength: 5
           maxLength: 500
+        defaultLatitude:
+          type: ["number", "null"]
+        defaultLongitude:
+          type: ["number", "null"]
       required:
         - firstName
         - lastName
@@ -949,6 +959,10 @@ components:
         deliveryDate:
           type: string
           format: date
+        mobileNumber:
+          type: string
+          minLength: 10
+          maxLength: 16
         deliveryAddress:
           type: string
         latitude:
@@ -967,6 +981,7 @@ components:
       required:
         - timeslotId
         - deliveryDate
+        - mobileNumber
         - deliveryAddress
         - latitude
         - longitude

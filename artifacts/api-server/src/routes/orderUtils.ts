@@ -31,7 +31,7 @@ export async function buildOrderResponse(orderId: number) {
     id: order.id,
     customerId: order.customerId,
     customerName: customer?.name ?? "",
-    customerPhone: customer?.phone ?? "",
+    customerPhone: order.deliveryPhone || customer?.phone || "",
     timeslotId: order.timeslotId,
     timeslotLabel: slot?.label ?? "",
     deliveryDate: order.deliveryDate,

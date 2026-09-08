@@ -1,11 +1,20 @@
-import React, { useState, useEffect, useCallback } from 'react';
+import React, { useState, useEffect, useCallback, useRef } from 'react';
 import { Navbar } from '@/components/Navbar';
 import { useCartStore } from '@/store/useCartStore';
 import { useRequireAuth } from '@/hooks/useAuthGuard';
 import { useForm } from 'react-hook-form';
 import { zodResolver } from '@hookform/resolvers/zod';
 import { z } from 'zod';
-import { useListTimeslots, useCreateOrder, OrderInputPaymentMethod } from '@workspace/api-client-react';
+import {
+  getGetMeQueryKey,
+  useCreateOrder,
+  useGetMe,
+  useListTimeslots,
+  useUpdateMyProfile,
+  OrderInputPaymentMethod,
+} from '@workspace/api-client-react';
+import { useQueryClient } from '@tanstack/react-query';
+import { useAuthStore } from '@/store/useAuthStore';
 import { useLocation } from 'wouter';
 import { toast } from 'sonner';
 import { format, addDays } from 'date-fns';
@@ -17,9 +26,10 @@ import { Input } from '@/components/ui/input';
 import { RadioGroup, RadioGroupItem } from '@/components/ui/radio-group';
 import { Separator } from '@/components/ui/separator';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
-import { Loader2, MapPin, CheckCircle2, Navigation, AlertCircle, ShoppingBag } from 'lucide-react';
+import { Checkbox } from '@/components/ui/checkbox';
+import { Loader2, MapPin, CheckCircle2, Navigation, AlertCircle, ShoppingBag, Check, ShieldCheck } from 'lucide-react';
 import { Textarea } from '@/components/ui/textarea';
-import { MapPicker } from '@/components/MapPicker';
+import { geocodeAddress, MapPicker, reverseGeocodeCoordinates } from '@/components/MapPicker';
 
 const checkoutSchema = z.object({
   deliveryAddress: z.string().min(10, 'Please provide a complete address'),
@@ -42,14 +52,27 @@ function isSlotAvailable(slot: { endHour: number }, selectedDate: string, todayS
 }
 
 export default function CheckoutPage() {
-  const { user } = useRequireAuth();
+  const { user: authUser, token } = useRequireAuth();
   const [, setLocation] = useLocation();
   const { items, getTotal, clearCart } = useCartStore();
+  const { setAuth } = useAuthStore();
+  const queryClient = useQueryClient();
   const [distanceKm, setDistanceKm] = useState<number>(0);
   const [isLocating, setIsLocating] = useState(false);
+  const [locationConfirmed, setLocationConfirmed] = useState(false);
+  const [saveAsDefault, setSaveAsDefault] = useState(false);
+  const profileInitialized = useRef(false);
 
   const { data: timeslots, isLoading: loadingTimeslots } = useListTimeslots();
+  const { data: profileData } = useGetMe({
+    query: {
+      enabled: Boolean(token),
+      queryKey: getGetMeQueryKey(),
+    },
+  });
   const createOrderMutation = useCreateOrder();
+  const updateProfileMutation = useUpdateMyProfile();
+  const profile = profileData ?? authUser;
 
   const subtotal = getTotal();
   const deliveryCharge = distanceKm > 5 ? Math.ceil(distanceKm - 5) * 5 : 0;
@@ -63,8 +86,8 @@ export default function CheckoutPage() {
     defaultValues: {
       deliveryAddress: '',
       mobileNumber: '',
-      latitude: 16.5062,
-      longitude: 80.6480,
+      latitude: 16.5193,
+      longitude: 80.6212,
       deliveryDate: today,
       paymentMethod: OrderInputPaymentMethod.cod,
       notes: '',
@@ -77,38 +100,89 @@ export default function CheckoutPage() {
 
   // Recalculate distance whenever lat/lng changes
   const recalcDistance = useCallback((latitude: number, longitude: number) => {
-    const dist = Math.sqrt(
-      Math.pow(latitude - 16.4950, 2) +
-      Math.pow(longitude - 80.6850, 2)
-    ) * 111;
+    const earthRadiusKm = 6371;
+    const hubLat = (16.5193 * Math.PI) / 180;
+    const dLat = ((latitude - 16.5193) * Math.PI) / 180;
+    const dLng = ((longitude - 80.6212) * Math.PI) / 180;
+    const a =
+      Math.sin(dLat / 2) ** 2 +
+      Math.cos(hubLat) *
+        Math.cos((latitude * Math.PI) / 180) *
+        Math.sin(dLng / 2) ** 2;
+    const dist = earthRadiusKm * 2 * Math.atan2(Math.sqrt(a), Math.sqrt(1 - a));
     setDistanceKm(dist);
   }, []);
 
-  const handleMapChange = (newLat: number, newLng: number) => {
+  const handleMapChange = (newLat: number, newLng: number, address?: string) => {
     form.setValue('latitude', newLat, { shouldValidate: true });
     form.setValue('longitude', newLng, { shouldValidate: true });
+    if (address) {
+      form.setValue('deliveryAddress', address, { shouldValidate: true, shouldDirty: true });
+    }
     recalcDistance(newLat, newLng);
+    setLocationConfirmed(true);
   };
 
   useEffect(() => {
     if (items.length === 0) setLocation('/cart');
   }, [items, setLocation]);
 
-  const getLocation = () => {
+  useEffect(() => {
+    if (!profile || profileInitialized.current) return;
+    profileInitialized.current = true;
+
+    const latitude = profile.defaultLatitude ?? 16.5193;
+    const longitude = profile.defaultLongitude ?? 80.6212;
+    form.reset({
+      deliveryAddress: profile.defaultAddress ?? '',
+      mobileNumber: profile.phone?.replace(/^91/, '') ?? '',
+      latitude,
+      longitude,
+      deliveryDate: today,
+      paymentMethod: OrderInputPaymentMethod.cod,
+      notes: '',
+    });
+    recalcDistance(latitude, longitude);
+
+    if (profile.defaultLatitude !== null && profile.defaultLongitude !== null) {
+      setLocationConfirmed(true);
+      return;
+    }
+
+    if (profile.defaultAddress) {
+      geocodeAddress(profile.defaultAddress)
+        .then((coordinates) => {
+          if (!coordinates) return;
+          form.setValue('latitude', coordinates.lat);
+          form.setValue('longitude', coordinates.lng);
+          recalcDistance(coordinates.lat, coordinates.lng);
+          setLocationConfirmed(true);
+        })
+        .catch(() => {
+          toast.info('Review your delivery pin on the map before placing the order.');
+        });
+    }
+  }, [profile, form, recalcDistance, today]);
+
+  const getLocation = async () => {
     setIsLocating(true);
     if ('geolocation' in navigator) {
       navigator.geolocation.getCurrentPosition(
-        (position) => {
+        async (position) => {
           const { latitude, longitude } = position.coords;
-          form.setValue('latitude', latitude);
-          form.setValue('longitude', longitude);
-          recalcDistance(latitude, longitude);
+          let address: string | undefined;
+          try {
+            address = (await reverseGeocodeCoordinates(latitude, longitude)) ?? undefined;
+          } catch {
+            // GPS is still useful even if the address lookup fails.
+          }
+          handleMapChange(latitude, longitude, address);
           setIsLocating(false);
-          toast.success('Location acquired — drag the pin to fine-tune');
+          toast.success(address ? 'Location found — review the pin before continuing' : 'Location acquired — drag the pin to fine-tune');
         },
         () => {
           setIsLocating(false);
-          toast.error('Could not get location. Please allow location access.');
+          toast.error('Location permission was unavailable. Search for your address or place the pin manually.');
         }
       );
     } else {
@@ -117,7 +191,7 @@ export default function CheckoutPage() {
     }
   };
 
-  const onSubmit = (values: z.infer<typeof checkoutSchema>) => {
+  const createOrder = (values: z.infer<typeof checkoutSchema>) => {
     const orderData = {
       ...values,
       items: items.map(item => ({
@@ -136,6 +210,43 @@ export default function CheckoutPage() {
         toast.error(err?.error || 'Failed to place order');
       },
     });
+  };
+
+  const onSubmit = (values: z.infer<typeof checkoutSchema>) => {
+    if (!locationConfirmed) {
+      toast.error('Please confirm your delivery location on the map before placing the order.');
+      return;
+    }
+
+    const placeOrder = () => createOrder(values);
+    if (saveAsDefault && profile?.firstName && profile.lastName) {
+      updateProfileMutation.mutate(
+        {
+          data: {
+            firstName: profile.firstName,
+            lastName: profile.lastName,
+            phone: values.mobileNumber,
+            defaultAddress: values.deliveryAddress,
+            defaultLatitude: values.latitude,
+            defaultLongitude: values.longitude,
+          },
+        },
+        {
+          onSuccess: (result) => {
+            setAuth(result.token, result.user);
+            queryClient.setQueryData(getGetMeQueryKey(), result.user);
+            toast.success('Default delivery details saved');
+            placeOrder();
+          },
+          onError: (error: any) => {
+            toast.error(error?.data?.error || 'Unable to save your default delivery details');
+          },
+        },
+      );
+      return;
+    }
+
+    placeOrder();
   };
 
   if (items.length === 0) return null;
@@ -161,8 +272,33 @@ export default function CheckoutPage() {
                       <span className="flex h-8 w-8 items-center justify-center rounded-full bg-primary/20 text-primary text-sm font-bold">1</span>
                       Delivery Location
                     </CardTitle>
+                    <p className="text-sm text-muted-foreground">
+                      Your saved contact and address are ready below. You can edit them for this order.
+                    </p>
                   </CardHeader>
                   <CardContent className="space-y-5">
+                    <div className="flex items-start gap-3 rounded-xl border border-primary/25 bg-primary/5 p-4">
+                      <ShieldCheck className="mt-0.5 h-5 w-5 shrink-0 text-primary" />
+                      <div className="min-w-0">
+                        <p className="font-medium">Saved delivery details</p>
+                        <p className="mt-1 text-sm text-muted-foreground">
+                          {profile?.defaultAddress
+                            ? 'We prefilled your default profile details. Confirm the pin for the exact building entrance.'
+                            : 'Add your delivery details and confirm the pin for the exact building entrance.'}
+                        </p>
+                      </div>
+                    </div>
+
+                    <div className="rounded-xl border border-border/60 bg-background/40 p-4 text-sm">
+                      <div className="flex items-center gap-2 font-medium text-primary">
+                        <Check className={`h-4 w-4 ${locationConfirmed ? '' : 'opacity-40'}`} />
+                        {locationConfirmed ? 'Delivery location ready' : 'Confirm your delivery location'}
+                      </div>
+                      <p className="mt-1 text-muted-foreground">
+                        Search your address, select a result, or drag the gold pin to your entrance.
+                      </p>
+                    </div>
+
                     {/* GPS button */}
                     <Button
                       type="button"
@@ -175,7 +311,7 @@ export default function CheckoutPage() {
                       {isLocating ? 'Locating…' : 'Use Current Location'}
                     </Button>
 
-                    {/* Interactive map */}
+                     {/* Interactive map */}
                     <MapPicker lat={lat} lng={lng} onChange={handleMapChange} />
 
                     {/* Distance info */}
@@ -221,16 +357,34 @@ export default function CheckoutPage() {
                         <FormItem>
                           <FormLabel>Complete Address (House No, Building, Street, Area)</FormLabel>
                           <FormControl>
-                            <Textarea
+                              <Textarea
+                               {...field}
                               placeholder="e.g. Flat 201, Royal Apartments, MG Road, Vijayawada"
                               className="resize-none h-24 bg-background/50 focus-visible:ring-primary"
-                              {...field}
+                               onChange={(event) => {
+                                 field.onChange(event);
+                                 setLocationConfirmed(false);
+                               }}
                             />
                           </FormControl>
                           <FormMessage />
                         </FormItem>
                       )}
                     />
+
+                    <label className="flex cursor-pointer items-start gap-3 rounded-lg border border-border/50 bg-background/30 p-3">
+                      <Checkbox
+                        checked={saveAsDefault}
+                        onCheckedChange={(checked) => setSaveAsDefault(checked === true)}
+                        className="mt-0.5"
+                      />
+                      <span className="text-sm">
+                        <span className="font-medium">Save these details as my default</span>
+                        <span className="mt-1 block text-xs text-muted-foreground">
+                          Your profile will use this address, mobile number, and pin next time.
+                        </span>
+                      </span>
+                    </label>
 
                     {/* Notes */}
                     <FormField
@@ -445,7 +599,7 @@ export default function CheckoutPage() {
                         type="submit"
                         size="lg"
                         className="w-full h-14 rounded-xl text-lg shadow-[0_0_20px_rgba(212,175,55,0.15)] hover:shadow-[0_0_30px_rgba(212,175,55,0.25)] hover:scale-[1.01] active:scale-[0.99] transition-all duration-200"
-                        disabled={createOrderMutation.isPending}
+                         disabled={createOrderMutation.isPending || updateProfileMutation.isPending || !locationConfirmed}
                       >
                         {createOrderMutation.isPending && <Loader2 className="mr-2 h-5 w-5 animate-spin" />}
                         Place Royal Order

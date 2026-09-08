@@ -75,6 +75,8 @@ function serializeUser(user: typeof usersTable.$inferSelect) {
     firstName: user.firstName,
     lastName: user.lastName,
     defaultAddress: user.defaultAddress,
+    defaultLatitude: user.defaultLatitude,
+    defaultLongitude: user.defaultLongitude,
     role: user.role,
     createdAt: user.createdAt.toISOString(),
   };
@@ -377,7 +379,19 @@ router.patch("/auth/me", requireAuth, requireRole("customer"), async (req, res):
     return;
   }
 
-  const profile = { firstName, lastName, name: `${firstName} ${lastName}`, phone, defaultAddress };
+  const profile = {
+    firstName,
+    lastName,
+    name: `${firstName} ${lastName}`,
+    phone,
+    defaultAddress,
+    ...(parsed.data.defaultLatitude !== undefined
+      ? { defaultLatitude: parsed.data.defaultLatitude }
+      : {}),
+    ...(parsed.data.defaultLongitude !== undefined
+      ? { defaultLongitude: parsed.data.defaultLongitude }
+      : {}),
+  };
   const [existingPhoneUser] = await db.select().from(usersTable)
     .where(and(eq(usersTable.phone, phone), ne(usersTable.id, current.id)))
     .limit(1);

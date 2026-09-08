@@ -1,4 +1,4 @@
-import { pgTable, text, serial, timestamp, pgEnum } from "drizzle-orm/pg-core";
+import { pgTable, text, serial, timestamp, pgEnum, real } from "drizzle-orm/pg-core";
 import { createInsertSchema } from "drizzle-zod";
 import { z } from "zod/v4";
 
@@ -12,6 +12,8 @@ export const usersTable = pgTable("users", {
   firstName: text("first_name"),
   lastName: text("last_name"),
   defaultAddress: text("default_address"),
+  defaultLatitude: real("default_latitude"),
+  defaultLongitude: real("default_longitude"),
   role: userRoleEnum("role").notNull().default("customer"),
   passwordHash: text("password_hash"),
   isActive: text("is_active").notNull().default("true"),
