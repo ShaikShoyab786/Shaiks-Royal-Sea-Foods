@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useEffect, useState } from 'react';
 import { Navbar } from '@/components/Navbar';
 import { useForm } from 'react-hook-form';
 import { zodResolver } from '@hookform/resolvers/zod';
@@ -60,6 +60,12 @@ export default function LoginPage() {
     resolver: zodResolver(otpSchema),
     defaultValues: { otp: '' },
   });
+
+  useEffect(() => {
+    if (step === 'otp') {
+      otpForm.setFocus('otp');
+    }
+  }, [otpForm, step]);
 
   const profileForm = useForm<z.infer<typeof profileSchema>>({
     resolver: zodResolver(profileSchema),
@@ -202,9 +208,15 @@ export default function LoginPage() {
                         <FormLabel>One-Time Password</FormLabel>
                         <FormControl>
                           <Input 
+                            type="text"
                             placeholder="• • • • • •" 
                             className="h-14 text-center text-2xl tracking-[0.5em] bg-background/50 focus-visible:ring-primary font-mono" 
                             maxLength={6}
+                            inputMode="numeric"
+                            autoComplete="one-time-code"
+                            autoFocus
+                            aria-label="6-digit one-time password"
+                            pattern="[0-9]*"
                             {...field} 
                           />
                         </FormControl>
