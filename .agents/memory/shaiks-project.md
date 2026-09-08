@@ -11,9 +11,9 @@ description: Full-stack frozen seafood delivery app for Vijayawada — 3 portals
 - `lib/api-zod` — Orval-generated Zod schemas
 
 ## Authentication decision
-Customer and field-executive login uses verified email OTP through Resend while preserving custom JWT sessions. Phone is an unverified delivery/contact field; admin login remains separate.
+Customer and field-executive login uses verified email OTP through SendGrid while preserving custom JWT sessions. Phone is an unverified delivery/contact field; admin login remains separate.
 
-**Why:** Email avoids Indian DLT onboarding and SMS verification costs while retaining the existing role-based session architecture.
+**Why:** Email avoids Indian DLT onboarding and SMS verification costs. SendGrid's verified single-sender option supports customer delivery without requiring a custom domain.
 
 **How to apply:** New customer and executive identity work should treat normalized email as the verified login identifier and never infer account ownership from a submitted phone number.
 
