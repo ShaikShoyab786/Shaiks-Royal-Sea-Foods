@@ -51,8 +51,11 @@ export function Navbar() {
           <div className="hidden md:flex items-center space-x-6">
             {user ? (
               <div className="flex items-center gap-6">
-                <Link href="/orders" className="flex items-center gap-2 text-sm font-medium text-muted-foreground hover:text-primary transition-colors duration-200">
+                <Link href="/account" className="flex items-center gap-2 text-sm font-medium text-muted-foreground hover:text-primary transition-colors duration-200">
                   <UserIcon className="h-4 w-4" />
+                  My Account
+                </Link>
+                <Link href="/orders" className="flex items-center gap-2 text-sm font-medium text-muted-foreground hover:text-primary transition-colors duration-200">
                   My Orders
                 </Link>
                 <LogoutConfirmation
@@ -107,6 +110,9 @@ export function Navbar() {
             </Link>
             {user ? (
               <>
+                <Link href="/account" onClick={() => setIsOpen(false)} className="block rounded-md px-3 py-2 text-base font-medium text-foreground hover:bg-muted hover:text-primary transition-colors">
+                  My Account
+                </Link>
                 <Link href="/orders" className="block rounded-md px-3 py-2 text-base font-medium text-foreground hover:bg-muted hover:text-primary transition-colors">
                   My Orders
                 </Link>

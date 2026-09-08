@@ -13,6 +13,7 @@ import CartPage from '@/pages/customer/CartPage';
 import CheckoutPage from '@/pages/customer/CheckoutPage';
 import OrdersPage from '@/pages/customer/OrdersPage';
 import OrderTrackingPage from '@/pages/customer/OrderTrackingPage';
+import AccountPage from '@/pages/customer/AccountPage';
 
 // Admin
 import AdminLoginPage from '@/pages/admin/AdminLoginPage';
@@ -45,6 +46,7 @@ function Router() {
       <Route path="/checkout" component={CheckoutPage} />
       <Route path="/orders" component={OrdersPage} />
       <Route path="/orders/:id" component={OrderTrackingPage} />
+      <Route path="/account" component={AccountPage} />
 
       {/* Admin Routes */}
       <Route path="/admin/login" component={AdminLoginPage} />
