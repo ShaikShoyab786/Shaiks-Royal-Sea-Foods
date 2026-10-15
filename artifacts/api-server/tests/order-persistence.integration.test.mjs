@@ -7,7 +7,7 @@ import app from "../dist/app.mjs";
 const requireFromDbPackage = createRequire(new URL("../../../lib/db/package.json", import.meta.url));
 const { Pool } = requireFromDbPackage("pg");
 
-test("creates an order with normalized delivery phone and confirmed coordinates without changing the profile", async () => {
+test("validates coordinate boundaries before saving orders and preserves customer profile data", async () => {
   assert.equal(process.env.NODE_ENV, "test", "run integration tests through the package script");
   assert.ok(process.env.DATABASE_URL, "DATABASE_URL is required for database integration tests");
 
@@ -74,7 +74,7 @@ test("creates an order with normalized delivery phone and confirmed coordinates 
       { userId: customerId, role: "customer" },
       process.env.SESSION_SECRET ?? "shaiks-royal-seafoods-secret",
     );
-    const response = await fetch(`http://127.0.0.1:${address.port}/api/orders`, {
+    const createOrder = (latitude, longitude) => fetch(`http://127.0.0.1:${address.port}/api/orders`, {
       method: "POST",
       headers: {
         authorization: `Bearer ${token}`,
@@ -85,12 +85,31 @@ test("creates an order with normalized delivery phone and confirmed coordinates 
         deliveryDate: "2030-01-15",
         mobileNumber: "+91 91234-56789",
         deliveryAddress: "22 Lake View Road, Vijayawada",
-        latitude: 16.5062,
-        longitude: 80.648,
+        latitude,
+        longitude,
         paymentMethod: "cod",
         items: [{ productId, weightKg: 1 }],
       }),
     });
+
+    for (const [latitude, longitude] of [[90, 0], [-90, 0], [0, 180], [0, -180]]) {
+      const boundaryResponse = await createOrder(latitude, longitude);
+      const boundaryBody = await boundaryResponse.json();
+      assert.equal(boundaryResponse.status, 201, JSON.stringify(boundaryBody));
+      assert.equal(boundaryBody.latitude, latitude);
+      assert.equal(boundaryBody.longitude, longitude);
+    }
+
+    for (const [latitude, longitude] of [[90.0001, 0], [-90.0001, 0], [0, 180.0001], [0, -180.0001]]) {
+      const before = await database.query("SELECT count(*)::int AS count FROM orders WHERE customer_id = $1", [customerId]);
+      const invalidResponse = await createOrder(latitude, longitude);
+      const invalidBody = await invalidResponse.json();
+      assert.equal(invalidResponse.status, 400, JSON.stringify(invalidBody));
+      const after = await database.query("SELECT count(*)::int AS count FROM orders WHERE customer_id = $1", [customerId]);
+      assert.equal(after.rows[0].count, before.rows[0].count, "invalid coordinates must not create an order");
+    }
+
+    const response = await createOrder(16.5062, 80.648);
     const responseBody = await response.json();
     assert.equal(response.status, 201, JSON.stringify(responseBody));
 
