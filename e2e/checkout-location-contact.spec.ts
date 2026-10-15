@@ -315,7 +315,7 @@ test.describe('checkout location and contact contract', () => {
     });
   });
 
-  test('allows orders with manually confirmed coordinates when Maps and GPS are unavailable', async ({ page }) => {
+  test('keeps orders blocked after GPS is denied until manual coordinates are confirmed', async ({ page }) => {
     const state: MockState = { orders: [], profileUpdates: [] };
     const customerWithoutCoordinates: CheckoutProfile = {
       ...profile,
@@ -329,6 +329,22 @@ test.describe('checkout location and contact contract', () => {
     await expect(page.getByText('Confirm your location without the map')).toBeVisible();
     const placeOrder = page.getByRole('button', { name: 'Place Royal Order' });
     await expect(placeOrder).toBeDisabled();
+
+    await page.evaluate(() => {
+      Object.defineProperty(navigator, 'geolocation', {
+        configurable: true,
+        value: { getCurrentPosition: (_success: unknown, error: (reason: unknown) => void) => error({ code: 1 }) },
+      });
+    });
+    await page.getByRole('button', { name: 'Use Current Location' }).click();
+    await expect(page.getByText('Location permission was unavailable. Search for your address or place the pin manually.')).toBeVisible();
+    await expect(placeOrder).toBeDisabled();
+
+    await selectTomorrowAndTimeslot(page);
+    await page.locator('form').evaluate((form: HTMLFormElement) => form.requestSubmit());
+    await expect(page.getByText('Confirm a valid delivery location before placing the order.')).toBeVisible();
+    expect(state.orders).toHaveLength(0);
+
     const address = page.locator('textarea');
     await address.fill('Manual address while Maps is unavailable');
     await expect(address).toHaveValue('Manual address while Maps is unavailable');
@@ -341,16 +357,6 @@ test.describe('checkout location and contact contract', () => {
     await page.getByTestId('input-manual-delivery-latitude').fill('16.5062');
     await page.getByTestId('button-confirm-manual-location').click();
     await expect(page.getByText('Delivery location ready')).toBeVisible();
-
-    await page.evaluate(() => {
-      Object.defineProperty(navigator, 'geolocation', {
-        configurable: true,
-        value: { getCurrentPosition: (_success: unknown, error: (reason: unknown) => void) => error({ code: 1 }) },
-      });
-    });
-    await page.getByRole('button', { name: 'Use Current Location' }).click();
-    await expect(page.getByText('Location permission was unavailable. Search for your address or place the pin manually.')).toBeVisible();
-    await selectTomorrowAndTimeslot(page);
     await placeOrder.click();
     await expect(page).toHaveURL(/\/orders\/501$/);
     expect(state.orders).toHaveLength(1);
