@@ -1,2 +1,3 @@
 - [Shaiks Royal Sea Foods — project overview](shaiks-project.md) — full-stack frozen seafood delivery app, 3 portals, navy/gold theme
 - [OTP input handling](otp-input-handling.md) — keep OTP entry native/uncontrolled; the prior form controller focused but discarded mobile keystrokes
+- [Browser test runtime](browser-test-runtime.md) — Playwright uses the workspace Chromium binary because bundled browser downloads are not present
