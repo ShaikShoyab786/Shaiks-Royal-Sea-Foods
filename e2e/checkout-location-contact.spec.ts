@@ -360,4 +360,51 @@ test.describe('checkout location and contact contract', () => {
       deliveryAddress: 'Manual address while Maps is unavailable',
     });
   });
+
+  test('places orders with GPS coordinates when Maps is unavailable', async ({ page }) => {
+    const state: MockState = { orders: [], profileUpdates: [] };
+    const customerWithoutCoordinates: CheckoutProfile = {
+      ...profile,
+      defaultLatitude: null,
+      defaultLongitude: null,
+    };
+    await installApiMocks(page, state, customerWithoutCoordinates);
+    await openCheckout(page, 'error', customerWithoutCoordinates);
+
+    await expect(page.getByText('Map unavailable right now')).toBeVisible();
+    const placeOrder = page.getByRole('button', { name: 'Place Royal Order' });
+    await expect(placeOrder).toBeDisabled();
+
+    await page.evaluate(() => {
+      Object.defineProperty(navigator, 'geolocation', {
+        configurable: true,
+        value: {
+          getCurrentPosition: (success: (position: GeolocationPosition) => void) => {
+            (window as any).__completeCheckoutGps = () => success({
+              coords: {
+                latitude: 16.5062,
+                longitude: 80.648,
+              } as GeolocationCoordinates,
+            } as GeolocationPosition);
+          },
+        },
+      });
+    });
+    await page.getByRole('button', { name: 'Use Current Location' }).click();
+    await expect(placeOrder).toBeDisabled();
+
+    await page.evaluate(() => (window as any).__completeCheckoutGps());
+    await expect(page.getByText('Delivery location ready')).toBeVisible();
+    await expect(placeOrder).toBeEnabled();
+
+    await selectTomorrowAndTimeslot(page);
+    await placeOrder.click();
+    await expect(page).toHaveURL(/\/orders\/501$/);
+    expect(state.orders).toHaveLength(1);
+    expect(state.orders[0]).toMatchObject({
+      latitude: 16.5062,
+      longitude: 80.648,
+      deliveryAddress: profile.defaultAddress,
+    });
+  });
 });
