@@ -36,13 +36,24 @@ const checkoutSchema = z.object({
   mobileNumber: z
     .string()
     .regex(/^[6-9]\d{9}$/, 'Enter a valid 10-digit Indian mobile number'),
-  latitude: z.number(),
-  longitude: z.number(),
+  latitude: z.number().min(-90).max(90),
+  longitude: z.number().min(-180).max(180),
   timeslotId: z.coerce.number().min(1, 'Please select a delivery timeslot'),
   deliveryDate: z.string(),
   paymentMethod: z.enum([OrderInputPaymentMethod.cod, OrderInputPaymentMethod.online]),
   notes: z.string().optional(),
 });
+
+function hasValidCoordinates(latitude: number, longitude: number) {
+  return (
+    Number.isFinite(latitude) &&
+    latitude >= -90 &&
+    latitude <= 90 &&
+    Number.isFinite(longitude) &&
+    longitude >= -180 &&
+    longitude <= 180
+  );
+}
 
 // Returns true if the slot is still available for the given date
 function isSlotAvailable(slot: { endHour: number }, selectedDate: string, todayStr: string) {
@@ -60,6 +71,9 @@ export default function CheckoutPage() {
   const [distanceKm, setDistanceKm] = useState<number>(0);
   const [isLocating, setIsLocating] = useState(false);
   const [locationConfirmed, setLocationConfirmed] = useState(false);
+  const [mapsUnavailable, setMapsUnavailable] = useState(false);
+  const [manualLatitude, setManualLatitude] = useState('');
+  const [manualLongitude, setManualLongitude] = useState('');
   const [saveAsDefault, setSaveAsDefault] = useState(false);
   const profileInitialized = useRef(false);
 
@@ -123,6 +137,25 @@ export default function CheckoutPage() {
     setLocationConfirmed(true);
   };
 
+  const confirmManualCoordinates = () => {
+    if (!manualLatitude.trim() || !manualLongitude.trim()) {
+      toast.error('Enter both latitude and longitude to confirm your delivery location.');
+      return;
+    }
+    const latitude = Number(manualLatitude);
+    const longitude = Number(manualLongitude);
+    if (!hasValidCoordinates(latitude, longitude)) {
+      toast.error('Enter valid coordinates: latitude from -90 to 90 and longitude from -180 to 180.');
+      return;
+    }
+
+    form.setValue('latitude', latitude, { shouldValidate: true, shouldDirty: true });
+    form.setValue('longitude', longitude, { shouldValidate: true, shouldDirty: true });
+    recalcDistance(latitude, longitude);
+    setLocationConfirmed(true);
+    toast.success('Delivery coordinates confirmed');
+  };
+
   useEffect(() => {
     if (items.length === 0) setLocation('/cart');
   }, [items, setLocation]);
@@ -144,7 +177,11 @@ export default function CheckoutPage() {
     });
     recalcDistance(latitude, longitude);
 
-    if (profile.defaultLatitude !== null && profile.defaultLongitude !== null) {
+    if (
+      profile.defaultLatitude !== null &&
+      profile.defaultLongitude !== null &&
+      hasValidCoordinates(profile.defaultLatitude, profile.defaultLongitude)
+    ) {
       setLocationConfirmed(true);
       return;
     }
@@ -213,8 +250,8 @@ export default function CheckoutPage() {
   };
 
   const onSubmit = (values: z.infer<typeof checkoutSchema>) => {
-    if (!locationConfirmed) {
-      toast.error('Please confirm your delivery location on the map before placing the order.');
+    if (!locationConfirmed || !hasValidCoordinates(values.latitude, values.longitude)) {
+      toast.error('Confirm a valid delivery location before placing the order.');
       return;
     }
 
@@ -312,7 +349,70 @@ export default function CheckoutPage() {
                     </Button>
 
                      {/* Interactive map */}
-                    <MapPicker lat={lat} lng={lng} onChange={handleMapChange} />
+                     <MapPicker
+                       lat={lat}
+                       lng={lng}
+                       onChange={handleMapChange}
+                       onAvailabilityChange={setMapsUnavailable}
+                     />
+
+                    {mapsUnavailable && (
+                      <div className="space-y-4 rounded-xl border border-primary/30 bg-primary/5 p-4">
+                        <div>
+                          <p className="font-medium">Confirm your location without the map</p>
+                          <p className="mt-1 text-sm text-muted-foreground">
+                            Orders need precise coordinates to calculate delivery fees. Use “Use Current Location” above, or enter latitude and longitude from another map app. Do not guess.
+                          </p>
+                        </div>
+                        <div className="grid gap-3 sm:grid-cols-2">
+                          <div className="space-y-1.5">
+                            <label htmlFor="manual-delivery-latitude" className="text-sm font-medium">Latitude</label>
+                            <Input
+                              id="manual-delivery-latitude"
+                              data-testid="input-manual-delivery-latitude"
+                              type="number"
+                              inputMode="decimal"
+                              step="any"
+                              min="-90"
+                              max="90"
+                              placeholder="e.g. 16.5062"
+                              value={manualLatitude}
+                              onChange={(event) => {
+                                setManualLatitude(event.target.value);
+                                setLocationConfirmed(false);
+                              }}
+                            />
+                          </div>
+                          <div className="space-y-1.5">
+                            <label htmlFor="manual-delivery-longitude" className="text-sm font-medium">Longitude</label>
+                            <Input
+                              id="manual-delivery-longitude"
+                              data-testid="input-manual-delivery-longitude"
+                              type="number"
+                              inputMode="decimal"
+                              step="any"
+                              min="-180"
+                              max="180"
+                              placeholder="e.g. 80.6480"
+                              value={manualLongitude}
+                              onChange={(event) => {
+                                setManualLongitude(event.target.value);
+                                setLocationConfirmed(false);
+                              }}
+                            />
+                          </div>
+                        </div>
+                        <Button
+                          type="button"
+                          variant="outline"
+                          data-testid="button-confirm-manual-location"
+                          onClick={confirmManualCoordinates}
+                          className="border-primary/50 text-primary"
+                        >
+                          Confirm Coordinates
+                        </Button>
+                      </div>
+                    )}
 
                     {/* Distance info */}
                     <div className="flex items-center text-sm text-muted-foreground bg-secondary/30 px-4 py-2.5 rounded-lg border border-border">

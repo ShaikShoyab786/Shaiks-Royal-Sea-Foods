@@ -75,6 +75,18 @@ router.post("/orders", requireAuth, requireRole("customer"), async (req, res): P
   }
 
   const { timeslotId, mobileNumber, deliveryAddress, latitude, longitude, paymentMethod, notes, items } = parsed.data;
+  if (
+    !Number.isFinite(latitude) ||
+    latitude < -90 ||
+    latitude > 90 ||
+    !Number.isFinite(longitude) ||
+    longitude < -180 ||
+    longitude > 180
+  ) {
+    res.status(400).json({ error: "Enter valid delivery coordinates before placing the order" });
+    return;
+  }
+
   const deliveryPhone = normalizeIndianPhone(mobileNumber);
   if (!deliveryPhone) {
     res.status(400).json({ error: "Enter a valid Indian mobile number" });

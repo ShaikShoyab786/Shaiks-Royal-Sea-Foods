@@ -14,6 +14,11 @@ const profile = {
   createdAt: '2026-09-08T00:00:00.000Z',
 };
 
+type CheckoutProfile = Omit<typeof profile, 'defaultLatitude' | 'defaultLongitude'> & {
+  defaultLatitude: number | null;
+  defaultLongitude: number | null;
+};
+
 const cart = [{
   product: {
     id: 1,
@@ -53,13 +58,13 @@ async function fulfillJson(route: Route, body: unknown, status = 200) {
   });
 }
 
-async function installApiMocks(page: Page, state: MockState) {
+async function installApiMocks(page: Page, state: MockState, customerProfile: CheckoutProfile = profile) {
   await page.route('**/api/**', async (route) => {
     const request = route.request();
     const url = new URL(request.url());
 
     if (request.method() === 'GET' && url.pathname.endsWith('/api/auth/me')) {
-      await fulfillJson(route, profile);
+      await fulfillJson(route, customerProfile);
       return;
     }
 
@@ -74,7 +79,7 @@ async function installApiMocks(page: Page, state: MockState) {
       await fulfillJson(route, {
         token: 'mock-token-after-profile-update',
         user: {
-          ...profile,
+          ...customerProfile,
           phone: String(body.phone).replace(/\D/g, ''),
           defaultAddress: body.defaultAddress,
           defaultLatitude: body.defaultLatitude,
@@ -94,8 +99,8 @@ async function installApiMocks(page: Page, state: MockState) {
     if (request.method() === 'GET' && url.pathname.endsWith('/api/orders/501')) {
       await fulfillJson(route, {
         id: 501,
-        customerId: profile.id,
-        customerName: profile.name,
+        customerId: customerProfile.id,
+        customerName: customerProfile.name,
         customerPhone: '919123456789',
         timeslotId: 1,
         timeslotLabel: timeslots[0].label,
@@ -131,7 +136,11 @@ async function installApiMocks(page: Page, state: MockState) {
   });
 }
 
-async function installMapsMock(page: Page, mode: 'working' | 'error' = 'working') {
+async function installMapsMock(
+  page: Page,
+  mode: 'working' | 'error' = 'working',
+  customerProfile: CheckoutProfile = profile,
+) {
   await page.addInitScript(({ initialProfile, initialCart, mapsMode }) => {
     localStorage.setItem('auth_token', 'mock-token');
     localStorage.setItem('auth_user', JSON.stringify(initialProfile));
@@ -223,19 +232,23 @@ async function installMapsMock(page: Page, mode: 'working' | 'error' = 'working'
         places: { Autocomplete: MockAutocomplete },
       },
     };
-  }, { initialProfile: profile, initialCart: cart, mapsMode: mode });
+  }, { initialProfile: customerProfile, initialCart: cart, mapsMode: mode });
 
   if (mode === 'error') {
     await page.route('**/maps.googleapis.com/**', (route) => route.abort());
   }
 }
 
-async function openCheckout(page: Page, mapsMode: 'working' | 'error' = 'working') {
-  await installMapsMock(page, mapsMode);
+async function openCheckout(
+  page: Page,
+  mapsMode: 'working' | 'error' = 'working',
+  customerProfile: CheckoutProfile = profile,
+) {
+  await installMapsMock(page, mapsMode, customerProfile);
   await page.goto('/checkout');
   await expect(page.getByRole('heading', { name: 'Secure Checkout' })).toBeVisible();
   await expect(page.locator('input[type="tel"]')).toHaveValue('9876543210');
-  await expect(page.locator('textarea')).toHaveValue(profile.defaultAddress);
+  await expect(page.locator('textarea')).toHaveValue(customerProfile.defaultAddress);
   if (mapsMode === 'working') {
     await expect.poll(() => page.evaluate(() => Boolean((window as any).__checkoutAutocomplete))).toBe(true);
   }
@@ -302,15 +315,32 @@ test.describe('checkout location and contact contract', () => {
     });
   });
 
-  test('keeps address entry usable when Maps fails and when GPS permission is denied', async ({ page }) => {
+  test('allows orders with manually confirmed coordinates when Maps and GPS are unavailable', async ({ page }) => {
     const state: MockState = { orders: [], profileUpdates: [] };
-    await installApiMocks(page, state);
-    await openCheckout(page, 'error');
+    const customerWithoutCoordinates: CheckoutProfile = {
+      ...profile,
+      defaultLatitude: null,
+      defaultLongitude: null,
+    };
+    await installApiMocks(page, state, customerWithoutCoordinates);
+    await openCheckout(page, 'error', customerWithoutCoordinates);
 
     await expect(page.getByText('Map unavailable right now')).toBeVisible();
+    await expect(page.getByText('Confirm your location without the map')).toBeVisible();
+    const placeOrder = page.getByRole('button', { name: 'Place Royal Order' });
+    await expect(placeOrder).toBeDisabled();
     const address = page.locator('textarea');
     await address.fill('Manual address while Maps is unavailable');
     await expect(address).toHaveValue('Manual address while Maps is unavailable');
+
+    await page.getByTestId('input-manual-delivery-latitude').fill('95');
+    await page.getByTestId('input-manual-delivery-longitude').fill('80.648');
+    await page.getByTestId('button-confirm-manual-location').click();
+    await expect(placeOrder).toBeDisabled();
+
+    await page.getByTestId('input-manual-delivery-latitude').fill('16.5062');
+    await page.getByTestId('button-confirm-manual-location').click();
+    await expect(page.getByText('Delivery location ready')).toBeVisible();
 
     await page.evaluate(() => {
       Object.defineProperty(navigator, 'geolocation', {
@@ -320,5 +350,14 @@ test.describe('checkout location and contact contract', () => {
     });
     await page.getByRole('button', { name: 'Use Current Location' }).click();
     await expect(page.getByText('Location permission was unavailable. Search for your address or place the pin manually.')).toBeVisible();
+    await selectTomorrowAndTimeslot(page);
+    await placeOrder.click();
+    await expect(page).toHaveURL(/\/orders\/501$/);
+    expect(state.orders).toHaveLength(1);
+    expect(state.orders[0]).toMatchObject({
+      latitude: 16.5062,
+      longitude: 80.648,
+      deliveryAddress: 'Manual address while Maps is unavailable',
+    });
   });
 });

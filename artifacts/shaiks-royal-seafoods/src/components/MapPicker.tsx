@@ -79,6 +79,7 @@ interface Props {
   lat: number;
   lng: number;
   onChange: (lat: number, lng: number, address?: string) => void;
+  onAvailabilityChange?: (unavailable: boolean) => void;
 }
 
 const markerIcon = (maps: GoogleMaps) => ({
@@ -90,7 +91,7 @@ const markerIcon = (maps: GoogleMaps) => ({
   scale: 9,
 });
 
-export function MapPicker({ lat, lng, onChange }: Props) {
+export function MapPicker({ lat, lng, onChange, onAvailabilityChange }: Props) {
   const mapElementRef = useRef<HTMLDivElement>(null);
   const mapRef = useRef<GoogleMaps>(null);
   const markerRef = useRef<GoogleMaps>(null);
@@ -115,6 +116,7 @@ export function MapPicker({ lat, lng, onChange }: Props) {
           clickableIcons: false,
           gestureHandling: 'greedy',
         });
+        onAvailabilityChange?.(false);
         mapRef.current = map;
 
         const marker = new maps.Marker({
@@ -176,6 +178,7 @@ export function MapPicker({ lat, lng, onChange }: Props) {
         if (cancelled) return;
         setSearching(false);
         setMapError(error.message);
+        onAvailabilityChange?.(true);
       });
 
     return () => {
@@ -185,7 +188,7 @@ export function MapPicker({ lat, lng, onChange }: Props) {
       markerRef.current = null;
       autocompleteRef.current = null;
     };
-  }, []);
+  }, [onAvailabilityChange]);
 
   useEffect(() => {
     const map = mapRef.current;
@@ -223,7 +226,7 @@ export function MapPicker({ lat, lng, onChange }: Props) {
             <MapPin className="h-8 w-8 text-primary" />
             <p className="font-medium">Map unavailable right now</p>
             <p className="max-w-sm text-xs text-muted-foreground">
-              You can still enter the complete address. Refresh the page if the map does not load.
+              Checkout still needs confirmed delivery coordinates. Use your current location above or enter coordinates below.
             </p>
           </div>
         )}
