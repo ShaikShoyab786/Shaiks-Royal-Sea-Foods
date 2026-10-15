@@ -269,6 +269,40 @@ router.post("/auth/verify-otp", async (req, res): Promise<void> => {
     return;
   }
 
+  // Check the account's portal before consuming a valid OTP. Otherwise a valid
+  // code submitted on the wrong portal is burned and every retry looks expired.
+  let [user] = await db.select().from(usersTable).where(eq(usersTable.email, email)).limit(1);
+  if (portal === "executive") {
+    if (user?.role === "customer") {
+      res.status(403).json({
+        error: "This email belongs to the Customer Portal. Use customer sign-in instead.",
+      });
+      return;
+    }
+    if (user?.role === "admin") {
+      res.status(403).json({
+        error: "This email belongs to the Admin Portal. Sign in there with your admin username and password.",
+      });
+      return;
+    }
+    if (!user || user.role !== "executive" || user.isActive !== "true") {
+      res.status(403).json({
+        error: user?.role === "executive"
+          ? "This Field Executive account is inactive. Contact the administrator."
+          : "We couldn't verify an active Field Executive account for this email. Check the email or contact the administrator.",
+      });
+      return;
+    }
+  } else if (user && user.role !== "customer") {
+    const correctPortal = user.role === "admin"
+      ? "Admin Portal. Sign in there with your admin username and password."
+      : "Field Executive Portal. Request a new OTP there.";
+    res.status(403).json({
+      error: `This email belongs to the ${correctPortal}`,
+    });
+    return;
+  }
+
   const [consumed] = await db.update(otpsTable)
     .set({ used: true })
     .where(and(
@@ -283,20 +317,11 @@ router.post("/auth/verify-otp", async (req, res): Promise<void> => {
     return;
   }
 
-  let [user] = await db.select().from(usersTable).where(eq(usersTable.email, email)).limit(1);
-  if (portal === "executive") {
-    if (!user || user.role !== "executive" || user.isActive !== "true") {
-      res.status(403).json({ error: "Executive access is not available for this account" });
-      return;
-    }
-  } else if (!user) {
+  if (!user) {
     [user] = await db
       .insert(usersTable)
       .values({ email, name: "", role: "customer" })
       .returning();
-  } else if (user.role !== "customer") {
-    res.status(403).json({ error: "Use the correct portal for this account" });
-    return;
   }
 
   // Check if this is an executive logging in (role stored in DB)

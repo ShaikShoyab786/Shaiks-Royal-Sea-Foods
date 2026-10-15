@@ -10,7 +10,7 @@ import {
   type AuthToken,
 } from '@workspace/api-client-react';
 import { useAuthStore } from '@/store/useAuthStore';
-import { useLocation } from 'wouter';
+import { Link, useLocation } from 'wouter';
 import { toast } from 'sonner';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
@@ -113,7 +113,9 @@ export default function LoginPage() {
           else setLocation('/products');
         },
         onError: (err: any) => {
-          toast.error(err?.data?.error || 'Invalid OTP');
+          const message = err?.data?.error || 'Invalid or expired OTP';
+          setOtpError(message);
+          toast.error(message);
         },
       }
     );
@@ -222,7 +224,21 @@ export default function LoginPage() {
                       aria-invalid={Boolean(otpError)}
                       onInput={() => setOtpError('')}
                     />
-                    {otpError && <p className="text-sm font-medium text-destructive">{otpError}</p>}
+                    {otpError && (
+                      <div className="space-y-2 text-sm font-medium text-destructive" role="alert">
+                        <p>{otpError}</p>
+                        {otpError.includes('Field Executive Portal') && (
+                          <Link href="/executive/login" className="inline-block text-primary underline underline-offset-4">
+                            Open Field Executive Portal
+                          </Link>
+                        )}
+                        {otpError.includes('Admin Portal') && (
+                          <Link href="/admin/login" className="inline-block text-primary underline underline-offset-4">
+                            Open Admin Portal
+                          </Link>
+                        )}
+                      </div>
+                    )}
                   </div>
                   <div className="flex flex-col gap-4">
                     <Button 
