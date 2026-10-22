@@ -5,20 +5,36 @@ import { test } from "node:test";
 import jwt from "jsonwebtoken";
 import app from "../dist/app.mjs";
 
-const requireFromDbPackage = createRequire(new URL("../../../lib/db/package.json", import.meta.url));
+const requireFromDbPackage = createRequire(
+  new URL("../../../lib/db/package.json", import.meta.url),
+);
 const { Pool } = requireFromDbPackage("pg");
 
 test("order workflow accepts only valid role-owned transitions and records matching history and notifications", async () => {
-  assert.equal(process.env.NODE_ENV, "test", "run integration tests through the package script");
-  assert.ok(process.env.DATABASE_URL, "DATABASE_URL is required for database integration tests");
-  assert.ok(process.env.SESSION_SECRET, "SESSION_SECRET is required for order workflow integration tests");
+  assert.equal(
+    process.env.NODE_ENV,
+    "test",
+    "run integration tests through the package script",
+  );
+  assert.ok(
+    process.env.DATABASE_URL,
+    "DATABASE_URL is required for database integration tests",
+  );
+  assert.ok(
+    process.env.SESSION_SECRET,
+    "SESSION_SECRET is required for order workflow integration tests",
+  );
 
   const database = new Pool({ connectionString: process.env.DATABASE_URL });
   const fixtureKey = randomUUID();
+  const notificationFailureFunction = `test_order_notification_failure_${fixtureKey.replaceAll("-", "")}`;
+  const notificationFailureTrigger = `${notificationFailureFunction}_trigger`;
   const userIds = {};
   let adminIds = [];
   let productId;
   let timeslotId;
+  let notificationFailureOrderId;
+  let notificationFailureTriggerInstalled = false;
   let server;
 
   try {
@@ -33,11 +49,17 @@ test("order workflow accepts only valid role-owned transitions and records match
         `INSERT INTO users (email, name, role)
          VALUES ($1, $2, $3)
          RETURNING id`,
-        [`order-workflow-${key}-${fixtureKey}@example.invalid`, `Workflow ${key}`, role],
+        [
+          `order-workflow-${key}-${fixtureKey}@example.invalid`,
+          `Workflow ${key}`,
+          role,
+        ],
       );
       userIds[key] = result.rows[0].id;
     }
-    const admins = await database.query("SELECT id FROM users WHERE role = 'admin' ORDER BY id");
+    const admins = await database.query(
+      "SELECT id FROM users WHERE role = 'admin' ORDER BY id",
+    );
     adminIds = admins.rows.map((row) => row.id);
 
     const product = await database.query(
@@ -64,21 +86,44 @@ test("order workflow accepts only valid role-owned transitions and records match
     const address = server.address();
     assert.ok(address && typeof address === "object");
 
-    const tokens = Object.fromEntries(Object.entries(userIds).map(([key, userId]) => [
-      key,
-      jwt.sign({ userId, role: key.includes("executive") ? "executive" : key === "admin" ? "admin" : "customer" }, process.env.SESSION_SECRET),
-    ]));
+    const tokens = Object.fromEntries(
+      Object.entries(userIds).map(([key, userId]) => [
+        key,
+        jwt.sign(
+          {
+            userId,
+            role: key.includes("executive")
+              ? "executive"
+              : key === "admin"
+                ? "admin"
+                : "customer",
+          },
+          process.env.SESSION_SECRET,
+        ),
+      ]),
+    );
 
     async function request(userKey, method, path, body) {
-      const response = await fetch(`http://127.0.0.1:${address.port}/api${path}`, {
-        method,
-        headers: {
-          authorization: `Bearer ${tokens[userKey]}`,
-          ...(body === undefined ? {} : { "content-type": "application/json" }),
+      const response = await fetch(
+        `http://127.0.0.1:${address.port}/api${path}`,
+        {
+          method,
+          headers: {
+            authorization: `Bearer ${tokens[userKey]}`,
+            ...(body === undefined
+              ? {}
+              : { "content-type": "application/json" }),
+          },
+          ...(body === undefined ? {} : { body: JSON.stringify(body) }),
         },
-        ...(body === undefined ? {} : { body: JSON.stringify(body) }),
-      });
-      const responseBody = await response.json();
+      );
+      const responseText = await response.text();
+      let responseBody;
+      try {
+        responseBody = JSON.parse(responseText);
+      } catch {
+        responseBody = { error: responseText };
+      }
       return { status: response.status, body: responseBody };
     }
 
@@ -110,16 +155,25 @@ test("order workflow accepts only valid role-owned transitions and records match
          FROM notifications WHERE order_id = $1 ORDER BY id`,
         [orderId],
       );
-      return result.rows.sort((a, b) => a.userId - b.userId || a.type.localeCompare(b.type));
+      return result.rows.sort(
+        (a, b) => a.userId - b.userId || a.type.localeCompare(b.type),
+      );
     }
 
-    const adminNotifications = (type) => adminIds.map((userId) => ({ userId, type }));
+    const adminNotifications = (type) =>
+      adminIds.map((userId) => ({ userId, type }));
 
-    async function assertNoWorkflowWrites(orderId, expectedHistory, expectedNotifications) {
+    async function assertNoWorkflowWrites(
+      orderId,
+      expectedHistory,
+      expectedNotifications,
+    ) {
       assert.deepEqual(await history(orderId), expectedHistory);
       assert.deepEqual(
         await notifications(orderId),
-        [...expectedNotifications].sort((a, b) => a.userId - b.userId || a.type.localeCompare(b.type)),
+        [...expectedNotifications].sort(
+          (a, b) => a.userId - b.userId || a.type.localeCompare(b.type),
+        ),
       );
     }
 
@@ -134,40 +188,146 @@ test("order workflow accepts only valid role-owned transitions and records match
       ...adminNotifications("order_placed"),
       { userId: userIds.customer, type: "order_placed" },
     ];
-    await assertNoWorkflowWrites(orderId, [
-      { fromStatus: null, toStatus: "pending", changedById: userIds.customer },
-    ], pendingNotifications);
+    notificationFailureOrderId = orderId;
+    await assertNoWorkflowWrites(
+      orderId,
+      [
+        {
+          fromStatus: null,
+          toStatus: "pending",
+          changedById: userIds.customer,
+        },
+      ],
+      pendingNotifications,
+    );
 
     const pendingHistory = await history(orderId);
     for (const [userKey, method, path, body, expectedStatus] of [
-      ["customer", "PATCH", `/orders/${orderId}/status`, { status: "confirmed" }, 403],
-      ["admin", "PATCH", `/orders/${orderId}/status`, { status: "assigned" }, 409],
-      ["admin", "PATCH", `/orders/${orderId}/status`, { status: "out_for_delivery" }, 409],
-      ["admin", "PATCH", `/orders/${orderId}/assign`, { executiveId: userIds.executiveA }, 409],
-      ["admin", "POST", `/orders/${orderId}/assignment-offers`, { executiveId: userIds.executiveA }, 409],
+      [
+        "customer",
+        "PATCH",
+        `/orders/${orderId}/status`,
+        { status: "confirmed" },
+        403,
+      ],
+      [
+        "admin",
+        "PATCH",
+        `/orders/${orderId}/status`,
+        { status: "assigned" },
+        409,
+      ],
+      [
+        "admin",
+        "PATCH",
+        `/orders/${orderId}/status`,
+        { status: "out_for_delivery" },
+        409,
+      ],
+      [
+        "admin",
+        "PATCH",
+        `/orders/${orderId}/assign`,
+        { executiveId: userIds.executiveA },
+        409,
+      ],
+      [
+        "admin",
+        "POST",
+        `/orders/${orderId}/assignment-offers`,
+        { executiveId: userIds.executiveA },
+        409,
+      ],
     ]) {
       const rejected = await request(userKey, method, path, body);
-      assert.equal(rejected.status, expectedStatus, JSON.stringify(rejected.body));
-      await assertNoWorkflowWrites(orderId, pendingHistory, pendingNotifications);
+      assert.equal(
+        rejected.status,
+        expectedStatus,
+        JSON.stringify(rejected.body),
+      );
+      await assertNoWorkflowWrites(
+        orderId,
+        pendingHistory,
+        pendingNotifications,
+      );
     }
 
-    const confirmed = await request("admin", "PATCH", `/orders/${orderId}/status`, { status: "confirmed" });
+    await database.query(`
+      CREATE FUNCTION "${notificationFailureFunction}"() RETURNS trigger AS $body$
+      BEGIN
+        IF NEW.order_id = ${orderId} AND NEW.type = 'order_confirmed' THEN
+          RAISE EXCEPTION 'intentional order workflow integration-test notification failure';
+        END IF;
+        RETURN NEW;
+      END;
+      $body$ LANGUAGE plpgsql
+    `);
+    await database.query(`
+      CREATE TRIGGER "${notificationFailureTrigger}"
+      BEFORE INSERT ON notifications
+      FOR EACH ROW EXECUTE FUNCTION "${notificationFailureFunction}"()
+    `);
+    notificationFailureTriggerInstalled = true;
+
+    const failedConfirmation = await request(
+      "admin",
+      "PATCH",
+      `/orders/${orderId}/status`,
+      { status: "confirmed" },
+    );
+    assert.equal(
+      failedConfirmation.status,
+      500,
+      JSON.stringify(failedConfirmation.body),
+    );
+    const orderAfterFailedConfirmation = await database.query(
+      "SELECT status FROM orders WHERE id = $1",
+      [orderId],
+    );
+    assert.equal(orderAfterFailedConfirmation.rows[0].status, "pending");
+    await assertNoWorkflowWrites(orderId, pendingHistory, pendingNotifications);
+
+    await database.query(
+      `DROP TRIGGER "${notificationFailureTrigger}" ON notifications`,
+    );
+    await database.query(`DROP FUNCTION "${notificationFailureFunction}"()`);
+    notificationFailureTriggerInstalled = false;
+
+    const confirmed = await request(
+      "admin",
+      "PATCH",
+      `/orders/${orderId}/status`,
+      { status: "confirmed" },
+    );
     assert.equal(confirmed.status, 200, JSON.stringify(confirmed.body));
     assert.equal(confirmed.body.status, "confirmed");
     let expectedHistory = [
       ...pendingHistory,
-      { fromStatus: "pending", toStatus: "confirmed", changedById: userIds.admin },
+      {
+        fromStatus: "pending",
+        toStatus: "confirmed",
+        changedById: userIds.admin,
+      },
     ];
     let expectedNotifications = [
       ...pendingNotifications,
       { userId: userIds.customer, type: "order_confirmed" },
     ];
     assert.deepEqual(await history(orderId), expectedHistory);
-    await assertNoWorkflowWrites(orderId, expectedHistory, expectedNotifications);
+    await assertNoWorkflowWrites(
+      orderId,
+      expectedHistory,
+      expectedNotifications,
+    );
 
-    const offerA = await request("admin", "POST", `/orders/${orderId}/assignment-offers`, {
-      executiveId: userIds.executiveA,
-    });
+    const offerA = await request(
+      "admin",
+      "POST",
+      `/orders/${orderId}/assignment-offers`,
+      {
+        executiveId: userIds.executiveA,
+      },
+    );
     assert.equal(offerA.status, 201, JSON.stringify(offerA.body));
     let orderNotifications = [
       ...expectedNotifications,
@@ -208,9 +368,14 @@ test("order workflow accepts only valid role-owned transitions and records match
     assert.equal(repeatedOfferResponse.status, 404);
     await assertNoWorkflowWrites(orderId, expectedHistory, orderNotifications);
 
-    const offerB = await request("admin", "POST", `/orders/${orderId}/assignment-offers`, {
-      executiveId: userIds.executiveB,
-    });
+    const offerB = await request(
+      "admin",
+      "POST",
+      `/orders/${orderId}/assignment-offers`,
+      {
+        executiveId: userIds.executiveB,
+      },
+    );
     assert.equal(offerB.status, 201, JSON.stringify(offerB.body));
     const offerIdB = offerB.body.id;
     orderNotifications = [
@@ -233,21 +398,35 @@ test("order workflow accepts only valid role-owned transitions and records match
     ];
     await assertNoWorkflowWrites(orderId, expectedHistory, orderNotifications);
 
-    const wrongAcceptedDriver = await request("admin", "PATCH", `/orders/${orderId}/assign`, {
-      executiveId: userIds.executiveA,
-    });
+    const wrongAcceptedDriver = await request(
+      "admin",
+      "PATCH",
+      `/orders/${orderId}/assign`,
+      {
+        executiveId: userIds.executiveA,
+      },
+    );
     assert.equal(wrongAcceptedDriver.status, 409);
     await assertNoWorkflowWrites(orderId, expectedHistory, orderNotifications);
 
-    const packed = await request("admin", "PATCH", `/orders/${orderId}/assign`, {
-      executiveId: userIds.executiveB,
-    });
+    const packed = await request(
+      "admin",
+      "PATCH",
+      `/orders/${orderId}/assign`,
+      {
+        executiveId: userIds.executiveB,
+      },
+    );
     assert.equal(packed.status, 200, JSON.stringify(packed.body));
     assert.equal(packed.body.status, "assigned");
     assert.equal(packed.body.executiveId, userIds.executiveB);
     expectedHistory = [
       ...expectedHistory,
-      { fromStatus: "confirmed", toStatus: "assigned", changedById: userIds.admin },
+      {
+        fromStatus: "confirmed",
+        toStatus: "assigned",
+        changedById: userIds.admin,
+      },
     ];
     expectedNotifications = [
       ...orderNotifications,
@@ -255,137 +434,322 @@ test("order workflow accepts only valid role-owned transitions and records match
       { userId: userIds.executiveB, type: "order_assigned" },
     ];
     assert.deepEqual(await history(orderId), expectedHistory);
-    await assertNoWorkflowWrites(orderId, expectedHistory, expectedNotifications);
+    await assertNoWorkflowWrites(
+      orderId,
+      expectedHistory,
+      expectedNotifications,
+    );
 
-    const repeatedPack = await request("admin", "PATCH", `/orders/${orderId}/assign`, {
-      executiveId: userIds.executiveB,
-    });
+    const repeatedPack = await request(
+      "admin",
+      "PATCH",
+      `/orders/${orderId}/assign`,
+      {
+        executiveId: userIds.executiveB,
+      },
+    );
     assert.equal(repeatedPack.status, 409);
-    const skipToDelivered = await request("executiveB", "PATCH", `/orders/${orderId}/status`, {
-      status: "delivered",
-    });
+    const skipToDelivered = await request(
+      "executiveB",
+      "PATCH",
+      `/orders/${orderId}/status`,
+      {
+        status: "delivered",
+      },
+    );
     assert.equal(skipToDelivered.status, 409);
-    const wrongDriverStart = await request("executiveA", "PATCH", `/orders/${orderId}/status`, {
-      status: "out_for_delivery",
-    });
+    const wrongDriverStart = await request(
+      "executiveA",
+      "PATCH",
+      `/orders/${orderId}/status`,
+      {
+        status: "out_for_delivery",
+      },
+    );
     assert.equal(wrongDriverStart.status, 403);
-    const customerCancelAfterPacking = await request("customer", "PATCH", `/orders/${orderId}/cancel`);
+    const customerCancelAfterPacking = await request(
+      "customer",
+      "PATCH",
+      `/orders/${orderId}/cancel`,
+    );
     assert.equal(customerCancelAfterPacking.status, 409);
-    await assertNoWorkflowWrites(orderId, expectedHistory, expectedNotifications);
+    await assertNoWorkflowWrites(
+      orderId,
+      expectedHistory,
+      expectedNotifications,
+    );
 
-    const startedDelivery = await request("executiveB", "PATCH", `/orders/${orderId}/status`, {
-      status: "out_for_delivery",
-    });
-    assert.equal(startedDelivery.status, 200, JSON.stringify(startedDelivery.body));
+    const startedDelivery = await request(
+      "executiveB",
+      "PATCH",
+      `/orders/${orderId}/status`,
+      {
+        status: "out_for_delivery",
+      },
+    );
+    assert.equal(
+      startedDelivery.status,
+      200,
+      JSON.stringify(startedDelivery.body),
+    );
     assert.equal(startedDelivery.body.status, "out_for_delivery");
     expectedHistory = [
       ...expectedHistory,
-      { fromStatus: "assigned", toStatus: "out_for_delivery", changedById: userIds.executiveB },
+      {
+        fromStatus: "assigned",
+        toStatus: "out_for_delivery",
+        changedById: userIds.executiveB,
+      },
     ];
     expectedNotifications = [
       ...expectedNotifications,
       { userId: userIds.customer, type: "out_for_delivery" },
     ];
     assert.deepEqual(await history(orderId), expectedHistory);
-    await assertNoWorkflowWrites(orderId, expectedHistory, expectedNotifications);
+    await assertNoWorkflowWrites(
+      orderId,
+      expectedHistory,
+      expectedNotifications,
+    );
 
-    const repeatedDeliveryStart = await request("executiveB", "PATCH", `/orders/${orderId}/status`, {
-      status: "out_for_delivery",
-    });
+    const repeatedDeliveryStart = await request(
+      "executiveB",
+      "PATCH",
+      `/orders/${orderId}/status`,
+      {
+        status: "out_for_delivery",
+      },
+    );
     assert.equal(repeatedDeliveryStart.status, 409);
-    const adminCannotCompleteDelivery = await request("admin", "PATCH", `/orders/${orderId}/status`, {
-      status: "delivered",
-    });
+    const adminCannotCompleteDelivery = await request(
+      "admin",
+      "PATCH",
+      `/orders/${orderId}/status`,
+      {
+        status: "delivered",
+      },
+    );
     assert.equal(adminCannotCompleteDelivery.status, 409);
-    await assertNoWorkflowWrites(orderId, expectedHistory, expectedNotifications);
+    await assertNoWorkflowWrites(
+      orderId,
+      expectedHistory,
+      expectedNotifications,
+    );
 
-    const delivered = await request("executiveB", "PATCH", `/orders/${orderId}/status`, {
-      status: "delivered",
-    });
+    const delivered = await request(
+      "executiveB",
+      "PATCH",
+      `/orders/${orderId}/status`,
+      {
+        status: "delivered",
+      },
+    );
     assert.equal(delivered.status, 200, JSON.stringify(delivered.body));
     assert.equal(delivered.body.status, "delivered");
     expectedHistory = [
       ...expectedHistory,
-      { fromStatus: "out_for_delivery", toStatus: "delivered", changedById: userIds.executiveB },
+      {
+        fromStatus: "out_for_delivery",
+        toStatus: "delivered",
+        changedById: userIds.executiveB,
+      },
     ];
     expectedNotifications = [
       ...expectedNotifications,
       { userId: userIds.customer, type: "delivered" },
     ];
     assert.deepEqual(await history(orderId), expectedHistory);
-    await assertNoWorkflowWrites(orderId, expectedHistory, expectedNotifications);
+    await assertNoWorkflowWrites(
+      orderId,
+      expectedHistory,
+      expectedNotifications,
+    );
 
-    const repeatedDelivered = await request("executiveB", "PATCH", `/orders/${orderId}/status`, {
-      status: "delivered",
-    });
+    const repeatedDelivered = await request(
+      "executiveB",
+      "PATCH",
+      `/orders/${orderId}/status`,
+      {
+        status: "delivered",
+      },
+    );
     assert.equal(repeatedDelivered.status, 409);
-    const cancelDelivered = await request("admin", "PATCH", `/orders/${orderId}/cancel`);
+    const cancelDelivered = await request(
+      "admin",
+      "PATCH",
+      `/orders/${orderId}/cancel`,
+    );
     assert.equal(cancelDelivered.status, 409);
-    await assertNoWorkflowWrites(orderId, expectedHistory, expectedNotifications);
+    await assertNoWorkflowWrites(
+      orderId,
+      expectedHistory,
+      expectedNotifications,
+    );
 
-    const customerHistoryResponse = await request("customer", "GET", `/orders/${orderId}/status-history`);
-    assert.equal(customerHistoryResponse.status, 200, JSON.stringify(customerHistoryResponse.body));
-    assert.deepEqual(customerHistoryResponse.body.map(({ fromStatus, toStatus, changedByName }) => ({
-      fromStatus,
-      toStatus,
-      changedByName,
-    })), [
-      { fromStatus: null, toStatus: "pending", changedByName: "Workflow customer" },
-      { fromStatus: "pending", toStatus: "confirmed", changedByName: "Workflow admin" },
-      { fromStatus: "confirmed", toStatus: "assigned", changedByName: "Workflow admin" },
-      { fromStatus: "assigned", toStatus: "out_for_delivery", changedByName: "Workflow executiveB" },
-      { fromStatus: "out_for_delivery", toStatus: "delivered", changedByName: "Workflow executiveB" },
-    ]);
-    const assignedExecutiveHistory = await request("executiveB", "GET", `/orders/${orderId}/status-history`);
+    const customerHistoryResponse = await request(
+      "customer",
+      "GET",
+      `/orders/${orderId}/status-history`,
+    );
+    assert.equal(
+      customerHistoryResponse.status,
+      200,
+      JSON.stringify(customerHistoryResponse.body),
+    );
+    assert.deepEqual(
+      customerHistoryResponse.body.map(
+        ({ fromStatus, toStatus, changedByName }) => ({
+          fromStatus,
+          toStatus,
+          changedByName,
+        }),
+      ),
+      [
+        {
+          fromStatus: null,
+          toStatus: "pending",
+          changedByName: "Workflow customer",
+        },
+        {
+          fromStatus: "pending",
+          toStatus: "confirmed",
+          changedByName: "Workflow admin",
+        },
+        {
+          fromStatus: "confirmed",
+          toStatus: "assigned",
+          changedByName: "Workflow admin",
+        },
+        {
+          fromStatus: "assigned",
+          toStatus: "out_for_delivery",
+          changedByName: "Workflow executiveB",
+        },
+        {
+          fromStatus: "out_for_delivery",
+          toStatus: "delivered",
+          changedByName: "Workflow executiveB",
+        },
+      ],
+    );
+    const assignedExecutiveHistory = await request(
+      "executiveB",
+      "GET",
+      `/orders/${orderId}/status-history`,
+    );
     assert.equal(assignedExecutiveHistory.status, 200);
-    const unassignedExecutiveHistory = await request("executiveA", "GET", `/orders/${orderId}/status-history`);
+    const unassignedExecutiveHistory = await request(
+      "executiveA",
+      "GET",
+      `/orders/${orderId}/status-history`,
+    );
     assert.equal(unassignedExecutiveHistory.status, 403);
-    const otherCustomerHistory = await request("otherCustomer", "GET", `/orders/${orderId}/status-history`);
+    const otherCustomerHistory = await request(
+      "otherCustomer",
+      "GET",
+      `/orders/${orderId}/status-history`,
+    );
     assert.equal(otherCustomerHistory.status, 403);
 
-    const otherCustomerRead = await request("otherCustomer", "GET", `/orders/${orderId}`);
+    const otherCustomerRead = await request(
+      "otherCustomer",
+      "GET",
+      `/orders/${orderId}`,
+    );
     assert.equal(otherCustomerRead.status, 403);
 
     const pendingCancellation = await createOrder();
-    assert.equal(pendingCancellation.status, 201, JSON.stringify(pendingCancellation.body));
+    assert.equal(
+      pendingCancellation.status,
+      201,
+      JSON.stringify(pendingCancellation.body),
+    );
     const cancelledOrderId = pendingCancellation.body.id;
     const initialCancelHistory = await history(cancelledOrderId);
     const initialCancelNotifications = [
       ...adminNotifications("order_placed"),
       { userId: userIds.customer, type: "order_placed" },
     ];
-    await assertNoWorkflowWrites(cancelledOrderId, initialCancelHistory, initialCancelNotifications);
+    await assertNoWorkflowWrites(
+      cancelledOrderId,
+      initialCancelHistory,
+      initialCancelNotifications,
+    );
 
-    const otherCustomerCancel = await request("otherCustomer", "PATCH", `/orders/${cancelledOrderId}/cancel`);
+    const otherCustomerCancel = await request(
+      "otherCustomer",
+      "PATCH",
+      `/orders/${cancelledOrderId}/cancel`,
+    );
     assert.equal(otherCustomerCancel.status, 403);
-    await assertNoWorkflowWrites(cancelledOrderId, initialCancelHistory, initialCancelNotifications);
+    await assertNoWorkflowWrites(
+      cancelledOrderId,
+      initialCancelHistory,
+      initialCancelNotifications,
+    );
 
-    const cancellation = await request("customer", "PATCH", `/orders/${cancelledOrderId}/cancel`);
+    const cancellation = await request(
+      "customer",
+      "PATCH",
+      `/orders/${cancelledOrderId}/cancel`,
+    );
     assert.equal(cancellation.status, 200, JSON.stringify(cancellation.body));
     assert.equal(cancellation.body.status, "cancelled");
     assert.deepEqual(await history(cancelledOrderId), [
       ...initialCancelHistory,
-      { fromStatus: "pending", toStatus: "cancelled", changedById: userIds.customer },
+      {
+        fromStatus: "pending",
+        toStatus: "cancelled",
+        changedById: userIds.customer,
+      },
     ]);
     const cancelledNotifications = [
       ...initialCancelNotifications,
       { userId: userIds.customer, type: "cancelled" },
       ...adminNotifications("customer_cancelled"),
     ];
-    await assertNoWorkflowWrites(cancelledOrderId, [
-      ...initialCancelHistory,
-      { fromStatus: "pending", toStatus: "cancelled", changedById: userIds.customer },
-    ], cancelledNotifications);
+    await assertNoWorkflowWrites(
+      cancelledOrderId,
+      [
+        ...initialCancelHistory,
+        {
+          fromStatus: "pending",
+          toStatus: "cancelled",
+          changedById: userIds.customer,
+        },
+      ],
+      cancelledNotifications,
+    );
 
-    const repeatedCancellation = await request("customer", "PATCH", `/orders/${cancelledOrderId}/cancel`);
+    const repeatedCancellation = await request(
+      "customer",
+      "PATCH",
+      `/orders/${cancelledOrderId}/cancel`,
+    );
     assert.equal(repeatedCancellation.status, 409);
-    await assertNoWorkflowWrites(cancelledOrderId, [
-      ...initialCancelHistory,
-      { fromStatus: "pending", toStatus: "cancelled", changedById: userIds.customer },
-    ], cancelledNotifications);
+    await assertNoWorkflowWrites(
+      cancelledOrderId,
+      [
+        ...initialCancelHistory,
+        {
+          fromStatus: "pending",
+          toStatus: "cancelled",
+          changedById: userIds.customer,
+        },
+      ],
+      cancelledNotifications,
+    );
   } finally {
     if (server) {
       await new Promise((resolve) => server.close(resolve));
+    }
+    if (notificationFailureTriggerInstalled) {
+      await database.query(
+        `DROP TRIGGER IF EXISTS "${notificationFailureTrigger}" ON notifications`,
+      );
+      await database.query(
+        `DROP FUNCTION IF EXISTS "${notificationFailureFunction}"()`,
+      );
     }
     if (Object.keys(userIds).length > 0) {
       const orders = await database.query(
@@ -393,16 +757,22 @@ test("order workflow accepts only valid role-owned transitions and records match
         [[userIds.customer, userIds.otherCustomer].filter(Boolean)],
       );
       for (const order of orders.rows) {
-        await database.query("DELETE FROM order_items WHERE order_id = $1", [order.id]);
+        await database.query("DELETE FROM order_items WHERE order_id = $1", [
+          order.id,
+        ]);
       }
       await database.query(
         "DELETE FROM orders WHERE customer_id = ANY($1::int[])",
         [[userIds.customer, userIds.otherCustomer].filter(Boolean)],
       );
-      await database.query("DELETE FROM users WHERE id = ANY($1::int[])", [Object.values(userIds)]);
+      await database.query("DELETE FROM users WHERE id = ANY($1::int[])", [
+        Object.values(userIds),
+      ]);
     }
-    if (productId) await database.query("DELETE FROM products WHERE id = $1", [productId]);
-    if (timeslotId) await database.query("DELETE FROM timeslots WHERE id = $1", [timeslotId]);
+    if (productId)
+      await database.query("DELETE FROM products WHERE id = $1", [productId]);
+    if (timeslotId)
+      await database.query("DELETE FROM timeslots WHERE id = $1", [timeslotId]);
     await database.end();
   }
 });
