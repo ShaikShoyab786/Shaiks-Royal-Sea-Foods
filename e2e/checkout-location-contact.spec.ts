@@ -1,4 +1,10 @@
 import { expect, test, type Page, type Route } from '@playwright/test';
+import {
+  calcDeliveryCharge,
+  haversineKm,
+  HUB_LAT,
+  HUB_LNG,
+} from '../lib/delivery/src/index.ts';
 
 const profile = {
   id: 42,
@@ -260,6 +266,16 @@ async function selectTomorrowAndTimeslot(page: Page) {
   await page.getByText('Morning 7am – 11am').click();
 }
 
+async function expectDeliveryEstimate(page: Page, latitude: number, longitude: number) {
+  const distanceKm = haversineKm(HUB_LAT, HUB_LNG, latitude, longitude);
+  const deliveryCharge = calcDeliveryCharge(distanceKm);
+
+  await expect(page.getByText(
+    `Distance from hub: ${distanceKm.toFixed(1)} km • Delivery fee: ₹${deliveryCharge}`,
+  )).toBeVisible();
+  await expect(page.getByText('Delivery Charge').locator('..')).toContainText(`₹${deliveryCharge}`);
+}
+
 test.describe('checkout location and contact contract', () => {
   test('uses edited order details without changing saved profile defaults', async ({ page }) => {
     const state: MockState = { orders: [], profileUpdates: [] };
@@ -271,6 +287,7 @@ test.describe('checkout location and contact contract', () => {
     await page.getByPlaceholder('Search your address, area or landmark').fill('22 Lake View Road');
     await page.evaluate(() => (window as any).__checkoutAutocomplete.emitPlaceChanged());
     await expect(page.getByText('Delivery location ready')).toBeVisible();
+    await expectDeliveryEstimate(page, 16.525, 80.635);
 
     await selectTomorrowAndTimeslot(page);
     await page.getByRole('button', { name: 'Place Royal Order' }).click();
@@ -357,6 +374,7 @@ test.describe('checkout location and contact contract', () => {
     await page.getByTestId('input-manual-delivery-latitude').fill('16.5062');
     await page.getByTestId('button-confirm-manual-location').click();
     await expect(page.getByText('Delivery location ready')).toBeVisible();
+    await expectDeliveryEstimate(page, 16.5062, 80.648);
     await placeOrder.click();
     await expect(page).toHaveURL(/\/orders\/501$/);
     expect(state.orders).toHaveLength(1);
@@ -390,6 +408,7 @@ test.describe('checkout location and contact contract', () => {
     await page.getByTestId('input-manual-delivery-longitude').fill('80.648');
     await page.getByTestId('button-confirm-manual-location').click();
     await expect(page.getByText('Delivery location ready')).toBeVisible();
+    await expectDeliveryEstimate(page, 16.5062, 80.648);
 
     await selectTomorrowAndTimeslot(page);
     await page.getByRole('button', { name: 'Place Royal Order' }).click();
@@ -423,8 +442,8 @@ test.describe('checkout location and contact contract', () => {
           getCurrentPosition: (success: (position: GeolocationPosition) => void) => {
             (window as any).__completeCheckoutGps = () => success({
               coords: {
-                latitude: 16.5062,
-                longitude: 80.648,
+                latitude: 16.5124,
+                longitude: 80.6371,
               } as GeolocationCoordinates,
             } as GeolocationPosition);
           },
@@ -437,14 +456,15 @@ test.describe('checkout location and contact contract', () => {
     await page.evaluate(() => (window as any).__completeCheckoutGps());
     await expect(page.getByText('Delivery location ready')).toBeVisible();
     await expect(placeOrder).toBeEnabled();
+    await expectDeliveryEstimate(page, 16.5124, 80.6371);
 
     await selectTomorrowAndTimeslot(page);
     await placeOrder.click();
     await expect(page).toHaveURL(/\/orders\/501$/);
     expect(state.orders).toHaveLength(1);
     expect(state.orders[0]).toMatchObject({
-      latitude: 16.5062,
-      longitude: 80.648,
+      latitude: 16.5124,
+      longitude: 80.6371,
       deliveryAddress: profile.defaultAddress,
     });
   });

@@ -145,6 +145,46 @@ test("validates coordinate boundaries before saving orders and preserves custome
       assert.equal(persistedOrder.rows[0].delivery_charge, expectedCharge);
     }
 
+    const checkoutLocations = [
+      ["manually confirmed coordinates", 16.5062, 80.648],
+      ["GPS coordinates", 16.5124, 80.6371],
+      ["map-confirmed coordinates", 16.525, 80.635],
+    ];
+    for (const [confirmationMethod, latitude, longitude] of checkoutLocations) {
+      const expectedDistance = haversineKm(HUB_LAT, HUB_LNG, latitude, longitude);
+      const expectedCharge = calcDeliveryCharge(expectedDistance);
+      const response = await createOrder(latitude, longitude);
+      const responseBody = await response.json();
+      assert.equal(response.status, 201, `${confirmationMethod}: ${JSON.stringify(responseBody)}`);
+      assert.ok(
+        Math.abs(responseBody.distanceKm - expectedDistance) < 1e-6,
+        `${confirmationMethod}: response distance must match the confirmed coordinates`,
+      );
+      assert.equal(
+        responseBody.deliveryCharge,
+        expectedCharge,
+        `${confirmationMethod}: response fee must use the checkout delivery rate`,
+      );
+
+      const persistedOrder = await database.query(
+        `SELECT latitude, longitude, distance_km, delivery_charge
+         FROM orders WHERE id = $1 AND customer_id = $2`,
+        [responseBody.id, customerId],
+      );
+      assert.equal(persistedOrder.rowCount, 1);
+      assert.ok(Math.abs(persistedOrder.rows[0].latitude - latitude) < 1e-5);
+      assert.ok(Math.abs(persistedOrder.rows[0].longitude - longitude) < 1e-5);
+      assert.ok(
+        Math.abs(persistedOrder.rows[0].distance_km - expectedDistance) < 1e-6,
+        `${confirmationMethod}: saved distance must match the checkout estimate`,
+      );
+      assert.equal(
+        persistedOrder.rows[0].delivery_charge,
+        expectedCharge,
+        `${confirmationMethod}: saved fee must match the checkout estimate`,
+      );
+    }
+
     const persistedProfile = await database.query(
       `SELECT phone, first_name, last_name, name, default_address, default_latitude, default_longitude
        FROM users WHERE id = $1`,
