@@ -133,7 +133,7 @@ export default function CartPage() {
                   </Link>
                   
                   <p className="text-xs text-center text-muted-foreground mt-6 leading-relaxed">
-                    Delivery charge is free within 5km of our Kanuru hub. ₹5/km thereafter. Calculated on next step.
+                    Delivery is ₹10 per kilometer from the Sri Keerthi Function Hall hub. The fee is calculated at checkout.
                   </p>
                 </CardContent>
               </Card>

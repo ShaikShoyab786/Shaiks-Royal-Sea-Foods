@@ -1,10 +1,9 @@
-// Hub location: Kanuru, Mythri Nagar, Vijayawada
-export const HUB_LAT = 16.5193;
-export const HUB_LNG = 80.6212;
+// Hub location: Sri Keerthi Function Hall, Kanuru, Vijayawada
+export const HUB_LAT = 16.4926266;
+export const HUB_LNG = 80.6853127;
 
-// Free delivery within FREE_KM km; ₹RATE_PER_KM per km beyond that
-export const FREE_KM = 5;
-export const RATE_PER_KM = 5;
+// Delivery charge: ₹10 per kilometer from the hub
+export const RATE_PER_KM = 10;
 
 /**
  * Haversine distance between two lat/lng coordinates in km
@@ -25,9 +24,8 @@ export function haversineKm(lat1: number, lng1: number, lat2: number, lng2: numb
 
 /**
  * Calculate delivery charge in ₹
- * Free up to FREE_KM km, ₹RATE_PER_KM per km beyond
+ * Round the distance-based fare to the nearest whole rupee.
  */
 export function calcDeliveryCharge(distanceKm: number): number {
-  if (distanceKm <= FREE_KM) return 0;
-  return Math.round((distanceKm - FREE_KM) * RATE_PER_KM);
+  return Math.round(distanceKm * RATE_PER_KM);
 }

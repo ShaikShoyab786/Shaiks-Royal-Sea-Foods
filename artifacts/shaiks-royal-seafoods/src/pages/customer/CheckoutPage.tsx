@@ -31,6 +31,10 @@ import { Loader2, MapPin, CheckCircle2, Navigation, AlertCircle, ShoppingBag, Ch
 import { Textarea } from '@/components/ui/textarea';
 import { geocodeAddress, MapPicker, reverseGeocodeCoordinates } from '@/components/MapPicker';
 
+const HUB_LAT = 16.4926266;
+const HUB_LNG = 80.6853127;
+const DELIVERY_RATE_PER_KM = 10;
+
 const checkoutSchema = z.object({
   deliveryAddress: z.string().min(10, 'Please provide a complete address'),
   mobileNumber: z
@@ -89,7 +93,7 @@ export default function CheckoutPage() {
   const profile = profileData ?? authUser;
 
   const subtotal = getTotal();
-  const deliveryCharge = distanceKm > 5 ? Math.ceil(distanceKm - 5) * 5 : 0;
+  const deliveryCharge = Math.round(distanceKm * DELIVERY_RATE_PER_KM);
   const total = subtotal + deliveryCharge;
 
   const today = format(new Date(), 'yyyy-MM-dd');
@@ -100,8 +104,8 @@ export default function CheckoutPage() {
     defaultValues: {
       deliveryAddress: '',
       mobileNumber: '',
-      latitude: 16.5193,
-      longitude: 80.6212,
+      latitude: HUB_LAT,
+      longitude: HUB_LNG,
       deliveryDate: today,
       paymentMethod: OrderInputPaymentMethod.cod,
       notes: '',
@@ -115,9 +119,9 @@ export default function CheckoutPage() {
   // Recalculate distance whenever lat/lng changes
   const recalcDistance = useCallback((latitude: number, longitude: number) => {
     const earthRadiusKm = 6371;
-    const hubLat = (16.5193 * Math.PI) / 180;
-    const dLat = ((latitude - 16.5193) * Math.PI) / 180;
-    const dLng = ((longitude - 80.6212) * Math.PI) / 180;
+    const hubLat = (HUB_LAT * Math.PI) / 180;
+    const dLat = ((latitude - HUB_LAT) * Math.PI) / 180;
+    const dLng = ((longitude - HUB_LNG) * Math.PI) / 180;
     const a =
       Math.sin(dLat / 2) ** 2 +
       Math.cos(hubLat) *
@@ -164,8 +168,8 @@ export default function CheckoutPage() {
     if (!profile || profileInitialized.current) return;
     profileInitialized.current = true;
 
-    const latitude = profile.defaultLatitude ?? 16.5193;
-    const longitude = profile.defaultLongitude ?? 80.6212;
+    const latitude = profile.defaultLatitude ?? HUB_LAT;
+    const longitude = profile.defaultLongitude ?? HUB_LNG;
     form.reset({
       deliveryAddress: profile.defaultAddress ?? '',
       mobileNumber: profile.phone?.replace(/^91/, '') ?? '',
@@ -417,8 +421,8 @@ export default function CheckoutPage() {
                     {/* Distance info */}
                     <div className="flex items-center text-sm text-muted-foreground bg-secondary/30 px-4 py-2.5 rounded-lg border border-border">
                       <MapPin className="h-4 w-4 mr-2 text-primary shrink-0" />
-                      {distanceKm > 0
-                        ? `Distance from hub: ${distanceKm.toFixed(1)} km${deliveryCharge > 0 ? ` • Delivery fee: ₹${deliveryCharge}` : ' • Free delivery'}`
+                      {locationConfirmed
+                        ? `Distance from hub: ${distanceKm.toFixed(1)} km • Delivery fee: ₹${deliveryCharge}`
                         : 'Move the pin to calculate your delivery fee'}
                     </div>
 
@@ -680,7 +684,7 @@ export default function CheckoutPage() {
                       <div className="flex justify-between">
                         <span className="text-muted-foreground">Delivery Charge</span>
                         <span className="font-medium">
-                          {distanceKm === 0 ? 'Pending' : deliveryCharge === 0 ? 'Free' : `₹${deliveryCharge}`}
+                          {!locationConfirmed ? 'Pending' : `₹${deliveryCharge}`}
                         </span>
                       </div>
                     </div>
@@ -690,7 +694,7 @@ export default function CheckoutPage() {
                     <div className="flex justify-between items-center mb-8">
                       <span className="font-bold font-serif text-lg">Total</span>
                       <span className="font-bold font-serif text-primary text-3xl">
-                        ₹{distanceKm === 0 ? subtotal : total}
+                        ₹{locationConfirmed ? total : subtotal}
                       </span>
                     </div>
 

@@ -20,7 +20,9 @@ Customer and field-executive login uses verified email OTP through SendGrid whil
 ## Key Decisions
 - `deliveryDate` is `zod.coerce.date()` in generated schema — must convert to `YYYY-MM-DD` string before DB insert in orders route
 - Drizzle `sql` template strings must use camelCase TypeScript property names (e.g. `ordersTable.paymentMethod`, NOT `ordersTable.payment_method`)
-- Delivery charge: free ≤5km from hub (Kanuru coords 16.5193°N, 80.6212°E); ₹5/km beyond that; calculated server-side (haversine)
+- Delivery fee: ₹10 per kilometre from the Sri Keerthi Function Hall pin in Kanuru; no free-distance band.
+- **Why:** The user selected this hub and rate for Shaik's Royal Sea Foods.
+- **How to apply:** Keep checkout estimates and server-saved order fees consistent with this policy.
 - Admin password stored as plain text in DB (passwordHash field, but no actual hashing — dev only)
 
 ## Seeded Data
