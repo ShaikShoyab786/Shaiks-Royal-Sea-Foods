@@ -70,6 +70,14 @@ export function AdminLayout({ children }: { children: React.ReactNode }) {
     <div className="min-h-screen bg-background flex">
       <AdminSidebar />
       <main className="flex-1 min-w-0 flex flex-col">
+        <div className="flex items-center justify-between border-b border-border/50 bg-card px-4 py-3 lg:hidden">
+          <Link href="/admin" className="font-serif font-bold">
+            Royal <span className="text-primary italic">Admin</span>
+          </Link>
+          <Link href="/notifications" className="flex items-center gap-2 text-sm text-muted-foreground hover:text-primary">
+            <Bell className="h-4 w-4" /> Notifications
+          </Link>
+        </div>
         {children}
       </main>
     </div>

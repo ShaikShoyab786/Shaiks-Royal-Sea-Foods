@@ -1,4 +1,5 @@
 import { Router, type IRouter } from "express";
+import { isIP } from "node:net";
 import { and, desc, eq } from "drizzle-orm";
 import {
   db,
@@ -99,6 +100,27 @@ router.post("/notifications/push/subscriptions", requireAuth, async (req, res): 
     return;
   }
   const { endpoint, keys } = parsed.data;
+  let endpointUrl: URL;
+  try {
+    endpointUrl = new URL(endpoint);
+  } catch {
+    res.status(400).json({ error: "Invalid browser push endpoint" });
+    return;
+  }
+  const hostname = endpointUrl.hostname.replace(/^\[|\]$/g, "").toLowerCase();
+  if (
+    endpointUrl.protocol !== "https:" ||
+    endpointUrl.username ||
+    endpointUrl.password ||
+    (endpointUrl.port && endpointUrl.port !== "443") ||
+    hostname === "localhost" ||
+    hostname.endsWith(".localhost") ||
+    hostname.endsWith(".local") ||
+    isIP(hostname) !== 0
+  ) {
+    res.status(400).json({ error: "Invalid browser push endpoint" });
+    return;
+  }
   await db
     .insert(pushSubscriptionsTable)
     .values({

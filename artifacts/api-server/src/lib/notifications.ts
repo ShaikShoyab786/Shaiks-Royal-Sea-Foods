@@ -20,10 +20,10 @@ export type NewNotification = {
 
 export function getPushConfiguration() {
   const publicKey = process.env.VAPID_PUBLIC_KEY?.trim() || null;
-  const privateKey = process.env.VAPID_PRIVATE_KEY?.trim() || null;
+  const enabled = configureWebPush();
   return {
-    enabled: Boolean(publicKey && privateKey),
-    publicKey: publicKey && privateKey ? publicKey : null,
+    enabled,
+    publicKey: enabled ? publicKey : null,
   };
 }
 
@@ -36,8 +36,13 @@ function configureWebPush(): boolean {
 
   const pair = `${publicKey}:${privateKey}`;
   if (configuredPair !== pair) {
-    webpush.setVapidDetails(process.env.VAPID_SUBJECT || "https://replit.com", publicKey, privateKey);
-    configuredPair = pair;
+    try {
+      webpush.setVapidDetails(process.env.VAPID_SUBJECT || "https://replit.com", publicKey, privateKey);
+      configuredPair = pair;
+    } catch {
+      logger.error("Browser push configuration is invalid; key values were not logged");
+      return false;
+    }
   }
   return true;
 }
