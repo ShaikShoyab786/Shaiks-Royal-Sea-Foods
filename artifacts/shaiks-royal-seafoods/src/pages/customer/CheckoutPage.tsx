@@ -30,10 +30,7 @@ import { Checkbox } from '@/components/ui/checkbox';
 import { Loader2, MapPin, CheckCircle2, Navigation, AlertCircle, ShoppingBag, Check, ShieldCheck } from 'lucide-react';
 import { Textarea } from '@/components/ui/textarea';
 import { geocodeAddress, MapPicker, reverseGeocodeCoordinates } from '@/components/MapPicker';
-
-const HUB_LAT = 16.4926266;
-const HUB_LNG = 80.6853127;
-const DELIVERY_RATE_PER_KM = 10;
+import { calcDeliveryCharge, haversineKm, HUB_LAT, HUB_LNG } from '@workspace/delivery';
 
 const checkoutSchema = z.object({
   deliveryAddress: z.string().min(10, 'Please provide a complete address'),
@@ -93,7 +90,7 @@ export default function CheckoutPage() {
   const profile = profileData ?? authUser;
 
   const subtotal = getTotal();
-  const deliveryCharge = Math.round(distanceKm * DELIVERY_RATE_PER_KM);
+  const deliveryCharge = calcDeliveryCharge(distanceKm);
   const total = subtotal + deliveryCharge;
 
   const today = format(new Date(), 'yyyy-MM-dd');
@@ -118,16 +115,7 @@ export default function CheckoutPage() {
 
   // Recalculate distance whenever lat/lng changes
   const recalcDistance = useCallback((latitude: number, longitude: number) => {
-    const earthRadiusKm = 6371;
-    const hubLat = (HUB_LAT * Math.PI) / 180;
-    const dLat = ((latitude - HUB_LAT) * Math.PI) / 180;
-    const dLng = ((longitude - HUB_LNG) * Math.PI) / 180;
-    const a =
-      Math.sin(dLat / 2) ** 2 +
-      Math.cos(hubLat) *
-        Math.cos((latitude * Math.PI) / 180) *
-        Math.sin(dLng / 2) ** 2;
-    const dist = earthRadiusKm * 2 * Math.atan2(Math.sqrt(a), Math.sqrt(1 - a));
+    const dist = haversineKm(HUB_LAT, HUB_LNG, latitude, longitude);
     setDistanceKm(dist);
   }, []);
 

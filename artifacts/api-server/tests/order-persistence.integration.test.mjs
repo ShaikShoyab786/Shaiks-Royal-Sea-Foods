@@ -3,6 +3,12 @@ import { createRequire } from "node:module";
 import { test } from "node:test";
 import jwt from "jsonwebtoken";
 import app from "../dist/app.mjs";
+import {
+  calcDeliveryCharge,
+  haversineKm,
+  HUB_LAT,
+  HUB_LNG,
+} from "../../../lib/delivery/src/index.ts";
 
 const requireFromDbPackage = createRequire(new URL("../../../lib/db/package.json", import.meta.url));
 const { Pool } = requireFromDbPackage("pg");
@@ -109,22 +115,35 @@ test("validates coordinate boundaries before saving orders and preserves custome
       assert.equal(after.rows[0].count, before.rows[0].count, "invalid coordinates must not create an order");
     }
 
-    const response = await createOrder(16.5062, 80.648);
-    const responseBody = await response.json();
-    assert.equal(response.status, 201, JSON.stringify(responseBody));
+    for (const [distanceKm, expectedCharge] of [
+      [0, 0],
+      [0.24, 2],
+      [0.5, 5],
+      [1.26, 13],
+      [3, 30],
+    ]) {
+      const latitude = HUB_LAT + (distanceKm / 6371) * (180 / Math.PI);
+      const expectedDistance = haversineKm(HUB_LAT, HUB_LNG, latitude, HUB_LNG);
+      const response = await createOrder(latitude, HUB_LNG);
+      const responseBody = await response.json();
+      assert.equal(response.status, 201, JSON.stringify(responseBody));
+      assert.ok(Math.abs(responseBody.distanceKm - expectedDistance) < 1e-6);
+      assert.equal(responseBody.deliveryCharge, calcDeliveryCharge(expectedDistance));
+      assert.equal(responseBody.deliveryCharge, expectedCharge);
 
-    const persistedOrder = await database.query(
-      `SELECT delivery_phone, delivery_address, latitude, longitude
-       FROM orders WHERE id = $1 AND customer_id = $2`,
-      [responseBody.id, customerId],
-    );
-    assert.equal(persistedOrder.rowCount, 1);
-    assert.deepEqual(persistedOrder.rows[0], {
-      delivery_phone: "919123456789",
-      delivery_address: "22 Lake View Road, Vijayawada",
-      latitude: 16.5062,
-      longitude: 80.648,
-    });
+      const persistedOrder = await database.query(
+        `SELECT delivery_phone, delivery_address, latitude, longitude, distance_km, delivery_charge
+         FROM orders WHERE id = $1 AND customer_id = $2`,
+        [responseBody.id, customerId],
+      );
+      assert.equal(persistedOrder.rowCount, 1);
+      assert.equal(persistedOrder.rows[0].delivery_phone, "919123456789");
+      assert.equal(persistedOrder.rows[0].delivery_address, "22 Lake View Road, Vijayawada");
+      assert.ok(Math.abs(persistedOrder.rows[0].latitude - latitude) < 1e-5);
+      assert.ok(Math.abs(persistedOrder.rows[0].longitude - HUB_LNG) < 1e-5);
+      assert.ok(Math.abs(persistedOrder.rows[0].distance_km - responseBody.distanceKm) < 1e-6);
+      assert.equal(persistedOrder.rows[0].delivery_charge, expectedCharge);
+    }
 
     const persistedProfile = await database.query(
       `SELECT phone, first_name, last_name, name, default_address, default_latitude, default_longitude

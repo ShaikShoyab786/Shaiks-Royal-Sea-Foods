@@ -7,7 +7,8 @@
     "dev": "export NODE_ENV=development && pnpm run build && pnpm run start",
     "build": "node ./build.mjs",
     "start": "node --enable-source-maps ./dist/index.mjs",
-    "test:integration": "pnpm run build && NODE_ENV=test node --test tests/*.integration.test.mjs",
+    "test:integration": "pnpm run build && NODE_ENV=test node --experimental-strip-types --test tests/*.integration.test.mjs",
+    "test:delivery": "node --experimental-strip-types --test tests/delivery.test.mjs",
     "typecheck": "tsc -p tsconfig.json --noEmit"
   },
   "dependencies": {
@@ -15,6 +16,7 @@
     "@types/multer": "^2.2.0",
     "@workspace/api-zod": "workspace:*",
     "@workspace/db": "workspace:*",
+    "@workspace/delivery": "workspace:*",
     "cookie-parser": "^1.4.7",
     "cors": "^2.8.6",
     "drizzle-orm": "catalog:",
