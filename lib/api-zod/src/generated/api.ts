@@ -545,6 +545,100 @@ export const UpdateOrderStatusResponse = zod.object({
 
 
 /**
+ * @summary List delivery-person offers for an order (admin)
+ */
+export const ListOrderAssignmentOffersParams = zod.object({
+  "id": zod.coerce.number()
+})
+
+export const ListOrderAssignmentOffersResponseItem = zod.object({
+  "id": zod.number(),
+  "orderId": zod.number(),
+  "executiveId": zod.number(),
+  "executiveName": zod.string(),
+  "offeredById": zod.number(),
+  "status": zod.enum(['offered', 'accepted', 'rejected', 'withdrawn']),
+  "responseNote": zod.string().nullable(),
+  "createdAt": zod.coerce.date(),
+  "respondedAt": zod.coerce.date().nullable()
+})
+export const ListOrderAssignmentOffersResponse = zod.array(ListOrderAssignmentOffersResponseItem)
+
+
+/**
+ * @summary Offer an order to a delivery person (admin)
+ */
+export const CreateOrderAssignmentOfferParams = zod.object({
+  "id": zod.coerce.number()
+})
+
+export const CreateOrderAssignmentOfferBody = zod.object({
+  "executiveId": zod.number()
+})
+
+export const CreateOrderAssignmentOfferResponse = zod.object({
+  "id": zod.number(),
+  "orderId": zod.number(),
+  "executiveId": zod.number(),
+  "executiveName": zod.string(),
+  "offeredById": zod.number(),
+  "status": zod.enum(['offered', 'accepted', 'rejected', 'withdrawn']),
+  "responseNote": zod.string().nullable(),
+  "createdAt": zod.coerce.date(),
+  "respondedAt": zod.coerce.date().nullable()
+})
+
+
+/**
+ * @summary Accept or reject a delivery offer (assigned delivery person)
+ */
+export const RespondToAssignmentOfferParams = zod.object({
+  "id": zod.coerce.number(),
+  "offerId": zod.coerce.number()
+})
+
+export const respondToAssignmentOfferBodyNoteMax = 500;
+
+
+
+export const RespondToAssignmentOfferBody = zod.object({
+  "response": zod.enum(['accept', 'reject']),
+  "note": zod.string().max(respondToAssignmentOfferBodyNoteMax).optional()
+})
+
+export const RespondToAssignmentOfferResponse = zod.object({
+  "id": zod.number(),
+  "orderId": zod.number(),
+  "executiveId": zod.number(),
+  "executiveName": zod.string(),
+  "offeredById": zod.number(),
+  "status": zod.enum(['offered', 'accepted', 'rejected', 'withdrawn']),
+  "responseNote": zod.string().nullable(),
+  "createdAt": zod.coerce.date(),
+  "respondedAt": zod.coerce.date().nullable()
+})
+
+
+/**
+ * @summary List status changes for an order
+ */
+export const ListOrderStatusHistoryParams = zod.object({
+  "id": zod.coerce.number()
+})
+
+export const ListOrderStatusHistoryResponseItem = zod.object({
+  "id": zod.number(),
+  "orderId": zod.number(),
+  "fromStatus": zod.union([zod.literal('pending'),zod.literal('confirmed'),zod.literal('assigned'),zod.literal('out_for_delivery'),zod.literal('delivered'),zod.literal('cancelled'),zod.literal(null)]).nullable(),
+  "toStatus": zod.enum(['pending', 'confirmed', 'assigned', 'out_for_delivery', 'delivered', 'cancelled']),
+  "changedByName": zod.string().nullable(),
+  "note": zod.string().nullable(),
+  "createdAt": zod.coerce.date()
+})
+export const ListOrderStatusHistoryResponse = zod.array(ListOrderStatusHistoryResponseItem)
+
+
+/**
  * @summary Cancel an order
  */
 export const CancelOrderParams = zod.object({
@@ -766,6 +860,161 @@ export const GetMyDeliveriesResponseItem = zod.object({
   "createdAt": zod.coerce.date()
 })
 export const GetMyDeliveriesResponse = zod.array(GetMyDeliveriesResponseItem)
+
+
+/**
+ * @summary List pending delivery offers for the current executive
+ */
+export const GetMyAssignmentOffersResponseItem = zod.object({
+  "offer": zod.object({
+  "id": zod.number(),
+  "orderId": zod.number(),
+  "executiveId": zod.number(),
+  "executiveName": zod.string(),
+  "offeredById": zod.number(),
+  "status": zod.enum(['offered', 'accepted', 'rejected', 'withdrawn']),
+  "responseNote": zod.string().nullable(),
+  "createdAt": zod.coerce.date(),
+  "respondedAt": zod.coerce.date().nullable()
+}),
+  "order": zod.object({
+  "id": zod.number(),
+  "customerId": zod.number(),
+  "customerName": zod.string(),
+  "customerPhone": zod.string(),
+  "timeslotId": zod.number(),
+  "timeslotLabel": zod.string(),
+  "deliveryDate": zod.coerce.date(),
+  "deliveryAddress": zod.string(),
+  "latitude": zod.number(),
+  "longitude": zod.number(),
+  "distanceKm": zod.number(),
+  "deliveryCharge": zod.number(),
+  "subtotal": zod.number(),
+  "total": zod.number(),
+  "paymentMethod": zod.enum(['cod', 'online']),
+  "paymentStatus": zod.enum(['pending', 'paid']),
+  "status": zod.enum(['pending', 'confirmed', 'assigned', 'out_for_delivery', 'delivered', 'cancelled']),
+  "executiveId": zod.number().nullish(),
+  "executiveName": zod.string().nullish(),
+  "cashCollected": zod.boolean(),
+  "items": zod.array(zod.object({
+  "id": zod.number(),
+  "productId": zod.number(),
+  "productName": zod.string(),
+  "weightKg": zod.number(),
+  "pricePerKg": zod.number(),
+  "total": zod.number()
+})),
+  "notes": zod.string().nullish(),
+  "createdAt": zod.coerce.date()
+})
+})
+export const GetMyAssignmentOffersResponse = zod.array(GetMyAssignmentOffersResponseItem)
+
+
+/**
+ * @summary List current user's notifications
+ */
+export const ListMyNotificationsResponseItem = zod.object({
+  "id": zod.number(),
+  "orderId": zod.number().nullable(),
+  "type": zod.string(),
+  "title": zod.string(),
+  "body": zod.string(),
+  "url": zod.string(),
+  "data": zod.record(zod.string(), zod.unknown()),
+  "readAt": zod.coerce.date().nullable(),
+  "createdAt": zod.coerce.date()
+})
+export const ListMyNotificationsResponse = zod.array(ListMyNotificationsResponseItem)
+
+
+/**
+ * @summary Mark one of the current user's notifications as read
+ */
+export const MarkNotificationReadParams = zod.object({
+  "id": zod.coerce.number()
+})
+
+export const MarkNotificationReadResponse = zod.object({
+  "id": zod.number(),
+  "orderId": zod.number().nullable(),
+  "type": zod.string(),
+  "title": zod.string(),
+  "body": zod.string(),
+  "url": zod.string(),
+  "data": zod.record(zod.string(), zod.unknown()),
+  "readAt": zod.coerce.date().nullable(),
+  "createdAt": zod.coerce.date()
+})
+
+
+/**
+ * @summary Get current user's notification preferences
+ */
+export const GetMyNotificationPreferencesResponse = zod.object({
+  "notificationsEnabled": zod.boolean(),
+  "soundEnabled": zod.boolean(),
+  "vibrationEnabled": zod.boolean()
+})
+
+
+/**
+ * @summary Update current user's notification preferences
+ */
+export const UpdateMyNotificationPreferencesBody = zod.object({
+  "notificationsEnabled": zod.boolean(),
+  "soundEnabled": zod.boolean(),
+  "vibrationEnabled": zod.boolean()
+})
+
+export const UpdateMyNotificationPreferencesResponse = zod.object({
+  "notificationsEnabled": zod.boolean(),
+  "soundEnabled": zod.boolean(),
+  "vibrationEnabled": zod.boolean()
+})
+
+
+/**
+ * @summary Get public browser push configuration
+ */
+export const GetPushConfigurationResponse = zod.object({
+  "enabled": zod.boolean(),
+  "publicKey": zod.string().nullable()
+})
+
+
+/**
+ * @summary Save the current user's browser push subscription
+ */
+export const savePushSubscriptionBodyEndpointMax = 2048;
+
+
+
+export const SavePushSubscriptionBody = zod.object({
+  "endpoint": zod.string().min(1).max(savePushSubscriptionBodyEndpointMax),
+  "keys": zod.object({
+  "p256dh": zod.string(),
+  "auth": zod.string()
+})
+})
+
+export const SavePushSubscriptionResponse = zod.void()
+
+
+/**
+ * @summary Remove the current user's browser push subscription
+ */
+export const deletePushSubscriptionBodyEndpointMax = 2048;
+
+
+
+export const DeletePushSubscriptionBody = zod.object({
+  "endpoint": zod.string().min(1).max(deletePushSubscriptionBodyEndpointMax)
+})
+
+export const DeletePushSubscriptionResponse = zod.void()
 
 
 /**

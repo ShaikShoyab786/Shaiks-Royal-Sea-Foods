@@ -1,7 +1,7 @@
 import React from 'react';
 import { Navbar } from '@/components/Navbar';
 import { useRequireAuth } from '@/hooks/useAuthGuard';
-import { useGetOrder } from '@workspace/api-client-react';
+import { useGetOrder, useListOrderStatusHistory, getListOrderStatusHistoryQueryKey } from '@workspace/api-client-react';
 import { useParams, Link } from 'wouter';
 import { format } from 'date-fns';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
@@ -14,7 +14,10 @@ export default function OrderTrackingPage() {
   const { id } = useParams();
   
   const { data: order, isLoading } = useGetOrder(Number(id), { 
-    query: { enabled: !!id, queryKey: ['getOrder', id] } 
+    query: { enabled: !!id, queryKey: ['getOrder', id], refetchInterval: 15_000 } 
+  });
+  const { data: statusHistory } = useListOrderStatusHistory(Number(id), {
+    query: { queryKey: getListOrderStatusHistoryQueryKey(Number(id)), enabled: !!id, refetchInterval: 15_000 },
   });
 
   const getStatusColor = (status: string) => {
@@ -45,6 +48,17 @@ export default function OrderTrackingPage() {
   
   // Handling special status 'cancelled'
   const isCancelled = order?.status === 'cancelled';
+  const statusMessage = order?.status === 'pending'
+    ? 'Your order reached the store and is waiting for the admin to confirm it.'
+    : order?.status === 'confirmed'
+      ? 'Your order is confirmed and is being prepared.'
+      : order?.status === 'assigned'
+        ? 'Your order is packed and a delivery person has been assigned.'
+        : order?.status === 'out_for_delivery'
+          ? 'Your order is on its way to you.'
+          : order?.status === 'delivered'
+            ? 'Your order has been delivered.'
+            : '';
 
   if (isLoading) return <div className="min-h-screen bg-background pt-20 text-center text-muted-foreground">Loading...</div>;
   if (!order) return <div className="min-h-screen bg-background pt-20 text-center text-muted-foreground">Order not found</div>;
@@ -77,6 +91,9 @@ export default function OrderTrackingPage() {
             <Card className="bg-card border-primary/20">
               <CardHeader className="border-b border-border/50 bg-secondary/10">
                 <CardTitle className="font-serif">Delivery Status</CardTitle>
+                {!isCancelled && (
+                  <p className="text-sm text-muted-foreground">{statusMessage}</p>
+                )}
               </CardHeader>
               <CardContent className="p-8">
                 {isCancelled ? (
@@ -122,6 +139,26 @@ export default function OrderTrackingPage() {
                 )}
               </CardContent>
             </Card>
+
+            {!!statusHistory?.length && (
+              <Card className="bg-card border-border/50">
+                <CardHeader className="border-b border-border/50">
+                  <CardTitle className="font-serif text-lg">Order activity</CardTitle>
+                </CardHeader>
+                <CardContent className="divide-y divide-border/50 p-0">
+                  {statusHistory.map((entry) => (
+                    <div key={entry.id} className="flex flex-col gap-1 p-4 sm:flex-row sm:items-start sm:justify-between">
+                      <div>
+                        <p className="font-medium">{getStatusLabel(entry.toStatus)}</p>
+                        <p className="text-sm text-muted-foreground">{entry.note}</p>
+                        {entry.changedByName && <p className="mt-1 text-xs text-muted-foreground">Updated by {entry.changedByName}</p>}
+                      </div>
+                      <time className="text-xs text-muted-foreground">{format(new Date(entry.createdAt), 'MMM d, yyyy · h:mm a')}</time>
+                    </div>
+                  ))}
+                </CardContent>
+              </Card>
+            )}
 
             {/* Items */}
             <Card className="bg-card border-border/50">

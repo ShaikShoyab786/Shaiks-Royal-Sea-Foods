@@ -288,6 +288,145 @@ export interface OrderStatusUpdate {
   status: OrderStatusUpdateStatus;
 }
 
+export type AssignmentOfferStatus = typeof AssignmentOfferStatus[keyof typeof AssignmentOfferStatus];
+
+
+export const AssignmentOfferStatus = {
+  offered: 'offered',
+  accepted: 'accepted',
+  rejected: 'rejected',
+  withdrawn: 'withdrawn',
+} as const;
+
+export interface AssignmentOffer {
+  id: number;
+  orderId: number;
+  executiveId: number;
+  executiveName: string;
+  offeredById: number;
+  status: AssignmentOfferStatus;
+  /** @nullable */
+  responseNote: string | null;
+  createdAt: string;
+  /** @nullable */
+  respondedAt: string | null;
+}
+
+export interface AssignmentOfferInput {
+  executiveId: number;
+}
+
+export type AssignmentOfferResponseInputResponse = typeof AssignmentOfferResponseInputResponse[keyof typeof AssignmentOfferResponseInputResponse];
+
+
+export const AssignmentOfferResponseInputResponse = {
+  accept: 'accept',
+  reject: 'reject',
+} as const;
+
+export interface AssignmentOfferResponseInput {
+  response: AssignmentOfferResponseInputResponse;
+  /** @maxLength 500 */
+  note?: string;
+}
+
+export interface ExecutiveAssignmentOffer {
+  offer: AssignmentOffer;
+  order: Order;
+}
+
+/**
+ * @nullable
+ */
+export type OrderStatusHistoryFromStatus = typeof OrderStatusHistoryFromStatus[keyof typeof OrderStatusHistoryFromStatus] | null;
+
+
+export const OrderStatusHistoryFromStatus = {
+  pending: 'pending',
+  confirmed: 'confirmed',
+  assigned: 'assigned',
+  out_for_delivery: 'out_for_delivery',
+  delivered: 'delivered',
+  cancelled: 'cancelled',
+} as const;
+
+export type OrderStatusHistoryToStatus = typeof OrderStatusHistoryToStatus[keyof typeof OrderStatusHistoryToStatus];
+
+
+export const OrderStatusHistoryToStatus = {
+  pending: 'pending',
+  confirmed: 'confirmed',
+  assigned: 'assigned',
+  out_for_delivery: 'out_for_delivery',
+  delivered: 'delivered',
+  cancelled: 'cancelled',
+} as const;
+
+export interface OrderStatusHistory {
+  id: number;
+  orderId: number;
+  /** @nullable */
+  fromStatus: OrderStatusHistoryFromStatus;
+  toStatus: OrderStatusHistoryToStatus;
+  /** @nullable */
+  changedByName: string | null;
+  /** @nullable */
+  note: string | null;
+  createdAt: string;
+}
+
+export type NotificationData = { [key: string]: unknown };
+
+export interface Notification {
+  id: number;
+  /** @nullable */
+  orderId: number | null;
+  type: string;
+  title: string;
+  body: string;
+  url: string;
+  data: NotificationData;
+  /** @nullable */
+  readAt: string | null;
+  createdAt: string;
+}
+
+export interface NotificationPreferences {
+  notificationsEnabled: boolean;
+  soundEnabled: boolean;
+  vibrationEnabled: boolean;
+}
+
+export type NotificationPreferencesInput = NotificationPreferences;
+
+export interface PushConfiguration {
+  enabled: boolean;
+  /** @nullable */
+  publicKey: string | null;
+}
+
+export type PushSubscriptionInputKeys = {
+  p256dh: string;
+  auth: string;
+};
+
+export interface PushSubscriptionInput {
+  /**
+     * @minLength 1
+     * @maxLength 2048
+     */
+  endpoint: string;
+  keys: PushSubscriptionInputKeys;
+}
+
+export interface PushSubscriptionDeleteInput {
+  /**
+     * @minLength 1
+     * @maxLength 2048
+     */
+  endpoint: string;
+}
+
 export interface Executive {
   id: number;
   name: string;

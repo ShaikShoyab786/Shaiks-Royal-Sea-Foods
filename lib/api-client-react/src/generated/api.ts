@@ -21,19 +21,26 @@ import type {
 
 import type {
   AdminLoginInput,
+  AssignmentOffer,
+  AssignmentOfferInput,
+  AssignmentOfferResponseInput,
   AuthToken,
   CustomerProfileInput,
   DailyReport,
   ErrorResponse,
   Executive,
+  ExecutiveAssignmentOffer,
   ExecutiveInput,
   GetDailyReportParams,
   GetMyDeliveriesParams,
   HealthStatus,
   ListOrdersParams,
+  Notification,
+  NotificationPreferences,
   Order,
   OrderAssign,
   OrderInput,
+  OrderStatusHistory,
   OrderStatusUpdate,
   OrderSummary,
   OtpRequest,
@@ -42,6 +49,9 @@ import type {
   Product,
   ProductInput,
   ProductUpdate,
+  PushConfiguration,
+  PushSubscriptionDeleteInput,
+  PushSubscriptionInput,
   Timeslot,
   TimeslotUpdate,
   User
@@ -1405,6 +1415,306 @@ export const useUpdateOrderStatus = <TError = ErrorType<unknown>,
       return useMutation(getUpdateOrderStatusMutationOptions(options));
     }
 
+export const getListOrderAssignmentOffersUrl = (id: number,) => {
+
+
+
+
+  return `/api/orders/${id}/assignment-offers`
+}
+
+/**
+ * @summary List delivery-person offers for an order (admin)
+ */
+export const listOrderAssignmentOffers = async (id: number, options?: RequestInit): Promise<AssignmentOffer[]> => {
+
+  return customFetch<AssignmentOffer[]>(getListOrderAssignmentOffersUrl(id),
+  {
+    ...options,
+    method: 'GET'
+
+
+  }
+);}
+
+
+
+
+
+export const getListOrderAssignmentOffersQueryKey = (id: number,) => {
+    return [
+    `/api/orders/${id}/assignment-offers`
+    ] as const;
+    }
+
+
+export const getListOrderAssignmentOffersQueryOptions = <TData = Awaited<ReturnType<typeof listOrderAssignmentOffers>>, TError = ErrorType<unknown>>(id: number, options?: { query?:UseQueryOptions<Awaited<ReturnType<typeof listOrderAssignmentOffers>>, TError, TData>, request?: SecondParameter<typeof customFetch>}
+) => {
+
+const {query: queryOptions, request: requestOptions} = options ?? {};
+
+  const queryKey =  queryOptions?.queryKey ?? getListOrderAssignmentOffersQueryKey(id);
+
+
+
+    const queryFn: QueryFunction<Awaited<ReturnType<typeof listOrderAssignmentOffers>>> = ({ signal }) => listOrderAssignmentOffers(id, { signal, ...requestOptions });
+
+
+
+
+
+   return  { queryKey, queryFn, enabled: id !== null && id !== undefined, ...queryOptions} as UseQueryOptions<Awaited<ReturnType<typeof listOrderAssignmentOffers>>, TError, TData> & { queryKey: QueryKey }
+}
+
+export type ListOrderAssignmentOffersQueryResult = NonNullable<Awaited<ReturnType<typeof listOrderAssignmentOffers>>>
+export type ListOrderAssignmentOffersQueryError = ErrorType<unknown>
+
+
+/**
+ * @summary List delivery-person offers for an order (admin)
+ */
+
+export function useListOrderAssignmentOffers<TData = Awaited<ReturnType<typeof listOrderAssignmentOffers>>, TError = ErrorType<unknown>>(
+ id: number, options?: { query?:UseQueryOptions<Awaited<ReturnType<typeof listOrderAssignmentOffers>>, TError, TData>, request?: SecondParameter<typeof customFetch>}
+
+ ):  UseQueryResult<TData, TError> & { queryKey: QueryKey } {
+
+  const queryOptions = getListOrderAssignmentOffersQueryOptions(id,options)
+
+  const query = useQuery(queryOptions) as  UseQueryResult<TData, TError> & { queryKey: QueryKey };
+
+  return withQueryKey(query, queryOptions.queryKey);
+}
+
+
+
+
+
+
+
+export const getCreateOrderAssignmentOfferUrl = (id: number,) => {
+
+
+
+
+  return `/api/orders/${id}/assignment-offers`
+}
+
+/**
+ * @summary Offer an order to a delivery person (admin)
+ */
+export const createOrderAssignmentOffer = async (id: number,
+    assignmentOfferInput: AssignmentOfferInput, options?: RequestInit): Promise<AssignmentOffer> => {
+
+  return customFetch<AssignmentOffer>(getCreateOrderAssignmentOfferUrl(id),
+  {
+    ...options,
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json', ...options?.headers },
+    body: JSON.stringify(assignmentOfferInput)
+  }
+);}
+
+
+
+
+
+export const getCreateOrderAssignmentOfferMutationOptions = <TError = ErrorType<unknown>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof createOrderAssignmentOffer>>, TError,{id: number;data: BodyType<AssignmentOfferInput>}, TContext>, request?: SecondParameter<typeof customFetch>}
+): UseMutationOptions<Awaited<ReturnType<typeof createOrderAssignmentOffer>>, TError,{id: number;data: BodyType<AssignmentOfferInput>}, TContext> => {
+
+const mutationKey = ['createOrderAssignmentOffer'];
+const {mutation: mutationOptions, request: requestOptions} = options ?
+      options.mutation && 'mutationKey' in options.mutation && options.mutation.mutationKey ?
+      options
+      : {...options, mutation: {...options.mutation, mutationKey}}
+      : {mutation: { mutationKey, }, request: undefined};
+
+
+
+
+      const mutationFn: MutationFunction<Awaited<ReturnType<typeof createOrderAssignmentOffer>>, {id: number;data: BodyType<AssignmentOfferInput>}> = (props) => {
+          const {id,data} = props ?? {};
+
+          return  createOrderAssignmentOffer(id,data,requestOptions)
+        }
+
+
+
+
+
+
+  return  { mutationFn, ...mutationOptions }}
+
+    export type CreateOrderAssignmentOfferMutationResult = NonNullable<Awaited<ReturnType<typeof createOrderAssignmentOffer>>>
+    export type CreateOrderAssignmentOfferMutationBody = BodyType<AssignmentOfferInput>
+    export type CreateOrderAssignmentOfferMutationError = ErrorType<unknown>
+
+    /**
+ * @summary Offer an order to a delivery person (admin)
+ */
+export const useCreateOrderAssignmentOffer = <TError = ErrorType<unknown>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof createOrderAssignmentOffer>>, TError,{id: number;data: BodyType<AssignmentOfferInput>}, TContext>, request?: SecondParameter<typeof customFetch>}
+ ): UseMutationResult<
+        Awaited<ReturnType<typeof createOrderAssignmentOffer>>,
+        TError,
+        {id: number;data: BodyType<AssignmentOfferInput>},
+        TContext
+      > => {
+      return useMutation(getCreateOrderAssignmentOfferMutationOptions(options));
+    }
+
+export const getRespondToAssignmentOfferUrl = (id: number,
+    offerId: number,) => {
+
+
+
+
+  return `/api/orders/${id}/assignment-offers/${offerId}/respond`
+}
+
+/**
+ * @summary Accept or reject a delivery offer (assigned delivery person)
+ */
+export const respondToAssignmentOffer = async (id: number,
+    offerId: number,
+    assignmentOfferResponseInput: AssignmentOfferResponseInput, options?: RequestInit): Promise<AssignmentOffer> => {
+
+  return customFetch<AssignmentOffer>(getRespondToAssignmentOfferUrl(id,offerId),
+  {
+    ...options,
+    method: 'PATCH',
+    headers: { 'Content-Type': 'application/json', ...options?.headers },
+    body: JSON.stringify(assignmentOfferResponseInput)
+  }
+);}
+
+
+
+
+
+export const getRespondToAssignmentOfferMutationOptions = <TError = ErrorType<unknown>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof respondToAssignmentOffer>>, TError,{id: number;offerId: number;data: BodyType<AssignmentOfferResponseInput>}, TContext>, request?: SecondParameter<typeof customFetch>}
+): UseMutationOptions<Awaited<ReturnType<typeof respondToAssignmentOffer>>, TError,{id: number;offerId: number;data: BodyType<AssignmentOfferResponseInput>}, TContext> => {
+
+const mutationKey = ['respondToAssignmentOffer'];
+const {mutation: mutationOptions, request: requestOptions} = options ?
+      options.mutation && 'mutationKey' in options.mutation && options.mutation.mutationKey ?
+      options
+      : {...options, mutation: {...options.mutation, mutationKey}}
+      : {mutation: { mutationKey, }, request: undefined};
+
+
+
+
+      const mutationFn: MutationFunction<Awaited<ReturnType<typeof respondToAssignmentOffer>>, {id: number;offerId: number;data: BodyType<AssignmentOfferResponseInput>}> = (props) => {
+          const {id,offerId,data} = props ?? {};
+
+          return  respondToAssignmentOffer(id,offerId,data,requestOptions)
+        }
+
+
+
+
+
+
+  return  { mutationFn, ...mutationOptions }}
+
+    export type RespondToAssignmentOfferMutationResult = NonNullable<Awaited<ReturnType<typeof respondToAssignmentOffer>>>
+    export type RespondToAssignmentOfferMutationBody = BodyType<AssignmentOfferResponseInput>
+    export type RespondToAssignmentOfferMutationError = ErrorType<unknown>
+
+    /**
+ * @summary Accept or reject a delivery offer (assigned delivery person)
+ */
+export const useRespondToAssignmentOffer = <TError = ErrorType<unknown>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof respondToAssignmentOffer>>, TError,{id: number;offerId: number;data: BodyType<AssignmentOfferResponseInput>}, TContext>, request?: SecondParameter<typeof customFetch>}
+ ): UseMutationResult<
+        Awaited<ReturnType<typeof respondToAssignmentOffer>>,
+        TError,
+        {id: number;offerId: number;data: BodyType<AssignmentOfferResponseInput>},
+        TContext
+      > => {
+      return useMutation(getRespondToAssignmentOfferMutationOptions(options));
+    }
+
+export const getListOrderStatusHistoryUrl = (id: number,) => {
+
+
+
+
+  return `/api/orders/${id}/status-history`
+}
+
+/**
+ * @summary List status changes for an order
+ */
+export const listOrderStatusHistory = async (id: number, options?: RequestInit): Promise<OrderStatusHistory[]> => {
+
+  return customFetch<OrderStatusHistory[]>(getListOrderStatusHistoryUrl(id),
+  {
+    ...options,
+    method: 'GET'
+
+
+  }
+);}
+
+
+
+
+
+export const getListOrderStatusHistoryQueryKey = (id: number,) => {
+    return [
+    `/api/orders/${id}/status-history`
+    ] as const;
+    }
+
+
+export const getListOrderStatusHistoryQueryOptions = <TData = Awaited<ReturnType<typeof listOrderStatusHistory>>, TError = ErrorType<unknown>>(id: number, options?: { query?:UseQueryOptions<Awaited<ReturnType<typeof listOrderStatusHistory>>, TError, TData>, request?: SecondParameter<typeof customFetch>}
+) => {
+
+const {query: queryOptions, request: requestOptions} = options ?? {};
+
+  const queryKey =  queryOptions?.queryKey ?? getListOrderStatusHistoryQueryKey(id);
+
+
+
+    const queryFn: QueryFunction<Awaited<ReturnType<typeof listOrderStatusHistory>>> = ({ signal }) => listOrderStatusHistory(id, { signal, ...requestOptions });
+
+
+
+
+
+   return  { queryKey, queryFn, enabled: id !== null && id !== undefined, ...queryOptions} as UseQueryOptions<Awaited<ReturnType<typeof listOrderStatusHistory>>, TError, TData> & { queryKey: QueryKey }
+}
+
+export type ListOrderStatusHistoryQueryResult = NonNullable<Awaited<ReturnType<typeof listOrderStatusHistory>>>
+export type ListOrderStatusHistoryQueryError = ErrorType<unknown>
+
+
+/**
+ * @summary List status changes for an order
+ */
+
+export function useListOrderStatusHistory<TData = Awaited<ReturnType<typeof listOrderStatusHistory>>, TError = ErrorType<unknown>>(
+ id: number, options?: { query?:UseQueryOptions<Awaited<ReturnType<typeof listOrderStatusHistory>>, TError, TData>, request?: SecondParameter<typeof customFetch>}
+
+ ):  UseQueryResult<TData, TError> & { queryKey: QueryKey } {
+
+  const queryOptions = getListOrderStatusHistoryQueryOptions(id,options)
+
+  const query = useQuery(queryOptions) as  UseQueryResult<TData, TError> & { queryKey: QueryKey };
+
+  return withQueryKey(query, queryOptions.queryKey);
+}
+
+
+
+
+
+
+
 export const getCancelOrderUrl = (id: number,) => {
 
 
@@ -1926,6 +2236,598 @@ export function useGetMyDeliveries<TData = Awaited<ReturnType<typeof getMyDelive
 
 
 
+
+export const getGetMyAssignmentOffersUrl = () => {
+
+
+
+
+  return `/api/executives/me/assignment-offers`
+}
+
+/**
+ * @summary List pending delivery offers for the current executive
+ */
+export const getMyAssignmentOffers = async ( options?: RequestInit): Promise<ExecutiveAssignmentOffer[]> => {
+
+  return customFetch<ExecutiveAssignmentOffer[]>(getGetMyAssignmentOffersUrl(),
+  {
+    ...options,
+    method: 'GET'
+
+
+  }
+);}
+
+
+
+
+
+export const getGetMyAssignmentOffersQueryKey = () => {
+    return [
+    `/api/executives/me/assignment-offers`
+    ] as const;
+    }
+
+
+export const getGetMyAssignmentOffersQueryOptions = <TData = Awaited<ReturnType<typeof getMyAssignmentOffers>>, TError = ErrorType<unknown>>( options?: { query?:UseQueryOptions<Awaited<ReturnType<typeof getMyAssignmentOffers>>, TError, TData>, request?: SecondParameter<typeof customFetch>}
+) => {
+
+const {query: queryOptions, request: requestOptions} = options ?? {};
+
+  const queryKey =  queryOptions?.queryKey ?? getGetMyAssignmentOffersQueryKey();
+
+
+
+    const queryFn: QueryFunction<Awaited<ReturnType<typeof getMyAssignmentOffers>>> = ({ signal }) => getMyAssignmentOffers({ signal, ...requestOptions });
+
+
+
+
+
+   return  { queryKey, queryFn, ...queryOptions} as UseQueryOptions<Awaited<ReturnType<typeof getMyAssignmentOffers>>, TError, TData> & { queryKey: QueryKey }
+}
+
+export type GetMyAssignmentOffersQueryResult = NonNullable<Awaited<ReturnType<typeof getMyAssignmentOffers>>>
+export type GetMyAssignmentOffersQueryError = ErrorType<unknown>
+
+
+/**
+ * @summary List pending delivery offers for the current executive
+ */
+
+export function useGetMyAssignmentOffers<TData = Awaited<ReturnType<typeof getMyAssignmentOffers>>, TError = ErrorType<unknown>>(
+  options?: { query?:UseQueryOptions<Awaited<ReturnType<typeof getMyAssignmentOffers>>, TError, TData>, request?: SecondParameter<typeof customFetch>}
+
+ ):  UseQueryResult<TData, TError> & { queryKey: QueryKey } {
+
+  const queryOptions = getGetMyAssignmentOffersQueryOptions(options)
+
+  const query = useQuery(queryOptions) as  UseQueryResult<TData, TError> & { queryKey: QueryKey };
+
+  return withQueryKey(query, queryOptions.queryKey);
+}
+
+
+
+
+
+
+
+export const getListMyNotificationsUrl = () => {
+
+
+
+
+  return `/api/notifications/me`
+}
+
+/**
+ * @summary List current user's notifications
+ */
+export const listMyNotifications = async ( options?: RequestInit): Promise<Notification[]> => {
+
+  return customFetch<Notification[]>(getListMyNotificationsUrl(),
+  {
+    ...options,
+    method: 'GET'
+
+
+  }
+);}
+
+
+
+
+
+export const getListMyNotificationsQueryKey = () => {
+    return [
+    `/api/notifications/me`
+    ] as const;
+    }
+
+
+export const getListMyNotificationsQueryOptions = <TData = Awaited<ReturnType<typeof listMyNotifications>>, TError = ErrorType<unknown>>( options?: { query?:UseQueryOptions<Awaited<ReturnType<typeof listMyNotifications>>, TError, TData>, request?: SecondParameter<typeof customFetch>}
+) => {
+
+const {query: queryOptions, request: requestOptions} = options ?? {};
+
+  const queryKey =  queryOptions?.queryKey ?? getListMyNotificationsQueryKey();
+
+
+
+    const queryFn: QueryFunction<Awaited<ReturnType<typeof listMyNotifications>>> = ({ signal }) => listMyNotifications({ signal, ...requestOptions });
+
+
+
+
+
+   return  { queryKey, queryFn, ...queryOptions} as UseQueryOptions<Awaited<ReturnType<typeof listMyNotifications>>, TError, TData> & { queryKey: QueryKey }
+}
+
+export type ListMyNotificationsQueryResult = NonNullable<Awaited<ReturnType<typeof listMyNotifications>>>
+export type ListMyNotificationsQueryError = ErrorType<unknown>
+
+
+/**
+ * @summary List current user's notifications
+ */
+
+export function useListMyNotifications<TData = Awaited<ReturnType<typeof listMyNotifications>>, TError = ErrorType<unknown>>(
+  options?: { query?:UseQueryOptions<Awaited<ReturnType<typeof listMyNotifications>>, TError, TData>, request?: SecondParameter<typeof customFetch>}
+
+ ):  UseQueryResult<TData, TError> & { queryKey: QueryKey } {
+
+  const queryOptions = getListMyNotificationsQueryOptions(options)
+
+  const query = useQuery(queryOptions) as  UseQueryResult<TData, TError> & { queryKey: QueryKey };
+
+  return withQueryKey(query, queryOptions.queryKey);
+}
+
+
+
+
+
+
+
+export const getMarkNotificationReadUrl = (id: number,) => {
+
+
+
+
+  return `/api/notifications/${id}/read`
+}
+
+/**
+ * @summary Mark one of the current user's notifications as read
+ */
+export const markNotificationRead = async (id: number, options?: RequestInit): Promise<Notification> => {
+
+  return customFetch<Notification>(getMarkNotificationReadUrl(id),
+  {
+    ...options,
+    method: 'PATCH'
+
+
+  }
+);}
+
+
+
+
+
+export const getMarkNotificationReadMutationOptions = <TError = ErrorType<unknown>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof markNotificationRead>>, TError,{id: number}, TContext>, request?: SecondParameter<typeof customFetch>}
+): UseMutationOptions<Awaited<ReturnType<typeof markNotificationRead>>, TError,{id: number}, TContext> => {
+
+const mutationKey = ['markNotificationRead'];
+const {mutation: mutationOptions, request: requestOptions} = options ?
+      options.mutation && 'mutationKey' in options.mutation && options.mutation.mutationKey ?
+      options
+      : {...options, mutation: {...options.mutation, mutationKey}}
+      : {mutation: { mutationKey, }, request: undefined};
+
+
+
+
+      const mutationFn: MutationFunction<Awaited<ReturnType<typeof markNotificationRead>>, {id: number}> = (props) => {
+          const {id} = props ?? {};
+
+          return  markNotificationRead(id,requestOptions)
+        }
+
+
+
+
+
+
+  return  { mutationFn, ...mutationOptions }}
+
+    export type MarkNotificationReadMutationResult = NonNullable<Awaited<ReturnType<typeof markNotificationRead>>>
+
+    export type MarkNotificationReadMutationError = ErrorType<unknown>
+
+    /**
+ * @summary Mark one of the current user's notifications as read
+ */
+export const useMarkNotificationRead = <TError = ErrorType<unknown>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof markNotificationRead>>, TError,{id: number}, TContext>, request?: SecondParameter<typeof customFetch>}
+ ): UseMutationResult<
+        Awaited<ReturnType<typeof markNotificationRead>>,
+        TError,
+        {id: number},
+        TContext
+      > => {
+      return useMutation(getMarkNotificationReadMutationOptions(options));
+    }
+
+export const getGetMyNotificationPreferencesUrl = () => {
+
+
+
+
+  return `/api/notifications/preferences/me`
+}
+
+/**
+ * @summary Get current user's notification preferences
+ */
+export const getMyNotificationPreferences = async ( options?: RequestInit): Promise<NotificationPreferences> => {
+
+  return customFetch<NotificationPreferences>(getGetMyNotificationPreferencesUrl(),
+  {
+    ...options,
+    method: 'GET'
+
+
+  }
+);}
+
+
+
+
+
+export const getGetMyNotificationPreferencesQueryKey = () => {
+    return [
+    `/api/notifications/preferences/me`
+    ] as const;
+    }
+
+
+export const getGetMyNotificationPreferencesQueryOptions = <TData = Awaited<ReturnType<typeof getMyNotificationPreferences>>, TError = ErrorType<unknown>>( options?: { query?:UseQueryOptions<Awaited<ReturnType<typeof getMyNotificationPreferences>>, TError, TData>, request?: SecondParameter<typeof customFetch>}
+) => {
+
+const {query: queryOptions, request: requestOptions} = options ?? {};
+
+  const queryKey =  queryOptions?.queryKey ?? getGetMyNotificationPreferencesQueryKey();
+
+
+
+    const queryFn: QueryFunction<Awaited<ReturnType<typeof getMyNotificationPreferences>>> = ({ signal }) => getMyNotificationPreferences({ signal, ...requestOptions });
+
+
+
+
+
+   return  { queryKey, queryFn, ...queryOptions} as UseQueryOptions<Awaited<ReturnType<typeof getMyNotificationPreferences>>, TError, TData> & { queryKey: QueryKey }
+}
+
+export type GetMyNotificationPreferencesQueryResult = NonNullable<Awaited<ReturnType<typeof getMyNotificationPreferences>>>
+export type GetMyNotificationPreferencesQueryError = ErrorType<unknown>
+
+
+/**
+ * @summary Get current user's notification preferences
+ */
+
+export function useGetMyNotificationPreferences<TData = Awaited<ReturnType<typeof getMyNotificationPreferences>>, TError = ErrorType<unknown>>(
+  options?: { query?:UseQueryOptions<Awaited<ReturnType<typeof getMyNotificationPreferences>>, TError, TData>, request?: SecondParameter<typeof customFetch>}
+
+ ):  UseQueryResult<TData, TError> & { queryKey: QueryKey } {
+
+  const queryOptions = getGetMyNotificationPreferencesQueryOptions(options)
+
+  const query = useQuery(queryOptions) as  UseQueryResult<TData, TError> & { queryKey: QueryKey };
+
+  return withQueryKey(query, queryOptions.queryKey);
+}
+
+
+
+
+
+
+
+export const getUpdateMyNotificationPreferencesUrl = () => {
+
+
+
+
+  return `/api/notifications/preferences/me`
+}
+
+/**
+ * @summary Update current user's notification preferences
+ */
+export const updateMyNotificationPreferences = async (notificationPreferences: NotificationPreferences, options?: RequestInit): Promise<NotificationPreferences> => {
+
+  return customFetch<NotificationPreferences>(getUpdateMyNotificationPreferencesUrl(),
+  {
+    ...options,
+    method: 'PUT',
+    headers: { 'Content-Type': 'application/json', ...options?.headers },
+    body: JSON.stringify(notificationPreferences)
+  }
+);}
+
+
+
+
+
+export const getUpdateMyNotificationPreferencesMutationOptions = <TError = ErrorType<unknown>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof updateMyNotificationPreferences>>, TError,{data: BodyType<NotificationPreferences>}, TContext>, request?: SecondParameter<typeof customFetch>}
+): UseMutationOptions<Awaited<ReturnType<typeof updateMyNotificationPreferences>>, TError,{data: BodyType<NotificationPreferences>}, TContext> => {
+
+const mutationKey = ['updateMyNotificationPreferences'];
+const {mutation: mutationOptions, request: requestOptions} = options ?
+      options.mutation && 'mutationKey' in options.mutation && options.mutation.mutationKey ?
+      options
+      : {...options, mutation: {...options.mutation, mutationKey}}
+      : {mutation: { mutationKey, }, request: undefined};
+
+
+
+
+      const mutationFn: MutationFunction<Awaited<ReturnType<typeof updateMyNotificationPreferences>>, {data: BodyType<NotificationPreferences>}> = (props) => {
+          const {data} = props ?? {};
+
+          return  updateMyNotificationPreferences(data,requestOptions)
+        }
+
+
+
+
+
+
+  return  { mutationFn, ...mutationOptions }}
+
+    export type UpdateMyNotificationPreferencesMutationResult = NonNullable<Awaited<ReturnType<typeof updateMyNotificationPreferences>>>
+    export type UpdateMyNotificationPreferencesMutationBody = BodyType<NotificationPreferences>
+    export type UpdateMyNotificationPreferencesMutationError = ErrorType<unknown>
+
+    /**
+ * @summary Update current user's notification preferences
+ */
+export const useUpdateMyNotificationPreferences = <TError = ErrorType<unknown>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof updateMyNotificationPreferences>>, TError,{data: BodyType<NotificationPreferences>}, TContext>, request?: SecondParameter<typeof customFetch>}
+ ): UseMutationResult<
+        Awaited<ReturnType<typeof updateMyNotificationPreferences>>,
+        TError,
+        {data: BodyType<NotificationPreferences>},
+        TContext
+      > => {
+      return useMutation(getUpdateMyNotificationPreferencesMutationOptions(options));
+    }
+
+export const getGetPushConfigurationUrl = () => {
+
+
+
+
+  return `/api/notifications/push/config`
+}
+
+/**
+ * @summary Get public browser push configuration
+ */
+export const getPushConfiguration = async ( options?: RequestInit): Promise<PushConfiguration> => {
+
+  return customFetch<PushConfiguration>(getGetPushConfigurationUrl(),
+  {
+    ...options,
+    method: 'GET'
+
+
+  }
+);}
+
+
+
+
+
+export const getGetPushConfigurationQueryKey = () => {
+    return [
+    `/api/notifications/push/config`
+    ] as const;
+    }
+
+
+export const getGetPushConfigurationQueryOptions = <TData = Awaited<ReturnType<typeof getPushConfiguration>>, TError = ErrorType<unknown>>( options?: { query?:UseQueryOptions<Awaited<ReturnType<typeof getPushConfiguration>>, TError, TData>, request?: SecondParameter<typeof customFetch>}
+) => {
+
+const {query: queryOptions, request: requestOptions} = options ?? {};
+
+  const queryKey =  queryOptions?.queryKey ?? getGetPushConfigurationQueryKey();
+
+
+
+    const queryFn: QueryFunction<Awaited<ReturnType<typeof getPushConfiguration>>> = ({ signal }) => getPushConfiguration({ signal, ...requestOptions });
+
+
+
+
+
+   return  { queryKey, queryFn, ...queryOptions} as UseQueryOptions<Awaited<ReturnType<typeof getPushConfiguration>>, TError, TData> & { queryKey: QueryKey }
+}
+
+export type GetPushConfigurationQueryResult = NonNullable<Awaited<ReturnType<typeof getPushConfiguration>>>
+export type GetPushConfigurationQueryError = ErrorType<unknown>
+
+
+/**
+ * @summary Get public browser push configuration
+ */
+
+export function useGetPushConfiguration<TData = Awaited<ReturnType<typeof getPushConfiguration>>, TError = ErrorType<unknown>>(
+  options?: { query?:UseQueryOptions<Awaited<ReturnType<typeof getPushConfiguration>>, TError, TData>, request?: SecondParameter<typeof customFetch>}
+
+ ):  UseQueryResult<TData, TError> & { queryKey: QueryKey } {
+
+  const queryOptions = getGetPushConfigurationQueryOptions(options)
+
+  const query = useQuery(queryOptions) as  UseQueryResult<TData, TError> & { queryKey: QueryKey };
+
+  return withQueryKey(query, queryOptions.queryKey);
+}
+
+
+
+
+
+
+
+export const getSavePushSubscriptionUrl = () => {
+
+
+
+
+  return `/api/notifications/push/subscriptions`
+}
+
+/**
+ * @summary Save the current user's browser push subscription
+ */
+export const savePushSubscription = async (pushSubscriptionInput: PushSubscriptionInput, options?: RequestInit): Promise<void> => {
+
+  return customFetch<void>(getSavePushSubscriptionUrl(),
+  {
+    ...options,
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json', ...options?.headers },
+    body: JSON.stringify(pushSubscriptionInput)
+  }
+);}
+
+
+
+
+
+export const getSavePushSubscriptionMutationOptions = <TError = ErrorType<unknown>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof savePushSubscription>>, TError,{data: BodyType<PushSubscriptionInput>}, TContext>, request?: SecondParameter<typeof customFetch>}
+): UseMutationOptions<Awaited<ReturnType<typeof savePushSubscription>>, TError,{data: BodyType<PushSubscriptionInput>}, TContext> => {
+
+const mutationKey = ['savePushSubscription'];
+const {mutation: mutationOptions, request: requestOptions} = options ?
+      options.mutation && 'mutationKey' in options.mutation && options.mutation.mutationKey ?
+      options
+      : {...options, mutation: {...options.mutation, mutationKey}}
+      : {mutation: { mutationKey, }, request: undefined};
+
+
+
+
+      const mutationFn: MutationFunction<Awaited<ReturnType<typeof savePushSubscription>>, {data: BodyType<PushSubscriptionInput>}> = (props) => {
+          const {data} = props ?? {};
+
+          return  savePushSubscription(data,requestOptions)
+        }
+
+
+
+
+
+
+  return  { mutationFn, ...mutationOptions }}
+
+    export type SavePushSubscriptionMutationResult = NonNullable<Awaited<ReturnType<typeof savePushSubscription>>>
+    export type SavePushSubscriptionMutationBody = BodyType<PushSubscriptionInput>
+    export type SavePushSubscriptionMutationError = ErrorType<unknown>
+
+    /**
+ * @summary Save the current user's browser push subscription
+ */
+export const useSavePushSubscription = <TError = ErrorType<unknown>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof savePushSubscription>>, TError,{data: BodyType<PushSubscriptionInput>}, TContext>, request?: SecondParameter<typeof customFetch>}
+ ): UseMutationResult<
+        Awaited<ReturnType<typeof savePushSubscription>>,
+        TError,
+        {data: BodyType<PushSubscriptionInput>},
+        TContext
+      > => {
+      return useMutation(getSavePushSubscriptionMutationOptions(options));
+    }
+
+export const getDeletePushSubscriptionUrl = () => {
+
+
+
+
+  return `/api/notifications/push/subscriptions`
+}
+
+/**
+ * @summary Remove the current user's browser push subscription
+ */
+export const deletePushSubscription = async (pushSubscriptionDeleteInput: PushSubscriptionDeleteInput, options?: RequestInit): Promise<void> => {
+
+  return customFetch<void>(getDeletePushSubscriptionUrl(),
+  {
+    ...options,
+    method: 'DELETE',
+    headers: { 'Content-Type': 'application/json', ...options?.headers },
+    body: JSON.stringify(pushSubscriptionDeleteInput)
+  }
+);}
+
+
+
+
+
+export const getDeletePushSubscriptionMutationOptions = <TError = ErrorType<unknown>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof deletePushSubscription>>, TError,{data: BodyType<PushSubscriptionDeleteInput>}, TContext>, request?: SecondParameter<typeof customFetch>}
+): UseMutationOptions<Awaited<ReturnType<typeof deletePushSubscription>>, TError,{data: BodyType<PushSubscriptionDeleteInput>}, TContext> => {
+
+const mutationKey = ['deletePushSubscription'];
+const {mutation: mutationOptions, request: requestOptions} = options ?
+      options.mutation && 'mutationKey' in options.mutation && options.mutation.mutationKey ?
+      options
+      : {...options, mutation: {...options.mutation, mutationKey}}
+      : {mutation: { mutationKey, }, request: undefined};
+
+
+
+
+      const mutationFn: MutationFunction<Awaited<ReturnType<typeof deletePushSubscription>>, {data: BodyType<PushSubscriptionDeleteInput>}> = (props) => {
+          const {data} = props ?? {};
+
+          return  deletePushSubscription(data,requestOptions)
+        }
+
+
+
+
+
+
+  return  { mutationFn, ...mutationOptions }}
+
+    export type DeletePushSubscriptionMutationResult = NonNullable<Awaited<ReturnType<typeof deletePushSubscription>>>
+    export type DeletePushSubscriptionMutationBody = BodyType<PushSubscriptionDeleteInput>
+    export type DeletePushSubscriptionMutationError = ErrorType<unknown>
+
+    /**
+ * @summary Remove the current user's browser push subscription
+ */
+export const useDeletePushSubscription = <TError = ErrorType<unknown>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof deletePushSubscription>>, TError,{data: BodyType<PushSubscriptionDeleteInput>}, TContext>, request?: SecondParameter<typeof customFetch>}
+ ): UseMutationResult<
+        Awaited<ReturnType<typeof deletePushSubscription>>,
+        TError,
+        {data: BodyType<PushSubscriptionDeleteInput>},
+        TContext
+      > => {
+      return useMutation(getDeletePushSubscriptionMutationOptions(options));
+    }
 
 export const getGetDailyReportUrl = (params?: GetDailyReportParams,) => {
   const normalizedParams = new URLSearchParams();

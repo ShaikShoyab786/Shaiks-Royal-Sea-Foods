@@ -8,6 +8,10 @@ import {
   useUpdateOrderStatus, 
   useAssignOrder, 
   useListExecutives,
+  useCreateOrderAssignmentOffer,
+  useListOrderAssignmentOffers,
+  getListOrderAssignmentOffersQueryKey,
+  useCancelOrder,
   OrderStatusUpdateStatus
 } from '@workspace/api-client-react';
 import { useQueryClient } from '@tanstack/react-query';
@@ -19,7 +23,7 @@ import { Button } from '@/components/ui/button';
 import { Badge } from '@/components/ui/badge';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
 import { Separator } from '@/components/ui/separator';
-import { ArrowLeft, User, MapPin, Truck, Calendar, Clock, CreditCard, Box } from 'lucide-react';
+import { ArrowLeft, User, MapPin, Truck, Calendar, Clock, CreditCard, Box, CheckCircle2, XCircle } from 'lucide-react';
 
 export default function AdminOrderDetailPage() {
   useRequireAuth([UserRole.admin]);
@@ -34,6 +38,13 @@ export default function AdminOrderDetailPage() {
   const { data: executives } = useListExecutives();
   const updateStatusMutation = useUpdateOrderStatus();
   const assignMutation = useAssignOrder();
+  const offerMutation = useCreateOrderAssignmentOffer();
+  const cancelMutation = useCancelOrder();
+  const { data: assignmentOffers } = useListOrderAssignmentOffers(orderId, {
+    query: { queryKey: getListOrderAssignmentOffersQueryKey(orderId), enabled: Boolean(orderId), refetchInterval: 10_000 },
+  });
+  const pendingOffer = assignmentOffers?.find((offer) => offer.status === 'offered');
+  const acceptedOffer = assignmentOffers?.find((offer) => offer.status === 'accepted');
 
   const handleStatusUpdate = (newStatus: string) => {
     updateStatusMutation.mutate(
@@ -49,15 +60,43 @@ export default function AdminOrderDetailPage() {
   };
 
   const handleAssignExecutive = (executiveId: string) => {
-    assignMutation.mutate(
+    offerMutation.mutate(
       { id: orderId, data: { executiveId: Number(executiveId) } },
       {
+        onSuccess: () => {
+          toast.success('Delivery request sent. Waiting for the executive to accept.');
+          void queryClient.invalidateQueries();
+        },
+        onError: (err: any) => toast.error(err.error || 'Failed to send delivery request')
+      }
+    );
+  };
+
+  const handleFinalizeAssignment = () => {
+    if (!acceptedOffer) return;
+    assignMutation.mutate(
+      { id: orderId, data: { executiveId: acceptedOffer.executiveId } },
+      {
         onSuccess: (updated) => {
-          toast.success('Executive assigned successfully');
+          toast.success('Order marked packed and assigned');
+          queryClient.setQueryData(['getOrder', orderId], updated);
+          void queryClient.invalidateQueries();
+        },
+        onError: (err: any) => toast.error(err.error || 'Could not mark order packed'),
+      },
+    );
+  };
+
+  const handleCancelOrder = () => {
+    cancelMutation.mutate(
+      { id: orderId },
+      {
+        onSuccess: (updated) => {
+          toast.success('Order cancelled');
           queryClient.setQueryData(['getOrder', orderId], updated);
         },
-        onError: (err: any) => toast.error(err.error || 'Failed to assign executive')
-      }
+        onError: (err: any) => toast.error(err.error || 'Could not cancel order'),
+      },
     );
   };
 
@@ -83,21 +122,30 @@ export default function AdminOrderDetailPage() {
             <p className="text-muted-foreground mt-1">Placed {format(new Date(order.createdAt), 'MMM dd, yyyy - hh:mm a')}</p>
           </div>
           
-          <div className="flex items-center gap-3">
-            <span className="text-sm text-muted-foreground">Update Status:</span>
-            <Select value={order.status} onValueChange={handleStatusUpdate}>
-              <SelectTrigger className="w-[180px] bg-card">
-                <SelectValue />
-              </SelectTrigger>
-              <SelectContent>
-                <SelectItem value="pending">Pending</SelectItem>
-                <SelectItem value="confirmed">Confirmed</SelectItem>
-                <SelectItem value="assigned">Assigned</SelectItem>
-                <SelectItem value="out_for_delivery">Out for Delivery</SelectItem>
-                <SelectItem value="delivered">Delivered</SelectItem>
-                <SelectItem value="cancelled">Cancelled</SelectItem>
-              </SelectContent>
-            </Select>
+          <div className="flex flex-wrap items-center gap-3">
+            {order.status === 'pending' && (
+              <Button
+                onClick={() => handleStatusUpdate('confirmed')}
+                disabled={updateStatusMutation.isPending}
+              >
+                <CheckCircle2 className="mr-2 h-4 w-4" /> Confirm order
+              </Button>
+            )}
+            {(order.status === 'pending' || order.status === 'confirmed') && (
+              <Button
+                variant="outline"
+                onClick={handleCancelOrder}
+                disabled={cancelMutation.isPending}
+              >
+                <XCircle className="mr-2 h-4 w-4" /> Cancel order
+              </Button>
+            )}
+            {order.status === 'pending' && (
+              <span className="text-sm text-muted-foreground">Waiting for admin confirmation</span>
+            )}
+            {order.status === 'confirmed' && (
+              <span className="text-sm text-muted-foreground">Confirmed; waiting for a delivery person to accept</span>
+            )}
           </div>
         </div>
 
@@ -197,27 +245,61 @@ export default function AdminOrderDetailPage() {
                       <Truck className="h-8 w-8 text-primary" />
                     </div>
                     <h4 className="font-bold text-lg">{order.executiveName}</h4>
-                    <p className="text-sm text-muted-foreground mb-4">Currently assigned</p>
+                    <p className="text-sm text-muted-foreground mb-4">Accepted the delivery request</p>
                     <Badge variant="outline" className="bg-green-500/10 text-green-500 border-green-500/20">
                       Assigned successfully
                     </Badge>
                   </div>
+                ) : order.status !== 'confirmed' ? (
+                  <p className="text-sm text-muted-foreground">
+                    Confirm the order before sending it to a delivery person.
+                  </p>
+                ) : acceptedOffer ? (
+                  <div className="space-y-4">
+                    <div className="rounded-lg border border-green-500/20 bg-green-500/5 p-4">
+                      <p className="font-semibold text-green-600">{acceptedOffer.executiveName} accepted</p>
+                      <p className="mt-1 text-sm text-muted-foreground">The admin can now mark this order packed and assign it.</p>
+                    </div>
+                    <Button className="w-full" onClick={handleFinalizeAssignment} disabled={assignMutation.isPending}>
+                      <Box className="mr-2 h-4 w-4" /> Mark packed & assign
+                    </Button>
+                  </div>
                 ) : (
                   <div className="space-y-4">
-                    <p className="text-sm text-muted-foreground">Assign an executive for delivery to notify them on their app.</p>
-                    <div className="space-y-2">
-                      <label className="text-xs uppercase tracking-wider text-muted-foreground font-medium">Select Executive</label>
-                      <Select onValueChange={handleAssignExecutive}>
-                        <SelectTrigger className="bg-background/50">
-                          <SelectValue placeholder="Choose someone..." />
-                        </SelectTrigger>
-                        <SelectContent>
-                          {executives?.filter(e => e.isActive).map(ex => (
-                            <SelectItem key={ex.id} value={ex.id.toString()}>{ex.name}</SelectItem>
-                          ))}
-                        </SelectContent>
-                      </Select>
-                    </div>
+                    {pendingOffer ? (
+                      <div className="rounded-lg border border-primary/20 bg-primary/5 p-4">
+                        <p className="font-semibold">{pendingOffer.executiveName}</p>
+                        <p className="mt-1 text-sm text-muted-foreground">Delivery request sent. Waiting for a response.</p>
+                      </div>
+                    ) : (
+                      <>
+                        <p className="text-sm text-muted-foreground">Send a delivery request. The order is not assigned until the executive accepts and the admin marks it packed.</p>
+                        <div className="space-y-2">
+                          <label className="text-xs uppercase tracking-wider text-muted-foreground font-medium">Choose delivery person</label>
+                          <Select onValueChange={handleAssignExecutive} disabled={offerMutation.isPending}>
+                            <SelectTrigger className="bg-background/50">
+                              <SelectValue placeholder="Choose someone..." />
+                            </SelectTrigger>
+                            <SelectContent>
+                              {executives?.filter(e => e.isActive).map(ex => (
+                                <SelectItem key={ex.id} value={ex.id.toString()}>{ex.name}</SelectItem>
+                              ))}
+                            </SelectContent>
+                          </Select>
+                        </div>
+                      </>
+                    )}
+                    {!!assignmentOffers?.filter((offer) => offer.status === 'rejected').length && (
+                      <div className="space-y-2 border-t border-border/50 pt-3">
+                        <p className="text-xs font-semibold uppercase tracking-wider text-muted-foreground">Previous responses</p>
+                        {assignmentOffers.filter((offer) => offer.status === 'rejected').map((offer) => (
+                          <p key={offer.id} className="text-sm text-muted-foreground">
+                            {offer.executiveName} rejected
+                            {offer.responseNote ? `: ${offer.responseNote}` : ''}
+                          </p>
+                        ))}
+                      </div>
+                    )}
                   </div>
                 )}
               </CardContent>

@@ -8,6 +8,7 @@ import executivesRouter from "./executives";
 import reportsRouter from "./reports";
 import uploadRouter from "./upload";
 import contentRouter from "./content";
+import notificationsRouter from "./notifications";
 
 const router = Router();
 
@@ -20,5 +21,6 @@ router.use(executivesRouter);
 router.use(reportsRouter);
 router.use(uploadRouter);
 router.use(contentRouter);
+router.use(notificationsRouter);
 
 export default router;

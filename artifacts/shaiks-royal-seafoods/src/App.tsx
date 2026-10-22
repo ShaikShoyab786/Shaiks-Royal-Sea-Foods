@@ -14,6 +14,8 @@ import CheckoutPage from '@/pages/customer/CheckoutPage';
 import OrdersPage from '@/pages/customer/OrdersPage';
 import OrderTrackingPage from '@/pages/customer/OrderTrackingPage';
 import AccountPage from '@/pages/customer/AccountPage';
+import NotificationsPage from '@/pages/NotificationsPage';
+import { NotificationRuntime } from '@/components/NotificationRuntime';
 
 // Admin
 import AdminLoginPage from '@/pages/admin/AdminLoginPage';
@@ -47,6 +49,7 @@ function Router() {
       <Route path="/orders" component={OrdersPage} />
       <Route path="/orders/:id" component={OrderTrackingPage} />
       <Route path="/account" component={AccountPage} />
+      <Route path="/notifications" component={NotificationsPage} />
 
       {/* Admin Routes */}
       <Route path="/admin/login" component={AdminLoginPage} />
@@ -76,6 +79,7 @@ function App() {
         <WouterRouter base={import.meta.env.BASE_URL.replace(/\/$/, '')}>
           <Router />
         </WouterRouter>
+        <NotificationRuntime />
         <Toaster richColors position="top-right" />
       </TooltipProvider>
     </QueryClientProvider>

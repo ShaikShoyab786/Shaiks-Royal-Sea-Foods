@@ -22,6 +22,8 @@ tags:
     description: Field executive management
   - name: deliveries
     description: Delivery management
+  - name: notifications
+    description: User notifications and device preferences
   - name: reports
     description: Reports and analytics
 
@@ -428,6 +430,101 @@ paths:
               schema:
                 $ref: "#/components/schemas/Order"
 
+  /orders/{id}/assignment-offers:
+    get:
+      operationId: listOrderAssignmentOffers
+      tags: [orders]
+      summary: List delivery-person offers for an order (admin)
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: integer
+      responses:
+        "200":
+          description: Assignment offers
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: "#/components/schemas/AssignmentOffer"
+    post:
+      operationId: createOrderAssignmentOffer
+      tags: [orders]
+      summary: Offer an order to a delivery person (admin)
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: integer
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/AssignmentOfferInput"
+      responses:
+        "201":
+          description: Offer created
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/AssignmentOffer"
+
+  /orders/{id}/assignment-offers/{offerId}/respond:
+    patch:
+      operationId: respondToAssignmentOffer
+      tags: [orders]
+      summary: Accept or reject a delivery offer (assigned delivery person)
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: integer
+        - name: offerId
+          in: path
+          required: true
+          schema:
+            type: integer
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/AssignmentOfferResponseInput"
+      responses:
+        "200":
+          description: Offer response recorded
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/AssignmentOffer"
+
+  /orders/{id}/status-history:
+    get:
+      operationId: listOrderStatusHistory
+      tags: [orders]
+      summary: List status changes for an order
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: integer
+      responses:
+        "200":
+          description: Order status history
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: "#/components/schemas/OrderStatusHistory"
+
   /orders/{id}/cancel:
     patch:
       operationId: cancelOrder
@@ -554,6 +651,126 @@ paths:
                 type: array
                 items:
                   $ref: "#/components/schemas/Order"
+
+  /executives/me/assignment-offers:
+    get:
+      operationId: getMyAssignmentOffers
+      tags: [executives]
+      summary: List pending delivery offers for the current executive
+      responses:
+        "200":
+          description: Pending offers
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: "#/components/schemas/ExecutiveAssignmentOffer"
+
+  /notifications/me:
+    get:
+      operationId: listMyNotifications
+      tags: [notifications]
+      summary: List current user's notifications
+      responses:
+        "200":
+          description: Notifications
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: "#/components/schemas/Notification"
+
+  /notifications/{id}/read:
+    patch:
+      operationId: markNotificationRead
+      tags: [notifications]
+      summary: Mark one of the current user's notifications as read
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: integer
+      responses:
+        "200":
+          description: Updated notification
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Notification"
+
+  /notifications/preferences/me:
+    get:
+      operationId: getMyNotificationPreferences
+      tags: [notifications]
+      summary: Get current user's notification preferences
+      responses:
+        "200":
+          description: Notification preferences
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/NotificationPreferences"
+    put:
+      operationId: updateMyNotificationPreferences
+      tags: [notifications]
+      summary: Update current user's notification preferences
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/NotificationPreferencesInput"
+      responses:
+        "200":
+          description: Updated notification preferences
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/NotificationPreferences"
+
+  /notifications/push/config:
+    get:
+      operationId: getPushConfiguration
+      tags: [notifications]
+      summary: Get public browser push configuration
+      responses:
+        "200":
+          description: Push support status and public key
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/PushConfiguration"
+
+  /notifications/push/subscriptions:
+    post:
+      operationId: savePushSubscription
+      tags: [notifications]
+      summary: Save the current user's browser push subscription
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/PushSubscriptionInput"
+      responses:
+        "204":
+          description: Subscription saved
+    delete:
+      operationId: deletePushSubscription
+      tags: [notifications]
+      summary: Remove the current user's browser push subscription
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/PushSubscriptionDeleteInput"
+      responses:
+        "204":
+          description: Subscription removed
 
   /reports/daily:
     get:
@@ -1015,6 +1232,195 @@ components:
           enum: [confirmed, assigned, out_for_delivery, delivered, cancelled]
       required:
         - status
+
+    AssignmentOffer:
+      type: object
+      properties:
+        id:
+          type: integer
+        orderId:
+          type: integer
+        executiveId:
+          type: integer
+        executiveName:
+          type: string
+        offeredById:
+          type: integer
+        status:
+          type: string
+          enum: [offered, accepted, rejected, withdrawn]
+        responseNote:
+          type: ["string", "null"]
+        createdAt:
+          type: string
+          format: date-time
+        respondedAt:
+          type: ["string", "null"]
+          format: date-time
+      required:
+        - id
+        - orderId
+        - executiveId
+        - executiveName
+        - offeredById
+        - status
+        - responseNote
+        - createdAt
+        - respondedAt
+
+    AssignmentOfferInput:
+      type: object
+      properties:
+        executiveId:
+          type: integer
+      required:
+        - executiveId
+
+    AssignmentOfferResponseInput:
+      type: object
+      properties:
+        response:
+          type: string
+          enum: [accept, reject]
+        note:
+          type: string
+          maxLength: 500
+      required:
+        - response
+
+    ExecutiveAssignmentOffer:
+      type: object
+      properties:
+        offer:
+          $ref: "#/components/schemas/AssignmentOffer"
+        order:
+          $ref: "#/components/schemas/Order"
+      required:
+        - offer
+        - order
+
+    OrderStatusHistory:
+      type: object
+      properties:
+        id:
+          type: integer
+        orderId:
+          type: integer
+        fromStatus:
+          type: ["string", "null"]
+          enum: [pending, confirmed, assigned, out_for_delivery, delivered, cancelled, null]
+        toStatus:
+          type: string
+          enum: [pending, confirmed, assigned, out_for_delivery, delivered, cancelled]
+        changedByName:
+          type: ["string", "null"]
+        note:
+          type: ["string", "null"]
+        createdAt:
+          type: string
+          format: date-time
+      required:
+        - id
+        - orderId
+        - fromStatus
+        - toStatus
+        - changedByName
+        - note
+        - createdAt
+
+    Notification:
+      type: object
+      properties:
+        id:
+          type: integer
+        orderId:
+          type: ["integer", "null"]
+        type:
+          type: string
+        title:
+          type: string
+        body:
+          type: string
+        url:
+          type: string
+        data:
+          type: object
+          additionalProperties: true
+        readAt:
+          type: ["string", "null"]
+          format: date-time
+        createdAt:
+          type: string
+          format: date-time
+      required:
+        - id
+        - orderId
+        - type
+        - title
+        - body
+        - url
+        - data
+        - readAt
+        - createdAt
+
+    NotificationPreferences:
+      type: object
+      properties:
+        notificationsEnabled:
+          type: boolean
+        soundEnabled:
+          type: boolean
+        vibrationEnabled:
+          type: boolean
+      required:
+        - notificationsEnabled
+        - soundEnabled
+        - vibrationEnabled
+
+    NotificationPreferencesInput:
+      $ref: "#/components/schemas/NotificationPreferences"
+
+    PushConfiguration:
+      type: object
+      properties:
+        enabled:
+          type: boolean
+        publicKey:
+          type: ["string", "null"]
+      required:
+        - enabled
+        - publicKey
+
+    PushSubscriptionInput:
+      type: object
+      properties:
+        endpoint:
+          type: string
+          minLength: 1
+          maxLength: 2048
+        keys:
+          type: object
+          properties:
+            p256dh:
+              type: string
+            auth:
+              type: string
+          required:
+            - p256dh
+            - auth
+      required:
+        - endpoint
+        - keys
+
+    PushSubscriptionDeleteInput:
+      type: object
+      properties:
+        endpoint:
+          type: string
+          minLength: 1
+          maxLength: 2048
+      required:
+        - endpoint
 
     Executive:
       type: object

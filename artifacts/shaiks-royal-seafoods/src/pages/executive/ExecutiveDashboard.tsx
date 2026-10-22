@@ -1,22 +1,42 @@
 import React from 'react';
 import { useRequireAuth } from '@/hooks/useAuthGuard';
-import { UserRole, useGetMyDeliveries } from '@workspace/api-client-react';
+import { UserRole, useGetMyDeliveries, useGetMyAssignmentOffers, useRespondToAssignmentOffer, getGetMyAssignmentOffersQueryKey } from '@workspace/api-client-react';
 import { User as UserIcon2 } from 'lucide-react';
 import { format } from 'date-fns';
 import { Link } from 'wouter';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
-import { MapPin, Navigation, IndianRupee, LogOut, PackageCheck, Phone } from 'lucide-react';
+import { MapPin, Navigation, IndianRupee, LogOut, PackageCheck, Phone, Bell } from 'lucide-react';
 import { LogoutConfirmation } from '@/components/LogoutConfirmation';
+import { useQueryClient } from '@tanstack/react-query';
+import { toast } from 'sonner';
 
 export default function ExecutiveDashboard() {
   const { user } = useRequireAuth([UserRole.executive]);
+  const queryClient = useQueryClient();
   
   // Use the specific executive hook
   const { data: deliveries, isLoading } = useGetMyDeliveries({ 
     date: format(new Date(), 'yyyy-MM-dd'),
   });
+  const { data: assignmentOffers, isLoading: loadingOffers } = useGetMyAssignmentOffers({
+    query: { queryKey: getGetMyAssignmentOffersQueryKey(), refetchInterval: 12_000 },
+  });
+  const respondToOffer = useRespondToAssignmentOffer();
+
+  const handleOfferResponse = (orderId: number, offerId: number, response: 'accept' | 'reject') => {
+    respondToOffer.mutate(
+      { id: orderId, offerId, data: { response } },
+      {
+        onSuccess: () => {
+          toast.success(response === 'accept' ? 'Offer accepted. The admin will finalize the assignment.' : 'Offer rejected.');
+          void queryClient.invalidateQueries();
+        },
+        onError: (error: any) => toast.error(error?.error || 'Could not respond to this delivery offer'),
+      },
+    );
+  };
 
   const activeDeliveries = deliveries?.filter(d => ['assigned', 'out_for_delivery'].includes(d.status)) || [];
   const completedDeliveries = deliveries?.filter(d => d.status === 'delivered') || [];
@@ -47,6 +67,9 @@ export default function ExecutiveDashboard() {
             </Button>
           }
         />
+        <Link href="/notifications" aria-label="Notifications" className="rounded-md p-2 text-muted-foreground hover:bg-secondary hover:text-primary">
+          <Bell className="h-5 w-5" />
+        </Link>
       </header>
 
       <div className="p-4 flex-1 space-y-6">
@@ -84,6 +107,55 @@ export default function ExecutiveDashboard() {
             </CardContent>
           </Card>
         </div>
+
+        <section>
+          <h2 className="mb-4 flex items-center gap-2 font-serif text-lg font-bold">
+            Delivery requests
+            <Badge variant="secondary" className="ml-auto">
+              {assignmentOffers?.filter((item) => item.offer.status === 'offered').length ?? 0} waiting
+            </Badge>
+          </h2>
+          <div className="space-y-3">
+            {loadingOffers ? (
+              <p className="py-5 text-center text-sm text-muted-foreground">Loading delivery requests...</p>
+            ) : !assignmentOffers?.length ? (
+              <div className="rounded-xl border border-border/50 bg-card p-5 text-sm text-muted-foreground">
+                No delivery requests right now.
+              </div>
+            ) : (
+              assignmentOffers.map(({ offer, order }) => (
+                <Card key={offer.id} className="border-primary/20 bg-card">
+                  <CardContent className="space-y-3 p-4">
+                    <div className="flex items-start justify-between gap-3">
+                      <div>
+                        <p className="font-semibold">Order #{order.id}</p>
+                        <p className="mt-1 text-xs text-muted-foreground">
+                          {format(new Date(order.deliveryDate), 'MMM d')} · {order.timeslotLabel}
+                        </p>
+                      </div>
+                      <Badge variant="outline" className="capitalize">{offer.status}</Badge>
+                    </div>
+                    <div className="rounded-md border border-border/50 bg-background p-3 text-sm text-muted-foreground">
+                      {order.deliveryAddress}
+                    </div>
+                    {offer.status === 'offered' ? (
+                      <div className="flex gap-3">
+                        <Button className="flex-1" disabled={respondToOffer.isPending} onClick={() => handleOfferResponse(order.id, offer.id, 'accept')}>
+                          Accept
+                        </Button>
+                        <Button className="flex-1" variant="outline" disabled={respondToOffer.isPending} onClick={() => handleOfferResponse(order.id, offer.id, 'reject')}>
+                          Reject
+                        </Button>
+                      </div>
+                    ) : (
+                      <p className="text-sm text-muted-foreground">Accepted. Waiting for the admin to finalize the assignment.</p>
+                    )}
+                  </CardContent>
+                </Card>
+              ))
+            )}
+          </div>
+        </section>
 
         {/* Deliveries List */}
         <div>

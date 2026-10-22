@@ -1,5 +1,5 @@
 import { Link } from 'wouter';
-import { ShoppingBag, Menu, X, User as UserIcon } from 'lucide-react';
+import { ShoppingBag, Menu, X, User as UserIcon, Bell } from 'lucide-react';
 import { useState } from 'react';
 import { useAuthStore } from '../store/useAuthStore';
 import { useCartStore } from '../store/useCartStore';
@@ -58,6 +58,9 @@ export function Navbar() {
                 <Link href="/orders" className="flex items-center gap-2 text-sm font-medium text-muted-foreground hover:text-primary transition-colors duration-200">
                   My Orders
                 </Link>
+                <Link href="/notifications" className="flex items-center gap-2 text-sm font-medium text-muted-foreground hover:text-primary transition-colors duration-200">
+                  <Bell className="h-4 w-4" /> Notifications
+                </Link>
                 <LogoutConfirmation
                   trigger={
                     <button className="text-sm font-medium text-muted-foreground hover:text-destructive transition-colors duration-200">
@@ -115,6 +118,9 @@ export function Navbar() {
                 </Link>
                 <Link href="/orders" className="block rounded-md px-3 py-2 text-base font-medium text-foreground hover:bg-muted hover:text-primary transition-colors">
                   My Orders
+                </Link>
+                <Link href="/notifications" onClick={() => setIsOpen(false)} className="block rounded-md px-3 py-2 text-base font-medium text-foreground hover:bg-muted hover:text-primary transition-colors">
+                  Notifications
                 </Link>
                 <LogoutConfirmation
                   onConfirmed={() => setIsOpen(false)}

@@ -22,6 +22,11 @@ Customer and field-executive login uses verified email OTP through SendGrid whil
 - **Why:** The user selected background alerts and per-account controls for admin, customer, and delivery-person roles.
 - **How to apply:** Persist preferences per account and require browser notification permission; explain that sound and vibration for background pushes depend on browser and device support.
 
+## Order workflow
+- The order stays pending until the admin confirms it; delivery assignment is an offer the executive must accept, and the admin marks it packed/assigned afterward.
+- **Why:** The user wants customers to see when an order is waiting for admin confirmation and wants delivery executives to accept or reject before assignment.
+- **How to apply:** Keep delivery offers separate from customer-facing order status. A rejection must not cancel the order; continue through packed, out for delivery, and delivered.
+
 ## Key Decisions
 - `deliveryDate` is `zod.coerce.date()` in generated schema — must convert to `YYYY-MM-DD` string before DB insert in orders route
 - Drizzle `sql` template strings must use camelCase TypeScript property names (e.g. `ordersTable.paymentMethod`, NOT `ordersTable.payment_method`)
