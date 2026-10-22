@@ -17,6 +17,11 @@ Customer and field-executive login uses verified email OTP through SendGrid whil
 
 **How to apply:** New customer and executive identity work should treat normalized email as the verified login identifier and never infer account ownership from a submitted phone number.
 
+## Notification preferences
+- The user wants alerts to work in the background or when the portal is closed, with each account controlling its own notification, sound, and vibration settings.
+- **Why:** The user selected background alerts and per-account controls for admin, customer, and delivery-person roles.
+- **How to apply:** Persist preferences per account and require browser notification permission; explain that sound and vibration for background pushes depend on browser and device support.
+
 ## Key Decisions
 - `deliveryDate` is `zod.coerce.date()` in generated schema — must convert to `YYYY-MM-DD` string before DB insert in orders route
 - Drizzle `sql` template strings must use camelCase TypeScript property names (e.g. `ordersTable.paymentMethod`, NOT `ordersTable.payment_method`)
