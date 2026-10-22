@@ -1,3 +1,4 @@
+import { usePageContent } from '@/lib/pageContent';
 import React from 'react';
 import { Navbar } from '@/components/Navbar';
 import { useRequireAuth } from '@/hooks/useAuthGuard';
@@ -10,6 +11,7 @@ import { Separator } from '@/components/ui/separator';
 import { ArrowLeft, CheckCircle2, Clock, Truck, Package, PackageCheck, MapPin, ReceiptText, Calendar } from 'lucide-react';
 
 export default function OrderTrackingPage() {
+  const t = usePageContent();
   const { user } = useRequireAuth();
   const { id } = useParams();
   
@@ -69,7 +71,7 @@ export default function OrderTrackingPage() {
       
       <div className="container mx-auto px-4 py-8 max-w-4xl flex-1">
         <Link href="/orders" className="inline-flex items-center text-muted-foreground hover:text-primary mb-6 transition-colors">
-          <ArrowLeft className="h-4 w-4 mr-2" /> Back to Orders
+          <ArrowLeft className="h-4 w-4 mr-2" /> {t('trackingBackLabel')}
         </Link>
         
         <div className="flex flex-col md:flex-row justify-between items-start md:items-end mb-8 gap-4">
@@ -173,7 +175,7 @@ export default function OrderTrackingPage() {
                     <div key={item.id} className="flex justify-between items-center p-6">
                       <div>
                         <h4 className="font-bold text-foreground text-lg">{item.productName}</h4>
-                        <p className="text-muted-foreground mt-1">₹{item.pricePerKg} / KG</p>
+                        <p className="text-muted-foreground mt-1">{item.packLabel ? `${item.packLabel} pack` : `₹${item.pricePerKg} / KG`}</p>
                       </div>
                       <div className="text-right">
                         <div className="font-mono text-sm bg-secondary/50 px-3 py-1 rounded text-muted-foreground mb-1 inline-block">

@@ -9,4 +9,7 @@
 export interface OrderItemInput {
   productId: number;
   weightKg: number;
+  packOptionId: string;
+  /** @minimum 1 */
+  quantity: number;
 }

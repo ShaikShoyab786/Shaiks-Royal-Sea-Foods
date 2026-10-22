@@ -1,3 +1,4 @@
+import { usePageContent } from '@/lib/pageContent';
 import React from 'react';
 import { AdminLayout } from '@/components/AdminLayout';
 import { useRequireAuth } from '@/hooks/useAuthGuard';
@@ -9,6 +10,7 @@ import { format } from 'date-fns';
 import { Badge } from '@/components/ui/badge';
 
 export default function AdminDashboard() {
+  const t = usePageContent();
   useRequireAuth([UserRole.admin]);
   
   const { data: summary, isLoading: loadingSummary } = useGetOrderSummary();
@@ -24,8 +26,8 @@ export default function AdminDashboard() {
   return (
     <AdminLayout>
       <div className="p-8">
-        <h1 className="font-serif text-3xl font-bold mb-2">Dashboard</h1>
-        <p className="text-muted-foreground mb-8">Overview of your royal empire.</p>
+        <h1 className="font-serif text-3xl font-bold mb-2">{t('adminDashboardTitle')}</h1>
+        <p className="text-muted-foreground mb-8">{t('adminDashboardSubtitle')}</p>
 
         <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-6 mb-8">
           {stats.map((stat, i) => (

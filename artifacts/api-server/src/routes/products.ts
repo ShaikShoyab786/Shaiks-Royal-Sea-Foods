@@ -1,5 +1,5 @@
 import { Router, type IRouter } from "express";
-import { eq } from "drizzle-orm";
+import { eq, isNull } from "drizzle-orm";
 import { db, productsTable } from "@workspace/db";
 import { requireAuth, requireRole } from "../middlewares/auth";
 import {
@@ -18,7 +18,11 @@ const router: IRouter = Router();
 
 // GET /products
 router.get("/products", async (_req, res): Promise<void> => {
-  const products = await db.select().from(productsTable).orderBy(productsTable.id);
+  const products = await db
+    .select()
+    .from(productsTable)
+    .where(isNull(productsTable.archivedAt))
+    .orderBy(productsTable.id);
   res.json(
     ListProductsResponse.parse(
       products.map((p) => ({
@@ -58,7 +62,12 @@ router.post("/products", requireAuth, requireRole("admin"), async (req, res): Pr
     res.status(400).json({ error: parsed.error.message });
     return;
   }
-  const [product] = await db.insert(productsTable).values(parsed.data).returning();
+  const firstPack = parsed.data.packOptions[0];
+  const [product] = await db.insert(productsTable).values({
+    ...parsed.data,
+    weightKg: firstPack.weightGrams / 1000,
+    pricePerKg: firstPack.price / (firstPack.weightGrams / 1000),
+  }).returning();
   res.status(201).json(
     CreateProductResponse.parse({
       ...product,
@@ -80,9 +89,17 @@ router.patch("/products/:id", requireAuth, requireRole("admin"), async (req, res
     res.status(400).json({ error: parsed.error.message });
     return;
   }
+  const firstPack = parsed.data.packOptions?.[0];
+  const values = firstPack
+    ? {
+        ...parsed.data,
+        weightKg: firstPack.weightGrams / 1000,
+        pricePerKg: firstPack.price / (firstPack.weightGrams / 1000),
+      }
+    : parsed.data;
   const [product] = await db
     .update(productsTable)
-    .set(parsed.data)
+    .set(values)
     .where(eq(productsTable.id, params.data.id))
     .returning();
   if (!product) {
@@ -105,7 +122,11 @@ router.delete("/products/:id", requireAuth, requireRole("admin"), async (req, re
     res.status(400).json({ error: params.error.message });
     return;
   }
-  const [product] = await db.delete(productsTable).where(eq(productsTable.id, params.data.id)).returning();
+  const [product] = await db
+    .update(productsTable)
+    .set({ archivedAt: new Date(), inStock: false })
+    .where(eq(productsTable.id, params.data.id))
+    .returning();
   if (!product) {
     res.status(404).json({ error: "Product not found" });
     return;

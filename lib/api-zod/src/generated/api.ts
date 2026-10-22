@@ -174,6 +174,11 @@ export const UpdateMyProfileResponse = zod.object({
 /**
  * @summary List all products
  */
+
+export const listProductsResponsePackOptionsItemPriceMin = 0;
+
+
+
 export const ListProductsResponseItem = zod.object({
   "id": zod.number(),
   "name": zod.string(),
@@ -181,6 +186,12 @@ export const ListProductsResponseItem = zod.object({
   "imageUrl": zod.string().nullish(),
   "pricePerKg": zod.number(),
   "weightKg": zod.number(),
+  "packOptions": zod.array(zod.object({
+  "id": zod.string(),
+  "label": zod.string(),
+  "weightGrams": zod.number().min(1),
+  "price": zod.number().min(listProductsResponsePackOptionsItemPriceMin)
+})),
   "inStock": zod.boolean(),
   "category": zod.string(),
   "createdAt": zod.coerce.date()
@@ -191,15 +202,32 @@ export const ListProductsResponse = zod.array(ListProductsResponseItem)
 /**
  * @summary Create product (admin)
  */
+
+export const createProductBodyPackOptionsItemPriceMin = 0;
+
+
+
+
 export const CreateProductBody = zod.object({
   "name": zod.string(),
   "description": zod.string(),
   "imageUrl": zod.string().optional(),
   "pricePerKg": zod.number(),
   "weightKg": zod.number(),
+  "packOptions": zod.array(zod.object({
+  "id": zod.string(),
+  "label": zod.string(),
+  "weightGrams": zod.number().min(1),
+  "price": zod.number().min(createProductBodyPackOptionsItemPriceMin)
+})).min(1),
   "inStock": zod.boolean().optional(),
   "category": zod.string()
 })
+
+
+export const createProductResponsePackOptionsItemPriceMin = 0;
+
+
 
 export const CreateProductResponse = zod.object({
   "id": zod.number(),
@@ -208,6 +236,12 @@ export const CreateProductResponse = zod.object({
   "imageUrl": zod.string().nullish(),
   "pricePerKg": zod.number(),
   "weightKg": zod.number(),
+  "packOptions": zod.array(zod.object({
+  "id": zod.string(),
+  "label": zod.string(),
+  "weightGrams": zod.number().min(1),
+  "price": zod.number().min(createProductResponsePackOptionsItemPriceMin)
+})),
   "inStock": zod.boolean(),
   "category": zod.string(),
   "createdAt": zod.coerce.date()
@@ -221,6 +255,11 @@ export const GetProductParams = zod.object({
   "id": zod.coerce.number()
 })
 
+
+export const getProductResponsePackOptionsItemPriceMin = 0;
+
+
+
 export const GetProductResponse = zod.object({
   "id": zod.number(),
   "name": zod.string(),
@@ -228,6 +267,12 @@ export const GetProductResponse = zod.object({
   "imageUrl": zod.string().nullish(),
   "pricePerKg": zod.number(),
   "weightKg": zod.number(),
+  "packOptions": zod.array(zod.object({
+  "id": zod.string(),
+  "label": zod.string(),
+  "weightGrams": zod.number().min(1),
+  "price": zod.number().min(getProductResponsePackOptionsItemPriceMin)
+})),
   "inStock": zod.boolean(),
   "category": zod.string(),
   "createdAt": zod.coerce.date()
@@ -241,15 +286,32 @@ export const UpdateProductParams = zod.object({
   "id": zod.coerce.number()
 })
 
+
+export const updateProductBodyPackOptionsItemPriceMin = 0;
+
+
+
+
 export const UpdateProductBody = zod.object({
   "name": zod.string().optional(),
   "description": zod.string().optional(),
   "imageUrl": zod.string().nullish(),
   "pricePerKg": zod.number().optional(),
   "weightKg": zod.number().optional(),
+  "packOptions": zod.array(zod.object({
+  "id": zod.string(),
+  "label": zod.string(),
+  "weightGrams": zod.number().min(1),
+  "price": zod.number().min(updateProductBodyPackOptionsItemPriceMin)
+})).min(1).optional(),
   "inStock": zod.boolean().optional(),
   "category": zod.string().optional()
 })
+
+
+export const updateProductResponsePackOptionsItemPriceMin = 0;
+
+
 
 export const UpdateProductResponse = zod.object({
   "id": zod.number(),
@@ -258,6 +320,12 @@ export const UpdateProductResponse = zod.object({
   "imageUrl": zod.string().nullish(),
   "pricePerKg": zod.number(),
   "weightKg": zod.number(),
+  "packOptions": zod.array(zod.object({
+  "id": zod.string(),
+  "label": zod.string(),
+  "weightGrams": zod.number().min(1),
+  "price": zod.number().min(updateProductResponsePackOptionsItemPriceMin)
+})),
   "inStock": zod.boolean(),
   "category": zod.string(),
   "createdAt": zod.coerce.date()
@@ -348,6 +416,9 @@ export const ListOrdersResponseItem = zod.object({
   "productName": zod.string(),
   "weightKg": zod.number(),
   "pricePerKg": zod.number(),
+  "packOptionId": zod.string().nullish(),
+  "packLabel": zod.string().nullish(),
+  "unitPrice": zod.number().nullish(),
   "total": zod.number()
 })),
   "notes": zod.string().nullish(),
@@ -364,6 +435,7 @@ export const createOrderBodyMobileNumberMax = 16;
 
 
 
+
 export const CreateOrderBody = zod.object({
   "timeslotId": zod.number(),
   "deliveryDate": zod.coerce.date(),
@@ -375,7 +447,9 @@ export const CreateOrderBody = zod.object({
   "notes": zod.string().optional(),
   "items": zod.array(zod.object({
   "productId": zod.number(),
-  "weightKg": zod.number()
+  "weightKg": zod.number(),
+  "packOptionId": zod.string(),
+  "quantity": zod.number().min(1)
 }))
 })
 
@@ -406,6 +480,9 @@ export const CreateOrderResponse = zod.object({
   "productName": zod.string(),
   "weightKg": zod.number(),
   "pricePerKg": zod.number(),
+  "packOptionId": zod.string().nullish(),
+  "packLabel": zod.string().nullish(),
+  "unitPrice": zod.number().nullish(),
   "total": zod.number()
 })),
   "notes": zod.string().nullish(),
@@ -447,6 +524,9 @@ export const GetOrderResponse = zod.object({
   "productName": zod.string(),
   "weightKg": zod.number(),
   "pricePerKg": zod.number(),
+  "packOptionId": zod.string().nullish(),
+  "packLabel": zod.string().nullish(),
+  "unitPrice": zod.number().nullish(),
   "total": zod.number()
 })),
   "notes": zod.string().nullish(),
@@ -492,6 +572,9 @@ export const AssignOrderResponse = zod.object({
   "productName": zod.string(),
   "weightKg": zod.number(),
   "pricePerKg": zod.number(),
+  "packOptionId": zod.string().nullish(),
+  "packLabel": zod.string().nullish(),
+  "unitPrice": zod.number().nullish(),
   "total": zod.number()
 })),
   "notes": zod.string().nullish(),
@@ -537,6 +620,9 @@ export const UpdateOrderStatusResponse = zod.object({
   "productName": zod.string(),
   "weightKg": zod.number(),
   "pricePerKg": zod.number(),
+  "packOptionId": zod.string().nullish(),
+  "packLabel": zod.string().nullish(),
+  "unitPrice": zod.number().nullish(),
   "total": zod.number()
 })),
   "notes": zod.string().nullish(),
@@ -672,6 +758,9 @@ export const CancelOrderResponse = zod.object({
   "productName": zod.string(),
   "weightKg": zod.number(),
   "pricePerKg": zod.number(),
+  "packOptionId": zod.string().nullish(),
+  "packLabel": zod.string().nullish(),
+  "unitPrice": zod.number().nullish(),
   "total": zod.number()
 })),
   "notes": zod.string().nullish(),
@@ -713,6 +802,9 @@ export const MarkCashCollectedResponse = zod.object({
   "productName": zod.string(),
   "weightKg": zod.number(),
   "pricePerKg": zod.number(),
+  "packOptionId": zod.string().nullish(),
+  "packLabel": zod.string().nullish(),
+  "unitPrice": zod.number().nullish(),
   "total": zod.number()
 })),
   "notes": zod.string().nullish(),
@@ -812,6 +904,9 @@ export const ListDeliveriesForExecutiveResponseItem = zod.object({
   "productName": zod.string(),
   "weightKg": zod.number(),
   "pricePerKg": zod.number(),
+  "packOptionId": zod.string().nullish(),
+  "packLabel": zod.string().nullish(),
+  "unitPrice": zod.number().nullish(),
   "total": zod.number()
 })),
   "notes": zod.string().nullish(),
@@ -854,6 +949,9 @@ export const GetMyDeliveriesResponseItem = zod.object({
   "productName": zod.string(),
   "weightKg": zod.number(),
   "pricePerKg": zod.number(),
+  "packOptionId": zod.string().nullish(),
+  "packLabel": zod.string().nullish(),
+  "unitPrice": zod.number().nullish(),
   "total": zod.number()
 })),
   "notes": zod.string().nullish(),
@@ -904,6 +1002,9 @@ export const GetMyAssignmentOffersResponseItem = zod.object({
   "productName": zod.string(),
   "weightKg": zod.number(),
   "pricePerKg": zod.number(),
+  "packOptionId": zod.string().nullish(),
+  "packLabel": zod.string().nullish(),
+  "unitPrice": zod.number().nullish(),
   "total": zod.number()
 })),
   "notes": zod.string().nullish(),

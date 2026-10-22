@@ -6,6 +6,14 @@ import {
   useGetMyNotificationPreferences,
 } from "@workspace/api-client-react";
 import { useAuthStore } from "@/store/useAuthStore";
+import { getMySounds, playConfiguredSound, setSoundEnabledStorage } from "@/lib/sounds";
+
+function eventFor(type: string, role?: string) {
+  const t = (type || "").toLowerCase();
+  if (role === "admin") return "new_order";
+  if (role === "executive") return "assignment_offer";
+  return "order_update";
+}
 
 let alertAudioContext: AudioContext | null = null;
 
@@ -32,7 +40,7 @@ function playAlertTone() {
 }
 
 export function NotificationRuntime() {
-  const { user } = useAuthStore();
+  const { user, token } = useAuthStore();
   const lastNotificationId = useRef<number | null>(null);
   const { data: notifications } = useListMyNotifications({
     query: { queryKey: getListMyNotificationsQueryKey(), enabled: Boolean(user), refetchInterval: 12_000 },
@@ -55,6 +63,14 @@ export function NotificationRuntime() {
   }, [user]);
 
   useEffect(() => {
+    if (preferences) setSoundEnabledStorage(preferences.soundEnabled);
+  }, [preferences]);
+
+  useEffect(() => {
+    if (user) void getMySounds(token, true);
+  }, [user, token]);
+
+  useEffect(() => {
     if (!notifications) return;
     const newestId = notifications.reduce((max, item) => Math.max(max, item.id), 0);
     if (lastNotificationId.current === null) {
@@ -67,12 +83,14 @@ export function NotificationRuntime() {
     lastNotificationId.current = Math.max(lastNotificationId.current, newestId);
     if (!preferences?.notificationsEnabled) return;
     for (const item of newUnread) {
-      if (preferences.soundEnabled) playAlertTone();
+      if (preferences.soundEnabled) {
+        void playConfiguredSound(eventFor(item.type, user?.role), token).then((ok) => { if (!ok) playAlertTone(); });
+      }
       if (preferences.vibrationEnabled && "vibrate" in navigator) {
         navigator.vibrate([160, 80, 160]);
       }
     }
-  }, [notifications, preferences]);
+  }, [notifications, preferences, user, token]);
 
   return null;
 }

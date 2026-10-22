@@ -13,6 +13,8 @@ import {
 } from '@workspace/api-client-react';
 import { useAuthStore } from '@/store/useAuthStore';
 import { toast } from 'sonner';
+import { SoundSettings } from '@/components/admin/SoundSettings';
+import { PageTextSettings } from '@/components/admin/PageTextSettings';
 import { Card, CardContent, CardHeader, CardTitle, CardDescription } from '@/components/ui/card';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
@@ -20,7 +22,7 @@ import { Textarea } from '@/components/ui/textarea';
 import { Label } from '@/components/ui/label';
 import {
   Upload, ImageIcon, Loader2, CheckCircle, ChevronDown, ChevronUp,
-  Award, MapPin, CalendarDays, Image as ImageLucide, Phone,
+  Award, MapPin, CalendarDays, Image as ImageLucide, Phone, Type, Volume2,
 } from 'lucide-react';
 
 // ─── Small helper: image upload button ────────────────────────────────────────
@@ -478,6 +480,14 @@ export default function AdminSettingsPage() {
               <p className="text-xs text-muted-foreground">JPG, PNG, WebP · Max 10 MB</p>
             </div>
           </div>
+        </SectionCard>
+
+        <SectionCard icon={Type} title="Page Content" description="Headings, subtitles, labels and images for customer, admin and executive pages.">
+          <PageTextSettings />
+        </SectionCard>
+
+        <SectionCard icon={Volume2} title="Notification Sounds" description="Sound played per role and event.">
+          <SoundSettings />
         </SectionCard>
 
         {/* ── Info card ── */}

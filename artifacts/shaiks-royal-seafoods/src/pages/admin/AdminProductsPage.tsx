@@ -6,6 +6,8 @@ import {
   useListProducts,
   useUpdateProduct,
   useCreateProduct,
+  useDeleteProduct,
+  type PackOption,
 } from '@workspace/api-client-react';
 import { useQueryClient } from '@tanstack/react-query';
 import { toast } from 'sonner';
@@ -21,14 +23,15 @@ import { Textarea } from '@/components/ui/textarea';
 import { useForm } from 'react-hook-form';
 import { zodResolver } from '@hookform/resolvers/zod';
 import { z } from 'zod';
-import { Plus, Edit2, Package, IndianRupee, Upload, ImageIcon, Loader2 } from 'lucide-react';
+import { AlertDialog, AlertDialogAction, AlertDialogCancel, AlertDialogContent, AlertDialogDescription, AlertDialogFooter, AlertDialogHeader, AlertDialogTitle } from '@/components/ui/alert-dialog';
+import { Plus, Edit2, Trash2, X, Package, IndianRupee, Upload, ImageIcon, Loader2 } from 'lucide-react';
 import { useAuthStore } from '@/store/useAuthStore';
 
 const productSchema = z.object({
   name: z.string().min(1, 'Name is required'),
   description: z.string().min(1, 'Description is required'),
   category: z.string().min(1, 'Category is required'),
-  pricePerKg: z.coerce.number().min(1, 'Price is required'),
+  pricePerKg: z.coerce.number().optional().default(0),
   weightKg: z.coerce.number().min(0.1, 'Weight is required'),
   imageUrl: z.string().optional(),
   inStock: z.boolean().default(true),
@@ -41,6 +44,18 @@ export default function AdminProductsPage() {
   const { data: products, isLoading } = useListProducts();
   const updateProduct = useUpdateProduct();
   const createProduct = useCreateProduct();
+  const deleteProduct = useDeleteProduct();
+  const [deleting, setDeleting] = useState<any>(null);
+  const newPack = (label = '', weightGrams = 1000, price = 0): PackOption => ({ id: `pk-${Date.now().toString(36)}${Math.random().toString(36).slice(2, 6)}`, label, weightGrams, price });
+  const [packs, setPacks] = useState<PackOption[]>([newPack('1 kg', 1000, 0)]);
+  const patchPack = (id: string, patch: Partial<PackOption>) => setPacks(ps => ps.map(p => p.id === id ? { ...p, ...patch } : p));
+  const confirmDelete = () => {
+    if (!deleting) return;
+    deleteProduct.mutate({ id: deleting.id }, {
+      onSuccess: () => { toast.success(`${deleting.name} removed from catalog`); queryClient.invalidateQueries({ queryKey: ['/api/products'] }); setDeleting(null); },
+      onError: () => toast.error('Failed to delete product'),
+    });
+  };
 
   const [editingProduct, setEditingProduct] = useState<any>(null);
   const [isDialogOpen, setIsDialogOpen] = useState(false);
@@ -64,6 +79,7 @@ export default function AdminProductsPage() {
       category: product.category, pricePerKg: product.pricePerKg,
       weightKg: product.weightKg, imageUrl: product.imageUrl || '', inStock: product.inStock,
     });
+    setPacks(product.packOptions?.length ? product.packOptions.map((p: PackOption) => ({ ...p })) : [newPack('1 kg', 1000, product.pricePerKg)]);
     setIsDialogOpen(true);
   };
 
@@ -71,6 +87,7 @@ export default function AdminProductsPage() {
     setEditingProduct(null);
     setPreviewUrl('');
     form.reset({ name: '', description: '', category: 'Premium Catch', pricePerKg: 0, weightKg: 1, imageUrl: '', inStock: true });
+    setPacks([newPack('1 kg', 1000, 0)]);
     setIsDialogOpen(true);
   };
 
@@ -99,7 +116,14 @@ export default function AdminProductsPage() {
     }
   };
 
-  const onSubmit = (values: z.infer<typeof productSchema>) => {
+  const onSubmit = (raw: z.infer<typeof productSchema>) => {
+    const clean = packs.map(p => ({ ...p, label: p.label.trim(), weightGrams: Math.round(Number(p.weightGrams)), price: Number(p.price) }));
+    if (clean.length === 0 || clean.some(p => !p.label || !(p.weightGrams >= 1) || !(p.price >= 0) || Number.isNaN(p.price))) {
+      toast.error('Every pack needs a label, weight in grams and price');
+      return;
+    }
+    const one = clean.find(p => p.weightGrams === 1000);
+    const values = { ...raw, packOptions: clean, pricePerKg: one ? one.price : Math.round(clean[0].price / clean[0].weightGrams * 1000), weightKg: raw.weightKg };
     if (editingProduct) {
       updateProduct.mutate(
         { id: editingProduct.id, data: values },
@@ -233,18 +257,29 @@ export default function AdminProductsPage() {
                   )} />
                 </div>
 
-                <FormField control={form.control} name="pricePerKg" render={({ field }) => (
-                  <FormItem>
-                    <FormLabel>Price per KG (₹)</FormLabel>
-                    <FormControl>
-                      <div className="relative">
-                        <IndianRupee className="absolute left-3 top-1/2 -translate-y-1/2 h-4 w-4 text-muted-foreground" />
-                        <Input type="number" className="pl-8" placeholder="450" {...field} />
-                      </div>
-                    </FormControl>
-                    <FormMessage />
-                  </FormItem>
-                )} />
+                <div className="space-y-2">
+                  <div className="flex items-center justify-between">
+                    <label className="text-sm font-medium">Pack options</label>
+                    <Button type="button" variant="outline" size="sm" className="border-primary/30 text-primary" data-testid="button-add-pack"
+                      onClick={() => setPacks(ps => [...ps, newPack('', 500, 0)])}>
+                      <Plus className="h-3.5 w-3.5 mr-1" /> Add pack
+                    </Button>
+                  </div>
+                  <div className="grid grid-cols-[1fr_88px_96px_32px] gap-2 text-[10px] uppercase tracking-wider text-muted-foreground px-1">
+                    <span>Label</span><span>Grams</span><span>Price (Rs)</span><span />
+                  </div>
+                  {packs.map((p, idx) => (
+                    <div key={p.id} className="grid grid-cols-[1fr_88px_96px_32px] gap-2 items-center animate-in fade-in slide-in-from-top-1 duration-200">
+                      <Input value={p.label} placeholder="e.g. 750 g" data-testid={`input-pack-label-${idx}`} onChange={e => patchPack(p.id, { label: e.target.value })} />
+                      <Input type="number" min={1} value={p.weightGrams} data-testid={`input-pack-grams-${idx}`} onChange={e => patchPack(p.id, { weightGrams: e.target.value as any })} />
+                      <Input type="number" min={0} value={p.price} data-testid={`input-pack-price-${idx}`} onChange={e => patchPack(p.id, { price: e.target.value as any })} />
+                      <Button type="button" variant="ghost" size="icon" className="h-8 w-8 text-destructive hover:bg-destructive/10" disabled={packs.length === 1}
+                        data-testid={`button-remove-pack-${idx}`} onClick={() => setPacks(ps => ps.filter(x => x.id !== p.id))}>
+                        <X className="h-4 w-4" />
+                      </Button>
+                    </div>
+                  ))}
+                </div>
 
                 <FormField control={form.control} name="inStock" render={({ field }) => (
                   <FormItem className="flex items-center justify-between rounded-lg border border-border/50 p-4">
@@ -302,8 +337,8 @@ export default function AdminProductsPage() {
 
                   <div className="mt-auto flex justify-between items-center border-t border-border/50 pt-4">
                     <div className="flex items-center gap-1 font-bold text-primary text-lg">
-                      <IndianRupee className="h-4 w-4" />{product.pricePerKg}
-                      <span className="text-xs font-normal text-muted-foreground ml-1">/ KG</span>
+                      <IndianRupee className="h-4 w-4" />{product.packOptions?.length ? Math.min(...product.packOptions.map(p => p.price)) : product.pricePerKg}
+                      <span className="text-xs font-normal text-muted-foreground ml-1">{product.packOptions?.length ? `from, ${product.packOptions.length} packs` : '/ KG'}</span>
                     </div>
                     <div className="flex items-center gap-2">
                       <Switch
@@ -314,6 +349,9 @@ export default function AdminProductsPage() {
                       <Button variant="outline" size="sm" onClick={() => openEdit(product)} className="border-primary/30 text-primary hover:bg-primary/10">
                         <Edit2 className="h-3.5 w-3.5 mr-1.5" /> Edit
                       </Button>
+                      <Button variant="ghost" size="icon" className="h-8 w-8 text-destructive hover:bg-destructive/10" data-testid={`button-delete-product-${product.id}`} onClick={() => setDeleting(product)}>
+                        <Trash2 className="h-4 w-4" />
+                      </Button>
                     </div>
                   </div>
                 </CardContent>
@@ -322,6 +360,20 @@ export default function AdminProductsPage() {
           )}
         </div>
       </div>
+      <AlertDialog open={!!deleting} onOpenChange={o => !o && setDeleting(null)}>
+        <AlertDialogContent>
+          <AlertDialogHeader>
+            <AlertDialogTitle className="font-serif">Delete {deleting?.name}?</AlertDialogTitle>
+            <AlertDialogDescription>This removes the product from the active catalog. Existing orders keep their history.</AlertDialogDescription>
+          </AlertDialogHeader>
+          <AlertDialogFooter>
+            <AlertDialogCancel>Cancel</AlertDialogCancel>
+            <AlertDialogAction data-testid="button-confirm-delete" onClick={e => { e.preventDefault(); confirmDelete(); }}>
+              {deleteProduct.isPending ? 'Deleting...' : 'Delete product'}
+            </AlertDialogAction>
+          </AlertDialogFooter>
+        </AlertDialogContent>
+      </AlertDialog>
     </AdminLayout>
   );
 }

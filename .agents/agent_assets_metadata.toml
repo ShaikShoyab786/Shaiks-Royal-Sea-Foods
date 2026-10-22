@@ -1,0 +1,37 @@
+uploads = []
+generated = []
+
+[[outputs]]
+id = "jqriOc76x8CsA4KxnSQQ3"
+uri = "file://attached_assets/generated_audio/sound_effect_order_placed.mp3"
+type = "audio"
+title = "order-placed"
+description = "Generated sound effect: A refined checkout success chime for a premium seafood delivery service: three gentle golden bell notes rising slightly, reassuring and not loud, no voice, under 1 second."
+
+[[outputs]]
+id = "CwCRN92Blj4I_ss_x2BU8"
+uri = "file://attached_assets/generated_audio/sound_effect_admin_new_order.mp3"
+type = "audio"
+title = "admin-new-order"
+description = "Generated sound effect: A clear but calm new-order notification for a store administrator: a distinctive double chime with a soft low pulse, attention-getting but not alarm-like, no voice, under 1 se…"
+
+[[outputs]]
+id = "OdELA-OOD50O64Y5NXEPE"
+uri = "file://attached_assets/generated_audio/sound_effect_customer_order_update.mp3"
+type = "audio"
+title = "customer-order-update"
+description = "Generated sound effect: A subtle customer order status update sound: one warm, soft glass-bell note with a gentle fading tail, calm and unobtrusive, no voice, under 0.6 seconds."
+
+[[outputs]]
+id = "17gRlehiQQj37Vc5rF8v3"
+uri = "file://attached_assets/generated_audio/sound_effect_executive_offer.mp3"
+type = "audio"
+title = "executive-offer"
+description = "Generated sound effect: A brief delivery assignment offer notification for a field executive: bright two-note chime with a light percussive accent, clear and professional, no voice, under 1 second."
+
+[[outputs]]
+id = "f3CuLg4eYz1DNst6DYcrD"
+uri = "file://attached_assets/generated_audio/sound_effect_cart_added.mp3"
+type = "audio"
+title = "cart-added"
+description = "Generated sound effect: A short, soft premium e-commerce add-to-cart sound: two warm wooden marimba notes with a subtle muted click, clean and friendly, no voice, under 0.6 seconds."

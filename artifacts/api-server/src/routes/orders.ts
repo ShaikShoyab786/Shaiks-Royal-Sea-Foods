@@ -202,13 +202,25 @@ router.post(
           .from(productsTable)
           .where(eq(productsTable.id, item.productId))
           .limit(1);
-        if (!product) throw new Error(`Product ${item.productId} not found`);
-        const total = item.weightKg * product.pricePerKg;
+        if (!product || product.archivedAt || !product.inStock) {
+          throw new Error(`Product ${item.productId} is unavailable`);
+        }
+        const pack = product.packOptions.find((option) => option.id === item.packOptionId)
+          ?? (item.packOptionId === "default"
+            ? product.packOptions.find((option) => option.weightGrams === Math.round(item.weightKg * 1000))
+            : undefined);
+        if (!pack) throw new Error(`Pack option ${item.packOptionId} is unavailable`);
+        const quantity = item.quantity;
+        const weightKg = (pack.weightGrams / 1000) * quantity;
+        const total = pack.price * quantity;
         subtotal += total;
         return {
           productId: item.productId,
-          weightKg: item.weightKg,
-          pricePerKg: product.pricePerKg,
+          weightKg,
+          pricePerKg: total / weightKg,
+          packOptionId: pack.id,
+          packLabel: quantity > 1 ? `${pack.label} × ${quantity}` : pack.label,
+          unitPrice: pack.price,
           total,
         };
       }),

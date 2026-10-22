@@ -1,3 +1,4 @@
+import { usePageContent } from '@/lib/pageContent';
 import React, { useState } from 'react';
 import { AdminLayout } from '@/components/AdminLayout';
 import { useRequireAuth } from '@/hooks/useAuthGuard';
@@ -38,6 +39,7 @@ const EMPTY_NEW_SLOT: TimeslotInput = {
 };
 
 export default function AdminTimeslotsPage() {
+  const t = usePageContent();
   useRequireAuth([UserRole.admin]);
   const { token } = useAuthStore();
   const queryClient = useQueryClient();
@@ -137,8 +139,8 @@ export default function AdminTimeslotsPage() {
         <div className="max-w-4xl">
           <div className="mb-8 flex items-start justify-between">
             <div>
-              <h1 className="font-serif text-3xl font-bold">Delivery Time Slots</h1>
-              <p className="text-muted-foreground mt-1">Control order capacity, timing and availability for delivery windows.</p>
+              <h1 className="font-serif text-3xl font-bold">{t('adminTimeslotsTitle')}</h1>
+              <p className="text-muted-foreground mt-1">{t('adminTimeslotsSubtitle')}</p>
             </div>
             <Button
               onClick={() => setShowAddForm(p => !p)}

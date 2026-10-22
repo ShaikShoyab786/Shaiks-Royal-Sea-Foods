@@ -1,3 +1,4 @@
+import { usePageContent } from '@/lib/pageContent';
 import React, { useState } from 'react';
 import { Navbar } from '@/components/Navbar';
 import { useRequireAuth } from '@/hooks/useAuthGuard';
@@ -34,6 +35,7 @@ function canCancelOrder(order: { deliveryDate: string; timeslotId: number }): bo
 }
 
 export default function OrdersPage() {
+  const t = usePageContent();
   useRequireAuth();
   const [, navigate] = useLocation();
   const queryClient = useQueryClient();
@@ -96,7 +98,7 @@ export default function OrdersPage() {
       <Navbar />
 
       <div className="container mx-auto px-4 py-12 max-w-4xl flex-1">
-        <h1 className="font-serif text-3xl md:text-4xl font-bold mb-8">My Orders</h1>
+        <h1 className="font-serif text-3xl md:text-4xl font-bold mb-8">{t('ordersTitle')}</h1>
 
         {isLoading ? (
           <div className="space-y-4">
@@ -118,8 +120,8 @@ export default function OrdersPage() {
             <div className="w-20 h-20 bg-background rounded-full flex items-center justify-center mx-auto border border-border mb-6">
               <PackageOpen className="h-10 w-10 text-muted-foreground" />
             </div>
-            <h3 className="font-serif text-2xl font-bold mb-2">No orders yet</h3>
-            <p className="text-muted-foreground mb-6">You haven't placed any royal orders yet.</p>
+            <h3 className="font-serif text-2xl font-bold mb-2">{t('ordersEmptyTitle')}</h3>
+            <p className="text-muted-foreground mb-6">{t('ordersEmptyText')}</p>
             <Link href="/products">
               <Button className="rounded-full">Start Shopping</Button>
             </Link>

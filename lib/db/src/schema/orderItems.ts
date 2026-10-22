@@ -1,4 +1,4 @@
-import { pgTable, serial, integer, real, timestamp } from "drizzle-orm/pg-core";
+import { pgTable, serial, integer, real, text, timestamp } from "drizzle-orm/pg-core";
 import { ordersTable } from "./orders";
 import { productsTable } from "./products";
 
@@ -8,6 +8,9 @@ export const orderItemsTable = pgTable("order_items", {
   productId: integer("product_id").notNull().references(() => productsTable.id),
   weightKg: real("weight_kg").notNull(),
   pricePerKg: real("price_per_kg").notNull(),
+  packOptionId: text("pack_option_id"),
+  packLabel: text("pack_label"),
+  unitPrice: real("unit_price"),
   total: real("total").notNull(),
   createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
 });

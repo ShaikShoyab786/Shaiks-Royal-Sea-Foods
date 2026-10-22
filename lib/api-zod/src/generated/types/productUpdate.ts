@@ -5,6 +5,7 @@
  * Shaik's Royal Sea Foods API
  * OpenAPI spec version: 0.1.0
  */
+import type { PackOption } from './packOption';
 
 export interface ProductUpdate {
   name?: string;
@@ -13,6 +14,8 @@ export interface ProductUpdate {
   imageUrl?: string | null;
   pricePerKg?: number;
   weightKg?: number;
+  /** @minItems 1 */
+  packOptions?: PackOption[];
   inStock?: boolean;
   category?: string;
 }

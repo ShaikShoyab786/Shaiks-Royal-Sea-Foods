@@ -1,3 +1,4 @@
+import { usePageContent } from '@/lib/pageContent';
 import React from 'react';
 import { useRequireAuth } from '@/hooks/useAuthGuard';
 import { UserRole, useGetMyDeliveries, useGetMyAssignmentOffers, useRespondToAssignmentOffer, getGetMyAssignmentOffersQueryKey } from '@workspace/api-client-react';
@@ -13,6 +14,7 @@ import { useQueryClient } from '@tanstack/react-query';
 import { toast } from 'sonner';
 
 export default function ExecutiveDashboard() {
+  const t = usePageContent();
   const { user } = useRequireAuth([UserRole.executive]);
   const queryClient = useQueryClient();
   
@@ -52,7 +54,7 @@ export default function ExecutiveDashboard() {
       {/* Mobile-friendly header */}
       <header className="bg-card border-b border-border/50 sticky top-0 z-10 px-4 py-4 flex justify-between items-center">
         <div>
-          <h1 className="font-serif text-xl font-bold text-primary">Field Portal</h1>
+          <h1 className="font-serif text-xl font-bold text-primary">{t('executivePortalTitle')}</h1>
           <p className="text-xs text-muted-foreground">Hi, {user?.name}</p>
         </div>
         <LogoutConfirmation
@@ -170,7 +172,7 @@ export default function ExecutiveDashboard() {
             ) : activeDeliveries.length === 0 ? (
               <div className="text-center py-12 bg-card rounded-xl border border-border/50">
                 <Navigation className="h-10 w-10 text-muted-foreground mx-auto mb-3 opacity-50" />
-                <p className="text-muted-foreground">No active deliveries.</p>
+                <p className="text-muted-foreground">{t('executiveEmptyText')}</p>
                 <p className="text-xs text-muted-foreground mt-1">You're all caught up!</p>
               </div>
             ) : (

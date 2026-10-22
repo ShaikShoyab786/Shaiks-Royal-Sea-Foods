@@ -1,3 +1,4 @@
+import { usePageContent } from '@/lib/pageContent';
 import { useEffect, useState } from 'react';
 import { Link } from 'wouter';
 import { z } from 'zod';
@@ -65,6 +66,7 @@ function DetailValue({
 }
 
 export default function AccountPage() {
+  const t = usePageContent();
   useRequireAuth([UserRole.customer]);
   const { token, user: storedUser, setAuth } = useAuthStore();
   const queryClient = useQueryClient();
@@ -145,10 +147,10 @@ export default function AccountPage() {
           <div>
             <p className="mb-2 text-xs font-semibold uppercase tracking-[0.22em] text-primary">Your account</p>
             <h1 data-testid="heading-my-account" className="font-serif text-3xl font-bold md:text-4xl">
-              My Account
+              {t('accountTitle')}
             </h1>
             <p className="mt-2 text-muted-foreground">
-              Keep your delivery details ready for a smooth checkout.
+              {t('accountSubtitle')}
             </p>
           </div>
           {!editing && (

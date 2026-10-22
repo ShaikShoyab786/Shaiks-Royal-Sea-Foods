@@ -1,3 +1,4 @@
+import { usePageContent } from '@/lib/pageContent';
 import React, { useRef, useState, useEffect } from 'react';
 import { Navbar } from '@/components/Navbar';
 import { Link } from 'wouter';
@@ -9,6 +10,7 @@ import { RoyalStandardSection } from '@/components/RoyalStandardSection';
 import { JourneySection } from '@/components/JourneySection';
 
 export default function LandingPage() {
+  const t = usePageContent();
   const { data: products } = useListProducts();
   const { data: eventCta } = useGetContent<EventCta>('event_cta');
   const ctaRef = useRef<HTMLElement>(null);
@@ -34,7 +36,7 @@ export default function LandingPage() {
         {/* Background image with overlay */}
         <div className="absolute inset-0 z-0">
           <img
-            src="/images/hero.jpg"
+            src={t('homeHeroImage') || '/images/hero.jpg'}
             alt="Premium Seafood"
             className="w-full h-full object-cover object-center"
           />
@@ -48,25 +50,24 @@ export default function LandingPage() {
             {/* Brand badge */}
             <div className="inline-flex items-center gap-2 px-3 py-1 rounded-full border border-primary/40 bg-primary/10 backdrop-blur-sm">
               <Star className="h-3 w-3 text-primary fill-primary" />
-              <span className="text-xs font-semibold tracking-widest text-primary uppercase">Vijayawada's First Premium Delivery</span>
+              <span className="text-xs font-semibold tracking-widest text-primary uppercase">{t('homeBadge')}</span>
             </div>
 
             {/* Headline */}
             <h1 className="font-serif text-5xl sm:text-6xl font-bold leading-[1.05] text-foreground">
-              Premium Seafood<br />
-              <span className="text-primary">Delivered Fresh</span>
+              {t('homeTitleLine1')}<br />
+              <span className="text-primary">{t('homeTitleLine2')}</span>
             </h1>
 
             {/* Gold ornament line */}
             <div className="flex items-center gap-3">
               <div className="h-px w-8 bg-primary/60" />
-              <span className="text-primary/80 text-sm font-medium italic tracking-wide">Fresh from the Sea to Your Door</span>
+              <span className="text-primary/80 text-sm font-medium italic tracking-wide">{t('homeTagline')}</span>
               <div className="h-px w-8 bg-primary/60" />
             </div>
 
             <p className="text-base text-muted-foreground font-light leading-relaxed">
-              Handpicked. Hygienically cleaned. Expertly packed.<br />
-              Enjoy the finest seafood, delivered to your doorstep.
+              {t('homeIntro')}
             </p>
 
             {/* Mini feature badges */}
@@ -129,8 +130,8 @@ export default function LandingPage() {
         <div className="container mx-auto px-4 sm:px-6 lg:px-8">
           <div className="flex flex-col md:flex-row justify-between items-end mb-10 gap-4">
             <div>
-              <h2 className="font-serif text-4xl font-bold mb-2">Our Products</h2>
-              <p className="text-muted-foreground">Export-quality frozen seafood, ready to cook.</p>
+              <h2 className="font-serif text-4xl font-bold mb-2">{t('homeProductsTitle')}</h2>
+              <p className="text-muted-foreground">{t('homeProductsSubtitle')}</p>
             </div>
             <Link href="/products">
               <Button variant="ghost" className="text-primary hover:text-primary hover:bg-primary/10 gap-2 hover:scale-105 transition-all duration-200">
@@ -177,8 +178,7 @@ export default function LandingPage() {
 
                     <div className="flex items-center justify-between pt-2.5 border-t border-border/40">
                       <div>
-                        <span className="text-lg font-bold text-primary">₹{product.pricePerKg}</span>
-                        <span className="text-[10px] text-muted-foreground ml-1">/ kg</span>
+                        <span className="text-lg font-bold text-primary"><span className="text-[10px] text-muted-foreground mr-1">from</span>₹{Math.min(...(product.packOptions?.length ? product.packOptions.map((p: any) => p.price) : [product.pricePerKg]))}</span>
                       </div>
                       <span className="text-[10px] text-primary/70 font-medium group-hover:text-primary transition-colors duration-200">
                         Click to order →

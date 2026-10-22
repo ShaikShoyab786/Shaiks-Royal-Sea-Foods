@@ -1,3 +1,4 @@
+import { usePageContent } from '@/lib/pageContent';
 import React, { useEffect, useRef, useState } from 'react';
 import { Navbar } from '@/components/Navbar';
 import { useForm } from 'react-hook-form';
@@ -36,6 +37,7 @@ const profileSchema = z.object({
 });
 
 export default function LoginPage() {
+  const t = usePageContent();
   useRequireNoAuth();
   const [, setLocation] = useLocation();
   const { setAuth } = useAuthStore();
@@ -151,9 +153,9 @@ export default function LoginPage() {
     setStep('email');
   };
 
-  const title = step === 'profile' ? 'Complete Your Profile' : 'Welcome Back';
+  const title = step === 'profile' ? 'Complete Your Profile' : t('loginTitle');
   const description = step === 'email'
-    ? 'Enter your email address to access the royal portal'
+    ? t('loginSubtitle')
     : step === 'otp'
       ? `Enter the 6-digit code sent to ${emailAddress}`
       : 'Just a few details before your first order';

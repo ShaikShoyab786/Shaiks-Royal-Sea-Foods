@@ -300,7 +300,12 @@ test.describe('checkout location and contact contract', () => {
       latitude: 16.525,
       longitude: 80.635,
     });
-    expect(state.orders[0].items).toEqual([{ productId: 1, weightKg: 1 }]);
+    expect(state.orders[0].items).toEqual([{
+      productId: 1,
+      weightKg: 1,
+      packOptionId: 'default',
+      quantity: 1,
+    }]);
     expect(state.profileUpdates).toHaveLength(0);
   });
 

@@ -47,6 +47,7 @@ export * from './otpRequestPortal';
 export * from './otpResponse';
 export * from './otpVerify';
 export * from './otpVerifyPortal';
+export * from './packOption';
 export * from './product';
 export * from './productInput';
 export * from './productStat';

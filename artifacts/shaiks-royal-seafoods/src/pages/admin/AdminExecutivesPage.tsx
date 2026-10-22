@@ -1,3 +1,4 @@
+import { usePageContent } from '@/lib/pageContent';
 import React, { useState } from 'react';
 import { AdminLayout } from '@/components/AdminLayout';
 import { useRequireAuth } from '@/hooks/useAuthGuard';
@@ -28,6 +29,7 @@ const executiveSchema = z.object({
 });
 
 export default function AdminExecutivesPage() {
+  const t = usePageContent();
   useRequireAuth([UserRole.admin]);
   const queryClient = useQueryClient();
   const { data: executives, isLoading } = useListExecutives();
@@ -75,8 +77,8 @@ export default function AdminExecutivesPage() {
       <div className="p-8 flex-1 flex flex-col h-screen overflow-hidden">
         <div className="flex justify-between items-center mb-6 shrink-0">
           <div>
-            <h1 className="font-serif text-3xl font-bold">Field Team</h1>
-            <p className="text-muted-foreground mt-1">Manage delivery executives and their performance.</p>
+            <h1 className="font-serif text-3xl font-bold">{t('adminExecutivesTitle')}</h1>
+            <p className="text-muted-foreground mt-1">{t('adminExecutivesSubtitle')}</p>
           </div>
           
           <Dialog open={isDialogOpen} onOpenChange={setIsDialogOpen}>

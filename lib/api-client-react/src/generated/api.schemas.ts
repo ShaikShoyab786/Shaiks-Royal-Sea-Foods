@@ -125,6 +125,15 @@ export interface CustomerProfileInput {
   defaultLongitude?: number | null;
 }
 
+export interface PackOption {
+  id: string;
+  label: string;
+  /** @minimum 1 */
+  weightGrams: number;
+  /** @minimum 0 */
+  price: number;
+}
+
 export interface Product {
   id: number;
   name: string;
@@ -133,6 +142,7 @@ export interface Product {
   imageUrl?: string | null;
   pricePerKg: number;
   weightKg: number;
+  packOptions: PackOption[];
   inStock: boolean;
   category: string;
   createdAt: string;
@@ -144,6 +154,8 @@ export interface ProductInput {
   imageUrl?: string;
   pricePerKg: number;
   weightKg: number;
+  /** @minItems 1 */
+  packOptions: PackOption[];
   inStock?: boolean;
   category: string;
 }
@@ -155,6 +167,8 @@ export interface ProductUpdate {
   imageUrl?: string | null;
   pricePerKg?: number;
   weightKg?: number;
+  /** @minItems 1 */
+  packOptions?: PackOption[];
   inStock?: boolean;
   category?: string;
 }
@@ -180,6 +194,12 @@ export interface OrderItem {
   productName: string;
   weightKg: number;
   pricePerKg: number;
+  /** @nullable */
+  packOptionId?: string | null;
+  /** @nullable */
+  packLabel?: string | null;
+  /** @nullable */
+  unitPrice?: number | null;
   total: number;
 }
 
@@ -251,6 +271,9 @@ export const OrderInputPaymentMethod = {
 export interface OrderItemInput {
   productId: number;
   weightKg: number;
+  packOptionId: string;
+  /** @minimum 1 */
+  quantity: number;
 }
 
 export interface OrderInput {

@@ -55,8 +55,10 @@ test("validates coordinate boundaries before saving orders and preserves custome
     customerId = customerResult.rows[0].id;
 
     const productResult = await database.query(
-      `INSERT INTO products (name, description, price_per_kg, weight_kg, in_stock, category)
-       VALUES ('Integration test seafood', 'Temporary integration-test product', 450, 1, true, 'seafood')
+      `INSERT INTO products (name, description, price_per_kg, weight_kg, pack_options, in_stock, category)
+       VALUES ('Integration test seafood', 'Temporary integration-test product', 450, 1,
+         '[{"id":"test-pack","label":"1 kg","weightGrams":1000,"price":450}]'::jsonb,
+         true, 'seafood')
        RETURNING id`,
     );
     productId = productResult.rows[0].id;
@@ -94,7 +96,7 @@ test("validates coordinate boundaries before saving orders and preserves custome
         latitude,
         longitude,
         paymentMethod: "cod",
-        items: [{ productId, weightKg: 1 }],
+        items: [{ productId, weightKg: 1, packOptionId: "test-pack", quantity: 1 }],
       }),
     });
 

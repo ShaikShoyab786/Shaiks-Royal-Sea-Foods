@@ -96,9 +96,8 @@ async function getOrSeed(key: string): Promise<unknown> {
 // GET /api/content/:key — public
 router.get("/content/:key", async (req, res): Promise<void> => {
   const key = req.params.key as string;
-  if (!SEED_DATA[key] && key !== "event_cta" && key !== "products_hero" &&
-      key !== "royal_standard" && key !== "journey_steps") {
-    res.status(404).json({ error: "Unknown content key" });
+  if (!/^[a-z][a-z0-9_]{1,63}$/.test(key)) {
+    res.status(400).json({ error: "Invalid content key" });
     return;
   }
 
@@ -117,6 +116,10 @@ const ContentPutBody = z.object({
 // PUT /api/content/:key — admin only
 router.put("/content/:key", requireAuth, requireRole("admin"), async (req, res): Promise<void> => {
   const key = req.params.key as string;
+  if (!/^[a-z][a-z0-9_]{1,63}$/.test(key)) {
+    res.status(400).json({ error: "Invalid content key" });
+    return;
+  }
   const parsed = ContentPutBody.safeParse(req.body);
   if (!parsed.success) {
     res.status(400).json({ error: parsed.error.message });

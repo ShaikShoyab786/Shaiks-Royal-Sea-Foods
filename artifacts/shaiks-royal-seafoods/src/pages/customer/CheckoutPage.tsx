@@ -1,6 +1,8 @@
+import { usePageContent } from '@/lib/pageContent';
 import React, { useState, useEffect, useCallback, useRef } from 'react';
 import { Navbar } from '@/components/Navbar';
 import { useCartStore } from '@/store/useCartStore';
+import { playConfiguredSound, soundEnabledFromStorage } from '@/lib/sounds';
 import { useRequireAuth } from '@/hooks/useAuthGuard';
 import { useForm } from 'react-hook-form';
 import { zodResolver } from '@hookform/resolvers/zod';
@@ -64,6 +66,7 @@ function isSlotAvailable(slot: { endHour: number }, selectedDate: string, todayS
 }
 
 export default function CheckoutPage() {
+  const t = usePageContent();
   const { user: authUser, token } = useRequireAuth();
   const [, setLocation] = useLocation();
   const { items, getTotal, clearCart } = useCartStore();
@@ -226,12 +229,15 @@ export default function CheckoutPage() {
       items: items.map(item => ({
         productId: item.product.id,
         weightKg: item.weightKg,
+        packOptionId: item.pack.id,
+         quantity: item.quantity,
       })),
     };
 
     createOrderMutation.mutate({ data: orderData }, {
       onSuccess: (res) => {
         clearCart();
+        if (soundEnabledFromStorage()) void playConfiguredSound('order_placed', useAuthStore.getState().token);
         toast.success('Order placed successfully!');
         setLocation(`/orders/${res.id}`);
       },
@@ -286,7 +292,7 @@ export default function CheckoutPage() {
 
       <div className="container mx-auto px-4 py-12 flex-1">
         <div className="max-w-6xl mx-auto">
-          <h1 className="font-serif text-3xl md:text-4xl font-bold mb-8">Secure Checkout</h1>
+          <h1 className="font-serif text-3xl md:text-4xl font-bold mb-8">{t('checkoutTitle')}</h1>
 
           <Form {...form}>
             <form onSubmit={form.handleSubmit(onSubmit)} className="grid grid-cols-1 lg:grid-cols-3 gap-8">
@@ -652,12 +658,12 @@ export default function CheckoutPage() {
                   <CardContent>
                     <div className="space-y-4 mb-6 max-h-60 overflow-y-auto pr-2">
                       {items.map((item) => (
-                        <div key={item.product.id} className="flex justify-between items-center text-sm">
+                        <div key={`${item.product.id}:${item.pack.id}`} className="flex justify-between items-center text-sm">
                           <div className="flex gap-3 items-center">
-                            <span className="font-mono bg-secondary/50 px-2 py-1 rounded text-xs">{item.weightKg}×</span>
-                            <span className="truncate max-w-[150px]">{item.product.name}</span>
+                            <span className="font-mono bg-secondary/50 px-2 py-1 rounded text-xs">{item.quantity}×</span>
+                            <span className="truncate max-w-[150px]">{item.product.name} <span className="text-muted-foreground">{item.pack.label}</span></span>
                           </div>
-                          <span className="font-medium text-right min-w-[60px]">₹{item.product.pricePerKg * item.weightKg}</span>
+                          <span className="font-medium text-right min-w-[60px]">₹{item.pack.price * item.quantity}</span>
                         </div>
                       ))}
                     </div>

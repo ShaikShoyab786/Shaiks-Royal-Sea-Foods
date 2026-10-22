@@ -1,7 +1,10 @@
+import { usePageContent } from '@/lib/pageContent';
 import React, { useRef, useState, useEffect } from 'react';
 import { Navbar } from '@/components/Navbar';
 import { useListProducts, useGetContent, type ProductsHero } from '@workspace/api-client-react';
-import { useCartStore } from '@/store/useCartStore';
+import { useCartStore, getPacks, lineKey, itemKey } from '@/store/useCartStore';
+import { useAuthStore } from '@/store/useAuthStore';
+import { playConfiguredSound, soundEnabledFromStorage } from '@/lib/sounds';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardFooter } from '@/components/ui/card';
 import { Skeleton } from '@/components/ui/skeleton';
@@ -10,7 +13,8 @@ import { showCartToast } from '@/components/CartToast';
 import { useLocation } from 'wouter';
 
 export default function ProductsPage() {
-  const [, navigate] = useLocation();
+  const t = usePageContent();
+    const [, navigate] = useLocation();
   const { data: products, isLoading } = useListProducts();
   const { items, addItem, removeItem, updateQuantity } = useCartStore();
 
@@ -18,19 +22,30 @@ export default function ProductsPage() {
   const [heroIn, setHeroIn] = useState(false);
   const heroImgRef = useRef<HTMLImageElement>(null);
 
-  const getQuantity = (productId: number) =>
-    items.find(i => i.product.id === productId)?.weightKg || 0;
+  const { token } = useAuthStore();
+  const [selected, setSelected] = useState<Record<number, string>>({});
+  const packFor = (product: any) => {
+    const packs = getPacks(product);
+    return packs.find(p => p.id === selected[product.id]) ?? packs[0];
+  };
+  const getQuantity = (productId: number, packId: string) =>
+    items.find(i => itemKey(i) === lineKey(productId, packId))?.quantity || 0;
 
   const handleAdd = (product: any) => {
-    addItem(product, 1);
-    showCartToast({ productName: product.name, navigate });
+    const pack = packFor(product);
+    addItem(product, pack, 1);
+    showCartToast({ productName: `${product.name} (${pack.label})`, navigate });
+    if (soundEnabledFromStorage()) void playConfiguredSound('cart_added', token);
   };
-  const handleIncrement = (product: any) =>
-    updateQuantity(product.id, getQuantity(product.id) + 1);
+  const handleIncrement = (product: any) => {
+    const pack = packFor(product);
+    updateQuantity(product.id, pack.id, getQuantity(product.id, pack.id) + 1);
+  };
   const handleDecrement = (product: any) => {
-    const q = getQuantity(product.id);
-    if (q <= 1) removeItem(product.id);
-    else updateQuantity(product.id, q - 1);
+    const pack = packFor(product);
+    const q = getQuantity(product.id, pack.id);
+    if (q <= 1) removeItem(product.id, pack.id);
+    else updateQuantity(product.id, pack.id, q - 1);
   };
 
   /* Hero fade-in on mount */
@@ -93,7 +108,7 @@ export default function ProductsPage() {
           }}
         >
           <h1 className="font-serif text-4xl md:text-5xl lg:text-6xl font-bold drop-shadow-2xl mb-4">
-            Premium Selection
+            {t('productsTitle')}
           </h1>
 
           {/* Gold ornament divider */}
@@ -175,18 +190,36 @@ export default function ProductsPage() {
                   </p>
                   <div className="flex items-center gap-2 text-xs text-muted-foreground px-2.5 py-2 bg-background/50 rounded-lg border border-border/50">
                     <Info className="h-3.5 w-3.5 text-primary shrink-0" />
-                    <span>Pack size: 1 KG (Net weight after cleaning)</span>
+                    <span>Net weight after cleaning</span>
+                  </div>
+                  <div className="flex flex-wrap gap-1.5 mt-3" role="radiogroup" aria-label="Pack size">
+                    {getPacks(product).map(pk => {
+                      const on = packFor(product).id === pk.id;
+                      return (
+                        <button
+                          key={pk.id}
+                          type="button"
+                          role="radio"
+                          aria-checked={on}
+                          data-testid={`button-pack-${product.id}-${pk.id}`}
+                          onClick={() => setSelected(s => ({ ...s, [product.id]: pk.id }))}
+                          className={`px-3 py-1.5 rounded-full text-xs font-semibold border transition-all duration-200 active:scale-95 ${on ? 'bg-primary text-primary-foreground border-primary shadow-md shadow-primary/20' : 'border-primary/30 text-muted-foreground hover:border-primary/60 hover:text-primary'}`}
+                        >
+                          {pk.label}
+                        </button>
+                      );
+                    })}
                   </div>
                 </CardContent>
 
                 {/* Footer */}
                 <CardFooter className="p-4 pt-0 flex justify-between items-center border-t border-border/50 mt-auto bg-card">
                   <div>
-                    <p className="text-[10px] text-muted-foreground mb-0.5 uppercase tracking-wider">Per KG</p>
-                    <p className="font-serif text-2xl font-bold text-primary">₹{product.pricePerKg}</p>
+                    <p className="text-[10px] text-muted-foreground mb-0.5 uppercase tracking-wider">{packFor(product).label}</p>
+                    <p className="font-serif text-2xl font-bold text-primary">₹{packFor(product).price}</p>
                   </div>
 
-                  {getQuantity(product.id) > 0 ? (
+                  {getQuantity(product.id, packFor(product).id) > 0 ? (
                     <div className="flex items-center gap-2 bg-background border border-primary/30 rounded-full p-0.5">
                       <Button
                         variant="ghost" size="icon"
@@ -196,7 +229,7 @@ export default function ProductsPage() {
                         <Minus className="h-3.5 w-3.5" />
                       </Button>
                       <span className="w-5 text-center font-bold font-mono text-sm">
-                        {getQuantity(product.id)}
+                        {getQuantity(product.id, packFor(product).id)}
                       </span>
                       <Button
                         variant="ghost" size="icon"

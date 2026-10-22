@@ -1,3 +1,4 @@
+import { usePageContent } from '@/lib/pageContent';
 import React, { useState } from 'react';
 import { AdminLayout } from '@/components/AdminLayout';
 import { useRequireAuth } from '@/hooks/useAuthGuard';
@@ -12,6 +13,7 @@ import { Eye, Search, Filter } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 
 export default function AdminOrdersPage() {
+  const t = usePageContent();
   useRequireAuth([UserRole.admin]);
   const [dateFilter, setDateFilter] = useState<string>(format(new Date(), 'yyyy-MM-dd'));
   const [statusFilter, setStatusFilter] = useState<string>('all');
@@ -38,8 +40,8 @@ export default function AdminOrdersPage() {
       <div className="p-8 flex-1 flex flex-col h-screen overflow-hidden">
         <div className="flex justify-between items-center mb-6 shrink-0">
           <div>
-            <h1 className="font-serif text-3xl font-bold">Order Management</h1>
-            <p className="text-muted-foreground mt-1">Track and manage all deliveries.</p>
+            <h1 className="font-serif text-3xl font-bold">{t('adminOrdersTitle')}</h1>
+            <p className="text-muted-foreground mt-1">{t('adminOrdersSubtitle')}</p>
           </div>
         </div>
 

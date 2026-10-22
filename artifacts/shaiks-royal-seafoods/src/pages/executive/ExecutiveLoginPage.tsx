@@ -1,3 +1,4 @@
+import { usePageContent } from '@/lib/pageContent';
 import React, { useEffect, useRef, useState } from 'react';
 import { useForm } from 'react-hook-form';
 import { zodResolver } from '@hookform/resolvers/zod';
@@ -23,6 +24,7 @@ const otpSchema = z.object({
 });
 
 export default function ExecutiveLoginPage() {
+  const t = usePageContent();
   useRequireRoleNoAuth(UserRole.executive, '/executive');
   const [, setLocation] = useLocation();
   const { setAuth } = useAuthStore();
@@ -98,7 +100,7 @@ export default function ExecutiveLoginPage() {
           <div className="mx-auto w-16 h-16 rounded-full bg-primary/10 flex items-center justify-center border border-primary/30 mb-2">
             <Truck className="h-8 w-8 text-primary" />
           </div>
-          <CardTitle className="font-serif text-3xl font-bold">Field Executive Portal</CardTitle>
+          <CardTitle className="font-serif text-3xl font-bold">{t('executiveLoginTitle')}</CardTitle>
           <CardDescription className="text-base text-muted-foreground">
             {step === 'email' ? 'Enter your registered email address' : `Enter the code sent to ${emailAddress}`}
           </CardDescription>

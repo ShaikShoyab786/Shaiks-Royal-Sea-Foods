@@ -1,6 +1,7 @@
 import React from 'react';
+import { usePageContent } from '@/lib/pageContent';
 import { Navbar } from '@/components/Navbar';
-import { useCartStore } from '@/store/useCartStore';
+import { useCartStore, itemKey } from '@/store/useCartStore';
 import { Link } from 'wouter';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent } from '@/components/ui/card';
@@ -8,7 +9,8 @@ import { Minus, Plus, Trash2, ArrowRight, ShoppingBag } from 'lucide-react';
 import { Separator } from '@/components/ui/separator';
 
 export default function CartPage() {
-  const { items, updateQuantity, removeItem, getTotal } = useCartStore();
+  const t = usePageContent();
+    const { items, updateQuantity, removeItem, getTotal } = useCartStore();
   const subtotal = getTotal();
   const estimatedDelivery = items.length > 0 ? "Calculated at checkout" : "₹0";
 
@@ -17,16 +19,16 @@ export default function CartPage() {
       <Navbar />
       
       <div className="container mx-auto px-4 py-12 flex-1">
-        <h1 className="font-serif text-4xl font-bold mb-8 text-center md:text-left">Your Royal Cart</h1>
+        <h1 className="font-serif text-4xl font-bold mb-8 text-center md:text-left">{t('cartTitle')}</h1>
         
         {items.length === 0 ? (
           <div className="flex flex-col items-center justify-center py-20 max-w-md mx-auto text-center">
             <div className="w-24 h-24 bg-card rounded-full flex items-center justify-center border border-border/50 mb-6">
               <ShoppingBag className="h-10 w-10 text-muted-foreground" />
             </div>
-            <h2 className="font-serif text-2xl font-bold mb-3">Your cart is empty</h2>
+            <h2 className="font-serif text-2xl font-bold mb-3">{t('cartEmptyTitle')}</h2>
             <p className="text-muted-foreground mb-8">
-              Explore our premium collection and add your favorite catches to the cart.
+              {t('cartEmptyText')}
             </p>
             <Link href="/products">
               <Button size="lg" className="rounded-full px-8">
@@ -38,7 +40,7 @@ export default function CartPage() {
           <div className="grid grid-cols-1 lg:grid-cols-3 gap-12">
             <div className="lg:col-span-2 space-y-6">
               {items.map((item) => (
-                <Card key={item.product.id} className="bg-card border-primary/10 overflow-hidden">
+                <Card key={itemKey(item)} className="bg-card border-primary/10 overflow-hidden">
                   <CardContent className="p-0 flex flex-col sm:flex-row">
                     <div className="w-full sm:w-40 h-40 bg-secondary/30 relative">
                       {item.product.imageUrl ? (
@@ -58,10 +60,10 @@ export default function CartPage() {
                       <div className="flex justify-between items-start mb-4">
                         <div>
                           <h3 className="font-serif text-xl font-bold mb-1">{item.product.name}</h3>
-                          <p className="text-muted-foreground text-sm">₹{item.product.pricePerKg} / KG</p>
+                          <p className="text-muted-foreground text-sm">{item.pack.label} pack · ₹{item.pack.price} each</p>
                         </div>
                         <p className="font-serif text-xl font-bold text-primary">
-                          ₹{item.product.pricePerKg * item.weightKg}
+                          ₹{item.pack.price * item.quantity}
                         </p>
                       </div>
                       
@@ -71,16 +73,16 @@ export default function CartPage() {
                             variant="ghost" 
                             size="icon" 
                             className="h-8 w-8 rounded-md hover:bg-muted"
-                            onClick={() => item.weightKg > 1 ? updateQuantity(item.product.id, item.weightKg - 1) : removeItem(item.product.id)}
+                            onClick={() => item.quantity > 1 ? updateQuantity(item.product.id, item.pack.id, item.quantity - 1) : removeItem(item.product.id, item.pack.id)}
                           >
                             <Minus className="h-4 w-4" />
                           </Button>
-                          <span className="w-10 text-center font-mono font-medium">{item.weightKg}kg</span>
+                          <span className="w-10 text-center font-mono font-medium">{item.quantity}</span>
                           <Button 
                             variant="ghost" 
                             size="icon" 
                             className="h-8 w-8 rounded-md hover:bg-muted"
-                            onClick={() => updateQuantity(item.product.id, item.weightKg + 1)}
+                            onClick={() => updateQuantity(item.product.id, item.pack.id, item.quantity + 1)}
                           >
                             <Plus className="h-4 w-4" />
                           </Button>
@@ -90,7 +92,7 @@ export default function CartPage() {
                           variant="ghost" 
                           size="sm" 
                           className="text-destructive hover:text-destructive hover:bg-destructive/10"
-                          onClick={() => removeItem(item.product.id)}
+                          onClick={() => removeItem(item.product.id, item.pack.id)}
                         >
                           <Trash2 className="h-4 w-4 mr-2" />
                           Remove
@@ -127,7 +129,7 @@ export default function CartPage() {
                   
                   <Link href="/checkout">
                     <Button size="lg" className="w-full mt-8 h-14 rounded-xl text-lg shadow-[0_0_20px_rgba(212,175,55,0.15)]">
-                      Proceed to Checkout
+                      {t('cartCheckoutLabel')}
                       <ArrowRight className="ml-2 h-5 w-5" />
                     </Button>
                   </Link>

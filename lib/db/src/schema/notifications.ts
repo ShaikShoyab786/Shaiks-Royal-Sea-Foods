@@ -40,6 +40,20 @@ export const notificationsTable = pgTable("notifications", {
   index("notifications_order_idx").on(table.orderId),
 ]);
 
+export const notificationSoundSettingsTable = pgTable("notification_sound_settings", {
+  id: serial("id").primaryKey(),
+  role: text("role").notNull(),
+  event: text("event").notNull(),
+  label: text("label").notNull(),
+  audioUrl: text("audio_url"),
+  enabled: boolean("enabled").notNull().default(true),
+  createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+  updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow().$onUpdate(() => new Date()),
+}, (table) => [
+  uniqueIndex("notification_sound_settings_role_event_idx").on(table.role, table.event),
+]);
+
 export type Notification = typeof notificationsTable.$inferSelect;
 export type NotificationPreference = typeof notificationPreferencesTable.$inferSelect;
 export type PushSubscription = typeof pushSubscriptionsTable.$inferSelect;
+export type NotificationSoundSetting = typeof notificationSoundSettingsTable.$inferSelect;

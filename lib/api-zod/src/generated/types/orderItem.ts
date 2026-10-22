@@ -12,5 +12,11 @@ export interface OrderItem {
   productName: string;
   weightKg: number;
   pricePerKg: number;
+  /** @nullable */
+  packOptionId?: string | null;
+  /** @nullable */
+  packLabel?: string | null;
+  /** @nullable */
+  unitPrice?: number | null;
   total: number;
 }

@@ -67,8 +67,10 @@ test("order workflow accepts only valid role-owned transitions and records match
     adminIds = admins.rows.map((row) => row.id);
 
     const product = await database.query(
-      `INSERT INTO products (name, description, price_per_kg, weight_kg, in_stock, category)
-       VALUES ($1, 'Temporary integration-test product', 450, 1, true, 'seafood')
+      `INSERT INTO products (name, description, price_per_kg, weight_kg, pack_options, in_stock, category)
+       VALUES ($1, 'Temporary integration-test product', 450, 1,
+         '[{"id":"test-pack","label":"1 kg","weightGrams":1000,"price":450}]'::jsonb,
+         true, 'seafood')
        RETURNING id`,
       [`Workflow test seafood ${fixtureKey}`],
     );
@@ -140,7 +142,7 @@ test("order workflow accepts only valid role-owned transitions and records match
         latitude: 16.5193,
         longitude: 80.6212,
         paymentMethod: "cod",
-        items: [{ productId, weightKg: 1 }],
+        items: [{ productId, weightKg: 1, packOptionId: "test-pack", quantity: 1 }],
       });
     }
 

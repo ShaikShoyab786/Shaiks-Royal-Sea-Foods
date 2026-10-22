@@ -1,3 +1,4 @@
+import { usePageContent } from '@/lib/pageContent';
 import React, { useState } from 'react';
 import { AdminLayout } from '@/components/AdminLayout';
 import { useRequireAuth } from '@/hooks/useAuthGuard';
@@ -12,6 +13,7 @@ import { IndianRupee, Package, PieChart as PieIcon, BarChart3, TrendingUp } from
 const COLORS = ['#D4AF37', '#10243A', '#081826', '#A8A8A8', '#FFFFFF'];
 
 export default function AdminReportsPage() {
+  const t = usePageContent();
   useRequireAuth([UserRole.admin]);
   const [date, setDate] = useState<string>(format(new Date(), 'yyyy-MM-dd'));
   
@@ -33,9 +35,9 @@ export default function AdminReportsPage() {
         <div className="flex flex-col md:flex-row justify-between items-start md:items-center mb-8 gap-4">
           <div>
             <h1 className="font-serif text-3xl font-bold flex items-center gap-3">
-              <BarChart3 className="h-8 w-8 text-primary" /> Daily Intelligence
+              <BarChart3 className="h-8 w-8 text-primary" /> {t('adminReportsTitle')}
             </h1>
-            <p className="text-muted-foreground mt-1">Financials and performance metrics.</p>
+            <p className="text-muted-foreground mt-1">{t('adminReportsSubtitle')}</p>
           </div>
           <div className="flex items-center gap-3 bg-card p-2 rounded-lg border border-border/50">
             <span className="text-sm font-medium px-2">Report Date:</span>

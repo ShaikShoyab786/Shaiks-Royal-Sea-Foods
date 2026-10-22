@@ -5,9 +5,10 @@ import {
   db,
   notificationsTable,
   notificationPreferencesTable,
+  notificationSoundSettingsTable,
   pushSubscriptionsTable,
 } from "@workspace/db";
-import { requireAuth } from "../middlewares/auth";
+import { requireAuth, requireRole } from "../middlewares/auth";
 import {
   ListMyNotificationsResponse,
   MarkNotificationReadParams,
@@ -22,6 +23,31 @@ import {
 import { getPushConfiguration } from "../lib/notifications";
 
 const router: IRouter = Router();
+
+const SOUND_EVENTS: Record<string, Array<{ event: string; label: string; defaultUrl: string }>> = {
+  admin: [{ event: "new_order", label: "New order", defaultUrl: "/audio/admin-new-order.mp3" }],
+  executive: [{ event: "assignment_offer", label: "Delivery assignment offer", defaultUrl: "/audio/executive-offer.mp3" }],
+  customer: [
+    { event: "order_update", label: "Order status update", defaultUrl: "/audio/customer-order-update.mp3" },
+    { event: "cart_added", label: "Item added to cart", defaultUrl: "/audio/cart-added.mp3" },
+    { event: "order_placed", label: "Order placed", defaultUrl: "/audio/order-placed.mp3" },
+  ],
+};
+
+function withSoundDefaults(rows: typeof notificationSoundSettingsTable.$inferSelect[]) {
+  return Object.entries(SOUND_EVENTS).flatMap(([role, events]) =>
+    events.map((entry) => {
+      const saved = rows.find((row) => row.role === role && row.event === entry.event);
+      return {
+        role,
+        event: entry.event,
+        label: saved?.label ?? entry.label,
+        audioUrl: saved?.audioUrl ?? entry.defaultUrl,
+        enabled: saved?.enabled ?? true,
+      };
+    }),
+  );
+}
 
 router.get("/notifications/me", requireAuth, async (req, res): Promise<void> => {
   const rows = await db
@@ -84,6 +110,50 @@ router.put("/notifications/preferences/me", requireAuth, async (req, res): Promi
     .returning();
   res.json(UpdateMyNotificationPreferencesResponse.parse(row));
 });
+
+router.get("/notification-sounds/me", requireAuth, async (req, res): Promise<void> => {
+  const rows = await db.select().from(notificationSoundSettingsTable);
+  res.json(withSoundDefaults(rows).filter((setting) => setting.role === req.user!.role));
+});
+
+router.get(
+  "/notification-sounds",
+  requireAuth,
+  requireRole("admin"),
+  async (_req, res): Promise<void> => {
+    const rows = await db.select().from(notificationSoundSettingsTable);
+    res.json(withSoundDefaults(rows));
+  },
+);
+
+router.put(
+  "/notification-sounds/:role/:event",
+  requireAuth,
+  requireRole("admin"),
+  async (req, res): Promise<void> => {
+    const role = String(req.params.role);
+    const event = String(req.params.event);
+    const definition = SOUND_EVENTS[role]?.find((item) => item.event === event);
+    if (!definition) {
+      res.status(400).json({ error: "Unknown notification sound" });
+      return;
+    }
+    const enabled = req.body?.enabled !== false;
+    const label = typeof req.body?.label === "string" && req.body.label.trim()
+      ? req.body.label.trim()
+      : definition.label;
+    const audioUrl = typeof req.body?.audioUrl === "string" ? req.body.audioUrl : null;
+    const [row] = await db
+      .insert(notificationSoundSettingsTable)
+      .values({ role, event, label, audioUrl, enabled })
+      .onConflictDoUpdate({
+        target: [notificationSoundSettingsTable.role, notificationSoundSettingsTable.event],
+        set: { label, audioUrl, enabled, updatedAt: new Date() },
+      })
+      .returning();
+    res.json({ ...row, audioUrl: row.audioUrl ?? definition.defaultUrl });
+  },
+);
 
 router.get("/notifications/push/config", requireAuth, (req, res): void => {
   res.json(GetPushConfigurationResponse.parse(getPushConfiguration()));
