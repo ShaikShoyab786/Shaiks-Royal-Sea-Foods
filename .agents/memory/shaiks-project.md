@@ -19,8 +19,9 @@ Customer and field-executive login uses verified email OTP through SendGrid whil
 
 ## Notification preferences
 - The user wants alerts to work in the background or when the portal is closed, with each account controlling its own notification, sound, and vibration settings.
-- **Why:** The user selected background alerts and per-account controls for admin, customer, and delivery-person roles.
-- **How to apply:** Persist preferences per account and require browser notification permission; explain that sound and vibration for background pushes depend on browser and device support.
+- The user also wants notifications enabled by default and admins to manage uploaded sound effects and event-to-sound assignments for admin, customer, and delivery-person roles.
+- **Why:** These are the requested notification defaults and centralized sound-management scope.
+- **How to apply:** Keep individual notification/sound/vibration controls per account while letting admins manage shared sound assets and assignments; explain that background sound and vibration depend on browser and device support.
 
 ## Order workflow
 - The order stays pending until the admin confirms it; delivery assignment is an offer the executive must accept, and the admin marks it packed/assigned afterward.

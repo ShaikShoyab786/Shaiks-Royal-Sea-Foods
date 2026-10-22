@@ -3,3 +3,4 @@
 - [Browser test runtime](browser-test-runtime.md) — Playwright uses the workspace Chromium binary because bundled browser downloads are not present
 - [Drizzle constraint errors](drizzle-constraint-errors.md) — PostgreSQL constraint metadata may be nested in Drizzle's error cause chain
 - [Google Maps authorization failures](google-maps-auth-failure.md) — Maps can signal key/billing failures after the script loads, so checkout fallback must listen for the auth-failure callback
+- [Admin-managed content and product options](admin-managed-content.md) — admin editing scope, custom pack sizes, and role-based sound management requirements
