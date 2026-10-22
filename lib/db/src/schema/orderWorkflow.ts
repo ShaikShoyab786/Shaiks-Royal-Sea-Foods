@@ -1,4 +1,14 @@
-import { pgEnum, pgTable, serial, integer, text, timestamp, index } from "drizzle-orm/pg-core";
+import { sql } from "drizzle-orm";
+import {
+  index,
+  integer,
+  pgEnum,
+  pgTable,
+  serial,
+  text,
+  timestamp,
+  uniqueIndex,
+} from "drizzle-orm/pg-core";
 import { usersTable } from "./users";
 import { ordersTable, orderStatusEnum } from "./orders";
 
@@ -16,6 +26,9 @@ export const orderAssignmentOffersTable = pgTable("order_assignment_offers", {
 }, (table) => [
   index("assignment_offers_order_created_idx").on(table.orderId, table.createdAt),
   index("assignment_offers_executive_status_idx").on(table.executiveId, table.status),
+  uniqueIndex("assignment_offers_one_active_per_order_idx")
+    .on(table.orderId)
+    .where(sql`${table.status} IN ('offered', 'accepted')`),
 ]);
 
 export const orderStatusHistoryTable = pgTable("order_status_history", {

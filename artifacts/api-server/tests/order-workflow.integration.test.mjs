@@ -29,12 +29,15 @@ test("order workflow accepts only valid role-owned transitions and records match
   const fixtureKey = randomUUID();
   const notificationFailureFunction = `test_order_notification_failure_${fixtureKey.replaceAll("-", "")}`;
   const notificationFailureTrigger = `${notificationFailureFunction}_trigger`;
+  const offerRaceFunction = `test_order_offer_race_${fixtureKey.replaceAll("-", "")}`;
+  const offerRaceTrigger = `${offerRaceFunction}_trigger`;
   const userIds = {};
   let adminIds = [];
   let productId;
   let timeslotId;
   let notificationFailureOrderId;
   let notificationFailureTriggerInstalled = false;
+  let offerRaceTriggerInstalled = false;
   let server;
 
   try {
@@ -42,6 +45,7 @@ test("order workflow accepts only valid role-owned transitions and records match
       ["customer", "customer"],
       ["otherCustomer", "customer"],
       ["admin", "admin"],
+      ["adminB", "admin"],
       ["executiveA", "executive"],
       ["executiveB", "executive"],
     ]) {
@@ -94,7 +98,7 @@ test("order workflow accepts only valid role-owned transitions and records match
             userId,
             role: key.includes("executive")
               ? "executive"
-              : key === "admin"
+              : key.startsWith("admin")
                 ? "admin"
                 : "customer",
           },
@@ -158,6 +162,15 @@ test("order workflow accepts only valid role-owned transitions and records match
       return result.rows.sort(
         (a, b) => a.userId - b.userId || a.type.localeCompare(b.type),
       );
+    }
+
+    async function assignmentOffers(orderId) {
+      const result = await database.query(
+        `SELECT id, executive_id AS "executiveId", status
+         FROM order_assignment_offers WHERE order_id = $1 ORDER BY id`,
+        [orderId],
+      );
+      return result.rows;
     }
 
     const adminNotifications = (type) =>
@@ -658,6 +671,124 @@ test("order workflow accepts only valid role-owned transitions and records match
     );
     assert.equal(otherCustomerRead.status, 403);
 
+    const concurrentOrder = await createOrder();
+    assert.equal(
+      concurrentOrder.status,
+      201,
+      JSON.stringify(concurrentOrder.body),
+    );
+    const concurrentOrderId = concurrentOrder.body.id;
+    const concurrentConfirmation = await request(
+      "admin",
+      "PATCH",
+      `/orders/${concurrentOrderId}/status`,
+      { status: "confirmed" },
+    );
+    assert.equal(
+      concurrentConfirmation.status,
+      200,
+      JSON.stringify(concurrentConfirmation.body),
+    );
+    const notificationsBeforeConcurrentOffers =
+      await notifications(concurrentOrderId);
+    await database.query(`
+      CREATE FUNCTION "${offerRaceFunction}"() RETURNS trigger AS $body$
+      BEGIN
+        IF NEW.order_id = ${concurrentOrderId} THEN
+          PERFORM pg_sleep(0.25);
+        END IF;
+        RETURN NEW;
+      END;
+      $body$ LANGUAGE plpgsql
+    `);
+    await database.query(`
+      CREATE TRIGGER "${offerRaceTrigger}"
+      BEFORE INSERT ON order_assignment_offers
+      FOR EACH ROW EXECUTE FUNCTION "${offerRaceFunction}"()
+    `);
+    offerRaceTriggerInstalled = true;
+    const concurrentOfferRequests = await Promise.all([
+      request(
+        "admin",
+        "POST",
+        `/orders/${concurrentOrderId}/assignment-offers`,
+        { executiveId: userIds.executiveA },
+      ),
+      request(
+        "adminB",
+        "POST",
+        `/orders/${concurrentOrderId}/assignment-offers`,
+        { executiveId: userIds.executiveB },
+      ),
+    ]);
+    await database.query(
+      `DROP TRIGGER "${offerRaceTrigger}" ON order_assignment_offers`,
+    );
+    await database.query(`DROP FUNCTION "${offerRaceFunction}"()`);
+    offerRaceTriggerInstalled = false;
+    const winningResponses = concurrentOfferRequests.filter(
+      (response) => response.status === 201,
+    );
+    const losingResponses = concurrentOfferRequests.filter(
+      (response) => response.status === 409,
+    );
+    assert.equal(
+      winningResponses.length,
+      1,
+      JSON.stringify(concurrentOfferRequests),
+    );
+    assert.equal(
+      losingResponses.length,
+      1,
+      JSON.stringify(concurrentOfferRequests),
+    );
+
+    const concurrentOffers = await assignmentOffers(concurrentOrderId);
+    assert.equal(concurrentOffers.length, 1);
+    assert.equal(
+      concurrentOffers.filter(({ status }) =>
+        ["offered", "accepted"].includes(status),
+      ).length,
+      1,
+    );
+    const expectedConcurrentNotifications = [
+      ...notificationsBeforeConcurrentOffers,
+      {
+        userId: winningResponses[0].body.executiveId,
+        type: "assignment_offer",
+      },
+    ];
+    assert.deepEqual(
+      await notifications(concurrentOrderId),
+      [...expectedConcurrentNotifications].sort(
+        (a, b) => a.userId - b.userId || a.type.localeCompare(b.type),
+      ),
+    );
+    await assert.rejects(
+      database.query(
+        `INSERT INTO order_assignment_offers
+           (order_id, executive_id, offered_by_id, status)
+         VALUES ($1, $2, $3, 'offered')`,
+        [
+          concurrentOrderId,
+          winningResponses[0].body.executiveId === userIds.executiveA
+            ? userIds.executiveB
+            : userIds.executiveA,
+          userIds.admin,
+        ],
+      ),
+      (error) =>
+        error.code === "23505" &&
+        error.constraint === "assignment_offers_one_active_per_order_idx",
+    );
+    assert.equal((await assignmentOffers(concurrentOrderId)).length, 1);
+    assert.deepEqual(
+      await notifications(concurrentOrderId),
+      [...expectedConcurrentNotifications].sort(
+        (a, b) => a.userId - b.userId || a.type.localeCompare(b.type),
+      ),
+    );
+
     const pendingCancellation = await createOrder();
     assert.equal(
       pendingCancellation.status,
@@ -750,6 +881,12 @@ test("order workflow accepts only valid role-owned transitions and records match
       await database.query(
         `DROP FUNCTION IF EXISTS "${notificationFailureFunction}"()`,
       );
+    }
+    if (offerRaceTriggerInstalled) {
+      await database.query(
+        `DROP TRIGGER IF EXISTS "${offerRaceTrigger}" ON order_assignment_offers`,
+      );
+      await database.query(`DROP FUNCTION IF EXISTS "${offerRaceFunction}"()`);
     }
     if (Object.keys(userIds).length > 0) {
       const orders = await database.query(

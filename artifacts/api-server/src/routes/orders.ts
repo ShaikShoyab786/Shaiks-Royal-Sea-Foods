@@ -63,6 +63,25 @@ const toAssignmentOffer = (row: {
   executiveName: row.executiveName,
 });
 
+function isActiveOfferConflict(error: unknown): boolean {
+  let cause = error;
+  while (typeof cause === "object" && cause !== null) {
+    const databaseError = cause as {
+      code?: unknown;
+      constraint?: unknown;
+      cause?: unknown;
+    };
+    if (
+      databaseError.code === "23505" &&
+      databaseError.constraint === "assignment_offers_one_active_per_order_idx"
+    ) {
+      return true;
+    }
+    cause = databaseError.cause;
+  }
+  return false;
+}
+
 async function recordStatusChange(
   executor: Pick<typeof db, "insert">,
   orderId: number,
@@ -482,14 +501,24 @@ router.post(
       });
       return;
     }
-    const [offer] = await db
-      .insert(orderAssignmentOffersTable)
-      .values({
-        orderId: order.id,
-        executiveId: executive.id,
-        offeredById: req.user!.userId,
-      })
-      .returning();
+    let offer: typeof orderAssignmentOffersTable.$inferSelect;
+    try {
+      [offer] = await db
+        .insert(orderAssignmentOffersTable)
+        .values({
+          orderId: order.id,
+          executiveId: executive.id,
+          offeredById: req.user!.userId,
+        })
+        .returning();
+    } catch (error) {
+      if (!isActiveOfferConflict(error)) throw error;
+      res.status(409).json({
+        error:
+          "A delivery offer is already awaiting a response or admin confirmation",
+      });
+      return;
+    }
     await notifyUsers([executive.id], {
       orderId: order.id,
       type: "assignment_offer",
