@@ -6,10 +6,35 @@ type GoogleMaps = any;
 
 const GOOGLE_MAPS_API_KEY = import.meta.env.VITE_GOOGLE_MAPS_API_KEY as string | undefined;
 let googleMapsPromise: Promise<GoogleMaps> | null = null;
+let authFailureHookInstalled = false;
+let googleMapsAuthorizationFailed = false;
+const authFailureListeners = new Set<() => void>();
+
+function subscribeToGoogleMapsAuthFailure(listener: () => void) {
+  authFailureListeners.add(listener);
+  if (!authFailureHookInstalled && typeof window !== 'undefined') {
+    const mapsWindow = window as Window & { gm_authFailure?: () => void };
+    const existingHandler = mapsWindow.gm_authFailure;
+    mapsWindow.gm_authFailure = () => {
+      googleMapsAuthorizationFailed = true;
+      for (const authFailureListener of [...authFailureListeners]) {
+        authFailureListener();
+      }
+      existingHandler?.();
+    };
+    authFailureHookInstalled = true;
+  }
+
+  return () => authFailureListeners.delete(listener);
+}
 
 function loadGoogleMaps(): Promise<GoogleMaps> {
   if (typeof window === 'undefined') {
     return Promise.reject(new Error('Google Maps is only available in a browser'));
+  }
+
+  if (googleMapsAuthorizationFailed) {
+    return Promise.reject(new Error('Google Maps authorization failed'));
   }
 
   const existingGoogle = (window as any).google;
@@ -102,10 +127,22 @@ export function MapPicker({ lat, lng, onChange, onAvailabilityChange }: Props) {
 
   useEffect(() => {
     let cancelled = false;
+    const handleAuthFailure = () => {
+      if (cancelled) return;
+      setSearching(false);
+      setMapError('Google Maps authorization failed');
+      onAvailabilityChange?.(true);
+    };
+    const unsubscribeFromAuthFailure =
+      subscribeToGoogleMapsAuthFailure(handleAuthFailure);
 
     loadGoogleMaps()
       .then((maps) => {
         if (cancelled || !mapElementRef.current) return;
+        if (googleMapsAuthorizationFailed) {
+          handleAuthFailure();
+          return;
+        }
 
         const map = new maps.Map(mapElementRef.current, {
           center: { lat, lng },
@@ -183,6 +220,7 @@ export function MapPicker({ lat, lng, onChange, onAvailabilityChange }: Props) {
 
     return () => {
       cancelled = true;
+      unsubscribeFromAuthFailure();
       if (mapRef.current) mapsCleanup(mapRef.current);
       mapRef.current = null;
       markerRef.current = null;
@@ -212,7 +250,10 @@ export function MapPicker({ lat, lng, onChange, onAvailabilityChange }: Props) {
       </div>
 
       <div className="relative h-72 overflow-hidden rounded-xl border border-primary/25 bg-secondary/20 sm:h-80">
-        <div ref={mapElementRef} className="h-full w-full" />
+        <div
+          ref={mapElementRef}
+          className={mapError ? 'hidden' : 'h-full w-full'}
+        />
         {searching && !mapError && (
           <div className="absolute inset-0 flex items-center justify-center bg-background/80 backdrop-blur-sm">
             <div className="flex items-center gap-2 text-sm text-muted-foreground">

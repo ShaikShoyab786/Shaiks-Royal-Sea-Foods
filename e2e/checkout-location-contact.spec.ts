@@ -367,6 +367,41 @@ test.describe('checkout location and contact contract', () => {
     });
   });
 
+  test('shows the manual-location fallback when the Maps script loads but authorization fails', async ({ page }) => {
+    const state: MockState = { orders: [], profileUpdates: [] };
+    const customerWithoutLocation: CheckoutProfile = {
+      ...profile,
+      defaultAddress: '',
+      defaultLatitude: null,
+      defaultLongitude: null,
+    };
+    await installApiMocks(page, state, customerWithoutLocation);
+    await openCheckout(page, 'working', customerWithoutLocation);
+
+    await page.evaluate(() => {
+      (window as any).gm_authFailure?.();
+    });
+    await expect(page.getByText('Map unavailable right now')).toBeVisible();
+    await expect(page.getByText('Confirm your location without the map')).toBeVisible();
+    await expect(page.getByRole('button', { name: 'Place Royal Order' })).toBeDisabled();
+
+    await page.locator('textarea').fill('Manual address while Maps authorization is unavailable');
+    await page.getByTestId('input-manual-delivery-latitude').fill('16.5062');
+    await page.getByTestId('input-manual-delivery-longitude').fill('80.648');
+    await page.getByTestId('button-confirm-manual-location').click();
+    await expect(page.getByText('Delivery location ready')).toBeVisible();
+
+    await selectTomorrowAndTimeslot(page);
+    await page.getByRole('button', { name: 'Place Royal Order' }).click();
+    await expect(page).toHaveURL(/\/orders\/501$/);
+    expect(state.orders).toHaveLength(1);
+    expect(state.orders[0]).toMatchObject({
+      latitude: 16.5062,
+      longitude: 80.648,
+      deliveryAddress: 'Manual address while Maps authorization is unavailable',
+    });
+  });
+
   test('places orders with GPS coordinates when Maps is unavailable', async ({ page }) => {
     const state: MockState = { orders: [], profileUpdates: [] };
     const customerWithoutCoordinates: CheckoutProfile = {
