@@ -21,17 +21,22 @@ export function PageTextSettings({ groups }: { groups?: string[] }) {
   const files = useRef<Partial<Record<PageKey, HTMLInputElement | null>>>({});
   useEffect(() => { if (data) setF(mergePageContent(data)); }, [data]);
 
-  const save = async (next = f) => {
-    try { await update.mutateAsync({ value: next, token: token || '' }); toast.success('Page content saved'); }
-    catch (e: any) { toast.error(e.message || 'Save failed'); }
+  const save = async (next = f): Promise<boolean> => {
+    try {
+      await update.mutateAsync({ value: next, token: token || '' });
+      toast.success('Page content saved');
+      return true;
+    } catch (e: any) {
+      toast.error(e.message || 'Save failed');
+      return false;
+    }
   };
   const upload = async (key: PageKey, file: File) => {
     setBusy(key);
     try {
       const url = await uploadContentImage('page_content', PAGE_KEYS.indexOf(key), file, token || '');
       const next = { ...f, [key]: url };
-      setF(next);
-      await save(next);
+      if (await save(next)) setF(next);
     } catch (e: any) { toast.error(e.message || 'Image upload failed'); } finally { setBusy(null); }
   };
   const field = 'bg-background/50 border-primary/20 focus:border-primary/50';
@@ -61,7 +66,7 @@ export function PageTextSettings({ groups }: { groups?: string[] }) {
                 {kind === 'area' && <Textarea className={`${field} resize-none`} rows={2} value={f[k]} data-testid={`input-content-${k}`} onChange={e => setF({ ...f, [k]: e.target.value })} />}
                 {kind === 'image' && (
                   <div className="flex items-center gap-3">
-                    {f[k] ? <img src={f[k]} alt={def.label} className="h-14 w-24 rounded-md object-cover border border-border/50" /> : <span className="text-xs text-muted-foreground">Using built-in image</span>}
+                    {f[k] ? <img src={f[k]} alt={def.label} data-testid={`preview-content-${k}`} className="h-14 w-24 rounded-md object-cover border border-border/50" /> : <span className="text-xs text-muted-foreground">Using built-in image</span>}
                     <Button type="button" size="sm" variant="outline" className="gap-1.5 border-primary/30 text-primary" disabled={busy === k} onClick={() => files.current[k]?.click()} data-testid={`button-upload-${k}`}>
                       {busy === k ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <Upload className="h-3.5 w-3.5" />} Upload
                     </Button>

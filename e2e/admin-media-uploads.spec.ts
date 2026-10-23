@@ -9,6 +9,8 @@ const admin = {
 };
 
 const mediaId = 'b19f112a-79cb-4f42-b07b-678c2c58b511';
+const previousImageUrl = '/api/storage/objects/uploads/previous-admin-dashboard.png';
+const previousSoundUrl = '/api/storage/objects/uploads/previous-admin-new-order.mp3';
 const imageBytes = Buffer.from(
   'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+j2l8AAAAASUVORK5CYII=',
   'base64',
@@ -21,12 +23,16 @@ type MediaUpload = {
   uploadedBytes?: Buffer;
 };
 
-async function installMediaMocks(page: Page) {
+type MediaFailure = 'signed-url' | 'direct-upload' | 'image-save' | 'sound-save';
+
+async function installMediaMocks(page: Page, failure?: MediaFailure) {
   const state = {
     uploads: [] as MediaUpload[],
-    pageContent: {} as Record<string, unknown>,
-    savedSound: null as Record<string, unknown> | null,
+    pageContent: { adminDashboardImage: previousImageUrl } as Record<string, unknown>,
+    savedSound: { audioUrl: previousSoundUrl, enabled: true } as Record<string, unknown> | null,
     retrievedMedia: [] as string[],
+    attemptedPageContent: null as Record<string, unknown> | null,
+    attemptedSound: null as Record<string, unknown> | null,
   };
 
   await page.addInitScript((user) => {
@@ -42,6 +48,10 @@ async function installMediaMocks(page: Page) {
       return;
     }
     state.uploads[index].uploadedBytes = request.postDataBuffer() ?? Buffer.alloc(0);
+    if (failure === 'direct-upload') {
+      await route.fulfill({ status: 500, body: 'Storage upload failed' });
+      return;
+    }
     await route.fulfill({ status: 200 });
   });
 
@@ -52,6 +62,10 @@ async function installMediaMocks(page: Page) {
     if (url.pathname.endsWith('/storage/uploads/request-url') && request.method() === 'POST') {
       const metadata = request.postDataJSON() as Omit<MediaUpload, 'uploadedBytes'>;
       state.uploads.push(metadata);
+      if (failure === 'signed-url') {
+        await route.fulfill({ status: 503, json: { error: 'Could not get a secure upload URL' } });
+        return;
+      }
       const uploadIndex = state.uploads.length - 1;
       const id = `b19f112a-79cb-4f42-b07c-${String(uploadIndex + 1).padStart(12, '0')}`;
       await route.fulfill({
@@ -70,6 +84,11 @@ async function installMediaMocks(page: Page) {
     }
     if (url.pathname.endsWith('/content/page_content') && request.method() === 'PUT') {
       const body = request.postDataJSON() as { value: Record<string, unknown> };
+      state.attemptedPageContent = body.value;
+      if (failure === 'image-save') {
+        await route.fulfill({ status: 500, json: { error: 'Could not save page content' } });
+        return;
+      }
       state.pageContent = body.value;
       await route.fulfill({ json: { key: 'page_content', value: body.value } });
       return;
@@ -99,7 +118,12 @@ async function installMediaMocks(page: Page) {
       return;
     }
     if (url.pathname.endsWith('/notification-sounds/admin/new_order') && request.method() === 'PUT') {
-      state.savedSound = request.postDataJSON() as Record<string, unknown>;
+      state.attemptedSound = request.postDataJSON() as Record<string, unknown>;
+      if (failure === 'sound-save') {
+        await route.fulfill({ status: 500, json: { error: 'Could not save this sound setting' } });
+        return;
+      }
+      state.savedSound = state.attemptedSound;
       await route.fulfill({
         json: { role: 'admin', event: 'new_order', ...state.savedSound },
       });
@@ -176,4 +200,83 @@ test('admin image and sound uploads use direct storage and retain the selected U
   expect(state.uploads[1].uploadedBytes).toEqual(Buffer.from('ID3-sound-regression'));
   expect(state.savedSound).toMatchObject({ audioUrl: expectedSoundUrl, enabled: true });
   await expect(page.getByTestId('row-sound-admin.new_order')).toContainText('Custom sound set');
+});
+
+async function chooseImageReplacement(page: Page, name = 'replacement.png') {
+  const chooserPromise = page.waitForEvent('filechooser');
+  await page.getByTestId('button-upload-adminDashboardImage').click();
+  const chooser = await chooserPromise;
+  await chooser.setFiles({ name, mimeType: 'image/png', buffer: imageBytes });
+}
+
+async function chooseSoundReplacement(page: Page) {
+  const chooserPromise = page.waitForEvent('filechooser');
+  await page.getByTestId('button-upload-admin.new_order').click();
+  const chooser = await chooserPromise;
+  await chooser.setFiles({
+    name: 'replacement.mp3',
+    mimeType: 'audio/mpeg',
+    buffer: Buffer.from('ID3-replacement-sound'),
+  });
+}
+
+async function expectUploadFailure(page: Page) {
+  await expect(page.locator('[data-sonner-toast][data-type="error"]').first()).toBeVisible();
+  await expect(page.locator('[data-sonner-toast][data-type="success"]')).toHaveCount(0);
+}
+
+test('failed signed-URL request keeps the saved page image selected', async ({ page }) => {
+  const state = await installMediaMocks(page, 'signed-url');
+  await page.goto('/admin/settings');
+  await expect(page.getByRole('heading', { name: 'Site Settings' })).toBeVisible();
+
+  await chooseImageReplacement(page);
+
+  await expectUploadFailure(page);
+  await expect(page.getByTestId('preview-content-adminDashboardImage')).toHaveAttribute('src', previousImageUrl);
+  expect(state.pageContent.adminDashboardImage).toBe(previousImageUrl);
+  expect(state.attemptedPageContent).toBeNull();
+});
+
+test('failed direct storage upload keeps the saved sound selected', async ({ page }) => {
+  const state = await installMediaMocks(page, 'direct-upload');
+  await page.goto('/admin/settings');
+  await expect(page.getByRole('heading', { name: 'Site Settings' })).toBeVisible();
+
+  await chooseSoundReplacement(page);
+
+  await expectUploadFailure(page);
+  await expect(page.getByTestId('row-sound-admin.new_order')).toContainText('Custom sound set');
+  await expect(page.getByTestId('button-play-admin.new_order')).toBeVisible();
+  expect(state.savedSound?.audioUrl).toBe(previousSoundUrl);
+  expect(state.attemptedSound).toBeNull();
+});
+
+test('failed image settings save keeps the previous image selected and persisted', async ({ page }) => {
+  const state = await installMediaMocks(page, 'image-save');
+  await page.goto('/admin/settings');
+  await expect(page.getByRole('heading', { name: 'Site Settings' })).toBeVisible();
+
+  await chooseImageReplacement(page);
+
+  await expectUploadFailure(page);
+  await expect(page.getByTestId('preview-content-adminDashboardImage')).toHaveAttribute('src', previousImageUrl);
+  expect(state.attemptedPageContent?.adminDashboardImage).toMatch(/^\/api\/storage\/objects\/uploads\//);
+  expect(state.attemptedPageContent?.adminDashboardImage).not.toBe(previousImageUrl);
+  expect(state.pageContent.adminDashboardImage).toBe(previousImageUrl);
+});
+
+test('failed sound settings save keeps the previous sound selected and persisted', async ({ page }) => {
+  const state = await installMediaMocks(page, 'sound-save');
+  await page.goto('/admin/settings');
+  await expect(page.getByRole('heading', { name: 'Site Settings' })).toBeVisible();
+
+  await chooseSoundReplacement(page);
+
+  await expectUploadFailure(page);
+  await expect(page.getByTestId('row-sound-admin.new_order')).toContainText('Custom sound set');
+  await expect(page.getByTestId('button-play-admin.new_order')).toBeVisible();
+  expect(state.attemptedSound?.audioUrl).toMatch(/^\/api\/storage\/objects\/uploads\//);
+  expect(state.attemptedSound?.audioUrl).not.toBe(previousSoundUrl);
+  expect(state.savedSound?.audioUrl).toBe(previousSoundUrl);
 });
