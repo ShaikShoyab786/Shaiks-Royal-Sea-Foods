@@ -7,22 +7,27 @@ import ordersRouter from "./orders";
 import executivesRouter from "./executives";
 import reportsRouter from "./reports";
 import uploadRouter from "./upload";
-import storageRouter from "./storage";
 import contentRouter from "./content";
 import notificationsRouter from "./notifications";
+import type { MediaStorageService } from "./storage";
+import { createStorageRouter } from "./storage";
 
-const router = Router();
+export function createRoutes(storage?: MediaStorageService) {
+  const router = Router();
 
-router.use(healthRouter);
-router.use(authRouter);
-router.use(productsRouter);
-router.use(timeslotsRouter);
-router.use(ordersRouter);
-router.use(executivesRouter);
-router.use(reportsRouter);
-router.use(storageRouter);
-router.use(uploadRouter);
-router.use(contentRouter);
-router.use(notificationsRouter);
+  router.use(healthRouter);
+  router.use(authRouter);
+  router.use(productsRouter);
+  router.use(timeslotsRouter);
+  router.use(ordersRouter);
+  router.use(executivesRouter);
+  router.use(reportsRouter);
+  router.use(createStorageRouter(storage));
+  router.use(uploadRouter);
+  router.use(contentRouter);
+  router.use(notificationsRouter);
 
-export default router;
+  return router;
+}
+
+export default createRoutes();
