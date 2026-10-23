@@ -8,11 +8,16 @@ import {
 import { useAuthStore } from "@/store/useAuthStore";
 import { getMySounds, playConfiguredSound, setSoundEnabledStorage } from "@/lib/sounds";
 
-function eventFor(type: string, role?: string) {
+function eventFor(type: string, role?: string): string | null {
   const t = (type || "").toLowerCase();
-  if (role === "admin") return "new_order";
-  if (role === "executive") return "assignment_offer";
-  return "order_update";
+  if (role === "admin") return t === "order_placed" ? "new_order" : null;
+  if (role === "executive") return t === "assignment_offer" ? "assignment_offer" : null;
+  if (role !== "customer") return null;
+  if (t === "order_placed") return "order_placed";
+  if (["order_confirmed", "order_packed", "order_assigned", "out_for_delivery", "delivered", "cancelled", "customer_cancelled"].includes(t)) {
+    return "order_update";
+  }
+  return null;
 }
 
 let alertAudioContext: AudioContext | null = null;
@@ -67,7 +72,7 @@ export function NotificationRuntime() {
   }, [preferences]);
 
   useEffect(() => {
-    if (user) void getMySounds(token, true);
+    if (user) void getMySounds(token, user.role, true);
   }, [user, token]);
 
   useEffect(() => {
@@ -84,7 +89,12 @@ export function NotificationRuntime() {
     if (!preferences?.notificationsEnabled) return;
     for (const item of newUnread) {
       if (preferences.soundEnabled) {
-        void playConfiguredSound(eventFor(item.type, user?.role), token).then((ok) => { if (!ok) playAlertTone(); });
+        const event = eventFor(item.type, user?.role);
+        if (event) {
+          void playConfiguredSound(event, token, user?.role ?? null).then((ok) => { if (!ok) playAlertTone(); });
+        } else {
+          playAlertTone();
+        }
       }
       if (preferences.vibrationEnabled && "vibrate" in navigator) {
         navigator.vibrate([160, 80, 160]);

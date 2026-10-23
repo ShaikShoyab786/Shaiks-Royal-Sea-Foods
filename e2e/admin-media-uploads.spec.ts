@@ -30,6 +30,11 @@ async function installMediaMocks(page: Page, failure?: MediaFailure) {
     uploads: [] as MediaUpload[],
     pageContent: { adminDashboardImage: previousImageUrl } as Record<string, unknown>,
     savedSound: { audioUrl: previousSoundUrl, enabled: true } as Record<string, unknown> | null,
+    savedSounds: {
+      'admin.new_order': { role: 'admin', event: 'new_order', audioUrl: previousSoundUrl, enabled: true },
+      'customer.order_placed': { role: 'customer', event: 'order_placed', audioUrl: '/audio/order-placed.mp3', enabled: true },
+      'executive.assignment_offer': { role: 'executive', event: 'assignment_offer', audioUrl: '/audio/executive-offer.mp3', enabled: true },
+    } as Record<string, Record<string, unknown>>,
     retrievedMedia: [] as string[],
     attemptedPageContent: null as Record<string, unknown> | null,
     attemptedSound: null as Record<string, unknown> | null,
@@ -106,26 +111,25 @@ async function installMediaMocks(page: Page, failure?: MediaFailure) {
     }
 
     if (url.pathname.endsWith('/notification-sounds') && request.method() === 'GET') {
-      await route.fulfill({
-        json: [{
-          role: 'admin',
-          event: 'new_order',
-          label: 'New order',
-          audioUrl: state.savedSound?.audioUrl ?? '/audio/admin-new-order.mp3',
-          enabled: true,
-        }],
-      });
+      await route.fulfill({ json: Object.values(state.savedSounds) });
       return;
     }
-    if (url.pathname.endsWith('/notification-sounds/admin/new_order') && request.method() === 'PUT') {
+    const soundSetting = url.pathname.match(/\/notification-sounds\/(admin|customer|executive)\/([^/]+)$/);
+    if (soundSetting && request.method() === 'PUT') {
+      const [, role, event] = soundSetting;
       state.attemptedSound = request.postDataJSON() as Record<string, unknown>;
       if (failure === 'sound-save') {
         await route.fulfill({ status: 500, json: { error: 'Could not save this sound setting' } });
         return;
       }
       state.savedSound = state.attemptedSound;
+      state.savedSounds[`${role}.${event}`] = {
+        role,
+        event,
+        ...state.attemptedSound,
+      };
       await route.fulfill({
-        json: { role: 'admin', event: 'new_order', ...state.savedSound },
+        json: { role, event, ...state.savedSound },
       });
       return;
     }
@@ -180,26 +184,36 @@ test('admin image and sound uploads use direct storage and retain the selected U
   expect(state.uploads[0].uploadedBytes).toEqual(imageBytes);
   await expect.poll(() => state.retrievedMedia.length).toBeGreaterThan(0);
 
-  const soundChooserPromise = page.waitForEvent('filechooser');
-  await page.getByTestId('button-upload-admin.new_order').click();
-  const soundChooser = await soundChooserPromise;
-  await soundChooser.setFiles({
-    name: 'new-order.mp3',
-    mimeType: 'audio/mpeg',
-    buffer: Buffer.from('ID3-sound-regression'),
-  });
+  const roleSounds = [
+    { role: 'admin', event: 'new_order', name: 'new-order.mp3' },
+    { role: 'customer', event: 'order_placed', name: 'customer-order-placed.mp3' },
+    { role: 'executive', event: 'assignment_offer', name: 'executive-assignment.mp3' },
+  ];
+  for (const [index, sound] of roleSounds.entries()) {
+    const bytes = Buffer.from(`ID3-${sound.role}-${sound.event}`);
+    const chooserPromise = page.waitForEvent('filechooser');
+    await page.getByTestId(`button-upload-${sound.role}.${sound.event}`).click();
+    const chooser = await chooserPromise;
+    await chooser.setFiles({ name: sound.name, mimeType: 'audio/mpeg', buffer: bytes });
 
-  await expect.poll(() => state.uploads.length).toBe(2);
-  const expectedSoundUrl = '/api/storage/objects/uploads/b19f112a-79cb-4f42-b07c-000000000002';
-  await expect.poll(() => state.savedSound?.audioUrl).toBe(expectedSoundUrl);
-  expect(state.uploads[1]).toMatchObject({
-    name: 'new-order.mp3',
-    contentType: 'audio/mpeg',
-    size: Buffer.byteLength('ID3-sound-regression'),
-  });
-  expect(state.uploads[1].uploadedBytes).toEqual(Buffer.from('ID3-sound-regression'));
-  expect(state.savedSound).toMatchObject({ audioUrl: expectedSoundUrl, enabled: true });
-  await expect(page.getByTestId('row-sound-admin.new_order')).toContainText('Custom sound set');
+    const uploadIndex = index + 1;
+    await expect.poll(() => state.uploads.length).toBe(uploadIndex + 1);
+    const expectedSoundUrl = `/api/storage/objects/uploads/b19f112a-79cb-4f42-b07c-${String(uploadIndex + 1).padStart(12, '0')}`;
+    await expect.poll(() => state.savedSounds[`${sound.role}.${sound.event}`]?.audioUrl).toBe(expectedSoundUrl);
+    expect(state.uploads[uploadIndex]).toMatchObject({
+      name: sound.name,
+      contentType: 'audio/mpeg',
+      size: bytes.length,
+    });
+    expect(state.uploads[uploadIndex].uploadedBytes).toEqual(bytes);
+    expect(state.savedSounds[`${sound.role}.${sound.event}`]).toMatchObject({
+      role: sound.role,
+      event: sound.event,
+      audioUrl: expectedSoundUrl,
+      enabled: true,
+    });
+    await expect(page.getByTestId(`row-sound-${sound.role}.${sound.event}`)).toContainText('Custom sound set');
+  }
 });
 
 async function chooseImageReplacement(page: Page, name = 'replacement.png') {

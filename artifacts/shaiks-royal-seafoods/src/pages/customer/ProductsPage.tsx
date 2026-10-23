@@ -22,7 +22,7 @@ export default function ProductsPage() {
   const [heroIn, setHeroIn] = useState(false);
   const heroImgRef = useRef<HTMLImageElement>(null);
 
-  const { token } = useAuthStore();
+  const { token, user } = useAuthStore();
   const [selected, setSelected] = useState<Record<number, string>>({});
   const packFor = (product: any) => {
     const packs = getPacks(product);
@@ -35,7 +35,7 @@ export default function ProductsPage() {
     const pack = packFor(product);
     addItem(product, pack, 1);
     showCartToast({ productName: `${product.name} (${pack.label})`, navigate });
-    if (soundEnabledFromStorage()) void playConfiguredSound('cart_added', token);
+    if (soundEnabledFromStorage()) void playConfiguredSound('cart_added', token, user?.role ?? null);
   };
   const handleIncrement = (product: any) => {
     const pack = packFor(product);

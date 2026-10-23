@@ -238,7 +238,8 @@ export default function CheckoutPage() {
     createOrderMutation.mutate({ data: orderData }, {
       onSuccess: (res) => {
         clearCart();
-        if (soundEnabledFromStorage()) void playConfiguredSound('order_placed', useAuthStore.getState().token);
+        const auth = useAuthStore.getState();
+        if (soundEnabledFromStorage()) void playConfiguredSound('order_placed', auth.token, auth.user?.role ?? null);
         toast.success('Order placed successfully!');
         setLocation(`/orders/${res.id}`);
       },

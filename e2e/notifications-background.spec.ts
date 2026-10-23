@@ -21,13 +21,18 @@ function makeUser(role: Role) {
   };
 }
 
-async function installNotificationMocks(page: Page, role: Role) {
+async function installNotificationMocks(
+  page: Page,
+  role: Role,
+  soundSettings: Array<{ role: Role; event: string; audioUrl: string; enabled?: boolean }> = [],
+) {
   const state = {
     preferences: { ...initialPreferences },
     savedSubscriptions: [] as Array<Record<string, unknown>>,
     deletedSubscriptions: [] as Array<Record<string, unknown>>,
     notificationRows: [] as Array<Record<string, unknown>>,
     notificationListReads: 0,
+    soundSettingsReads: 0,
     permissionRequests: 0,
     registeredPaths: [] as string[],
     unsubscribed: 0,
@@ -43,7 +48,7 @@ async function installNotificationMocks(page: Page, role: Role) {
       unsubscribed: 0,
       registration: null as null | { pushManager: typeof pushManager },
     };
-    const alertState = { oscillatorStarts: 0, vibrations: [] as number[][] };
+    const alertState = { oscillatorStarts: 0, vibrations: [] as number[][], audioSources: [] as string[] };
     class MockAudioContext {
       currentTime = 0;
       state = 'running';
@@ -73,6 +78,19 @@ async function installNotificationMocks(page: Page, role: Role) {
     Object.defineProperty(window, 'AudioContext', {
       configurable: true,
       value: MockAudioContext,
+    });
+    class MockAudio {
+      src: string;
+      volume = 1;
+      constructor(src: string) { this.src = src; }
+      play() {
+        alertState.audioSources.push(this.src);
+        return Promise.resolve();
+      }
+    }
+    Object.defineProperty(window, 'Audio', {
+      configurable: true,
+      value: MockAudio,
     });
     Object.defineProperty(navigator, 'vibrate', {
       configurable: true,
@@ -155,6 +173,12 @@ async function installNotificationMocks(page: Page, role: Role) {
     if (url.pathname.endsWith('/notifications/me')) {
       state.notificationListReads += 1;
       await route.fulfill({ json: state.notificationRows });
+      return;
+    }
+
+    if (url.pathname.endsWith('/notification-sounds/me')) {
+      state.soundSettingsReads += 1;
+      await route.fulfill({ json: soundSettings });
       return;
     }
 
@@ -294,6 +318,86 @@ test('in-app alerts respect sound, vibration, and notification preferences', asy
   await waitForListRefresh();
   expect(await getAlertState()).toEqual(alertStateBeforeDisabledItem);
 });
+
+const roleSoundCases: Array<{ role: Role; event: string; type: string; url: string }> = [
+  { role: 'admin', event: 'new_order', type: 'order_placed', url: '/custom/admin-new-order.mp3' },
+  { role: 'customer', event: 'order_placed', type: 'order_placed', url: '/custom/customer-order-placed.mp3' },
+  { role: 'customer', event: 'order_update', type: 'order_packed', url: '/custom/customer-order-update.mp3' },
+  { role: 'executive', event: 'assignment_offer', type: 'assignment_offer', url: '/custom/executive-assignment-offer.mp3' },
+];
+
+for (const { role, event, type, url } of roleSoundCases) {
+  test(`${role} ${event} alerts play that role's assigned sound`, async ({ page }) => {
+    test.setTimeout(70_000);
+    const state = await installNotificationMocks(page, role, [{ role, event, audioUrl: url, enabled: true }]);
+    await page.goto('/notifications');
+    await expect(page.getByRole('heading', { name: 'Notifications' })).toBeVisible();
+    await expect.poll(() => state.notificationListReads).toBeGreaterThan(0);
+    await expect.poll(() => state.soundSettingsReads).toBeGreaterThan(0);
+    await page.evaluate(() => window.dispatchEvent(new PointerEvent('pointerdown')));
+
+    const previousReads = state.notificationListReads;
+    state.notificationRows = [{
+      id: 1,
+      orderId: 501,
+      type,
+      title: 'Order alert',
+      body: 'A test order alert.',
+      url: '/orders/501',
+      data: {},
+      readAt: null,
+      createdAt: new Date().toISOString(),
+    }];
+    await expect.poll(() => state.notificationListReads, { timeout: 18_000 })
+      .toBeGreaterThan(previousReads);
+    await expect.poll(() => page.evaluate(() => (window as any).__alertTestState.audioSources))
+      .toEqual([url]);
+  });
+}
+
+const unavailableSoundCases: Array<{
+  name: string;
+  settings: Array<{ role: Role; event: string; audioUrl: string; enabled?: boolean }>;
+}> = [
+  {
+    name: 'a disabled same-role assignment',
+    settings: [{ role: 'customer', event: 'order_update', audioUrl: '/custom/customer-disabled.mp3', enabled: false }],
+  },
+  {
+    name: 'an assignment belonging to another role',
+    settings: [{ role: 'admin', event: 'order_update', audioUrl: '/custom/admin-only.mp3', enabled: true }],
+  },
+];
+
+for (const { name, settings } of unavailableSoundCases) {
+  test(`customer alerts never play ${name}`, async ({ page }) => {
+    test.setTimeout(70_000);
+    const state = await installNotificationMocks(page, 'customer', settings);
+    await page.goto('/notifications');
+    await expect(page.getByRole('heading', { name: 'Notifications' })).toBeVisible();
+    await expect.poll(() => state.notificationListReads).toBeGreaterThan(0);
+    await expect.poll(() => state.soundSettingsReads).toBeGreaterThan(0);
+    await page.evaluate(() => window.dispatchEvent(new PointerEvent('pointerdown')));
+
+    const previousReads = state.notificationListReads;
+    state.notificationRows = [{
+      id: 1,
+      orderId: 501,
+      type: 'order_packed',
+      title: 'Order packed',
+      body: 'A test order status update.',
+      url: '/orders/501',
+      data: {},
+      readAt: null,
+      createdAt: new Date().toISOString(),
+    }];
+    await expect.poll(() => state.notificationListReads, { timeout: 18_000 })
+      .toBeGreaterThan(previousReads);
+    await expect.poll(() => page.evaluate(() => (window as any).__alertTestState.oscillatorStarts))
+      .toBe(1);
+    expect(await page.evaluate(() => (window as any).__alertTestState.audioSources)).toEqual([]);
+  });
+}
 
 test('service worker displays push payload and opens the linked order on click', async () => {
   const source = readFileSync(
