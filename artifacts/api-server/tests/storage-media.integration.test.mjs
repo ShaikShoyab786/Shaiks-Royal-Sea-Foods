@@ -186,6 +186,33 @@ test("admin media upload URLs, direct uploads, retrieval, and sound selection wo
       savedAudioUrl,
       "the selected sound URL should remain saved after fetching the admin sound settings",
     );
+    const disableSoundResponse = await request("/notification-sounds/admin/new_order", {
+      role: "admin",
+      method: "PUT",
+      body: { enabled: false },
+    });
+    const disabledSound = await disableSoundResponse.json();
+    assert.equal(disableSoundResponse.status, 200, JSON.stringify(disabledSound));
+    assert.equal(disabledSound.enabled, false);
+    assert.equal(disabledSound.audioUrl, savedAudioUrl, "disabling a sound should preserve its uploaded audio");
+
+    const disabledSettingsResponse = await request("/notification-sounds", { role: "admin" });
+    const disabledSettings = await disabledSettingsResponse.json();
+    const reloadedDisabledSound = disabledSettings.find(
+      (setting) => setting.role === "admin" && setting.event === "new_order",
+    );
+    assert.equal(reloadedDisabledSound?.enabled, false, "the disabled state should persist when settings are reloaded");
+    assert.equal(reloadedDisabledSound?.audioUrl, savedAudioUrl);
+
+    const enableSoundResponse = await request("/notification-sounds/admin/new_order", {
+      role: "admin",
+      method: "PUT",
+      body: { enabled: true },
+    });
+    const enabledSound = await enableSoundResponse.json();
+    assert.equal(enableSoundResponse.status, 200, JSON.stringify(enabledSound));
+    assert.equal(enabledSound.enabled, true);
+    assert.equal(enabledSound.audioUrl, savedAudioUrl, "re-enabling should restore the existing uploaded sound");
     deletedPaths.length = 0;
 
     const [product] = (await database.query(

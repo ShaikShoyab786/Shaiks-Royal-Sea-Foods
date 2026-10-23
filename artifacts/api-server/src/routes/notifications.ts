@@ -148,8 +148,9 @@ router.put(
     const label = typeof req.body?.label === "string" && req.body.label.trim()
       ? req.body.label.trim()
       : definition.label;
+    const audioUrlProvided = Object.prototype.hasOwnProperty.call(req.body ?? {}, "audioUrl");
     const requestedAudioUrl = req.body?.audioUrl;
-    if (requestedAudioUrl !== undefined && requestedAudioUrl !== null &&
+    if (audioUrlProvided && requestedAudioUrl !== null &&
         (typeof requestedAudioUrl !== "string" ||
          !/^\/api\/storage\/objects\/uploads\/[0-9a-f-]{36}$/.test(requestedAudioUrl) &&
          !/^\/api\/media\/notification-sounds\/[a-z0-9-]+\.(mp3|ogg|wav)$/.test(requestedAudioUrl))) {
@@ -170,10 +171,10 @@ router.put(
       .values({ role, event, label, audioUrl, enabled })
       .onConflictDoUpdate({
         target: [notificationSoundSettingsTable.role, notificationSoundSettingsTable.event],
-        set: { label, audioUrl, enabled, updatedAt: new Date() },
+        set: { label, enabled, updatedAt: new Date(), ...(audioUrlProvided ? { audioUrl } : {}) },
       })
       .returning();
-    if (previous?.audioUrl && previous.audioUrl !== audioUrl) {
+    if (audioUrlProvided && previous?.audioUrl && previous.audioUrl !== audioUrl) {
       try {
         await deleteIfStoredMediaIsUnreferenced(previous.audioUrl, mediaStorage);
       } catch (error) {
