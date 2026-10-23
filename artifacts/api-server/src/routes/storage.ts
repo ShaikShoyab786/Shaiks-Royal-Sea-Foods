@@ -145,4 +145,5 @@ export interface MediaStorageService {
   getObjectEntityUploadURL(): Promise<string>;
   normalizeObjectEntityPath(rawPath: string): string;
   getObjectEntityFile(objectPath: string): Promise<StoredMediaFile>;
+  deleteObjectEntityFile(objectPath: string): Promise<void>;
 }

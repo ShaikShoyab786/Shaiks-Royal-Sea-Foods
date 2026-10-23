@@ -21,7 +21,13 @@ import {
   DeletePushSubscriptionBody,
 } from "@workspace/api-zod";
 import { getPushConfiguration } from "../lib/notifications";
+import type { MediaStorageService } from "./storage";
+import { ObjectStorageService } from "../lib/objectStorage";
+import { deleteIfStoredMediaIsUnreferenced } from "../lib/mediaCleanup";
 
+export function createNotificationsRouter(
+  mediaStorage: MediaStorageService = new ObjectStorageService(),
+): IRouter {
 const router: IRouter = Router();
 
 const SOUND_EVENTS: Record<string, Array<{ event: string; label: string; defaultUrl: string }>> = {
@@ -151,6 +157,14 @@ router.put(
       return;
     }
     const audioUrl = typeof requestedAudioUrl === "string" ? requestedAudioUrl : null;
+    const [previous] = await db
+      .select({ audioUrl: notificationSoundSettingsTable.audioUrl })
+      .from(notificationSoundSettingsTable)
+      .where(and(
+        eq(notificationSoundSettingsTable.role, role),
+        eq(notificationSoundSettingsTable.event, event),
+      ))
+      .limit(1);
     const [row] = await db
       .insert(notificationSoundSettingsTable)
       .values({ role, event, label, audioUrl, enabled })
@@ -159,6 +173,13 @@ router.put(
         set: { label, audioUrl, enabled, updatedAt: new Date() },
       })
       .returning();
+    if (previous?.audioUrl && previous.audioUrl !== audioUrl) {
+      try {
+        await deleteIfStoredMediaIsUnreferenced(previous.audioUrl, mediaStorage);
+      } catch (error) {
+        req.log.warn({ err: error, mediaUrl: previous.audioUrl }, "Could not clean up replaced notification sound");
+      }
+    }
     res.json({ ...row, audioUrl: row.audioUrl ?? definition.defaultUrl });
   },
 );
@@ -227,4 +248,7 @@ router.delete("/notifications/push/subscriptions", requireAuth, async (req, res)
   res.status(204).end();
 });
 
-export default router;
+return router;
+}
+
+export default createNotificationsRouter();

@@ -77,6 +77,39 @@ export class ObjectStorageService {
     if (!exists) throw new ObjectNotFoundError();
     return file;
   }
+
+  async deleteObjectEntityFile(objectPath: string): Promise<void> {
+    const match = /^\/objects\/uploads\/([0-9a-f-]{36})$/.exec(objectPath);
+    if (!match) throw new Error("Invalid App Storage object path");
+
+    const { bucketName, objectName } = parseObjectPath(
+      `${this.getPrivateObjectDir()}/uploads/${match[1]}`,
+    );
+    const response = await fetch(`${REPLIT_SIDECAR_ENDPOINT}/object-storage/signed-object-url`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({
+        bucket_name: bucketName,
+        object_name: objectName,
+        method: "DELETE",
+        expires_at: new Date(Date.now() + 15 * 60 * 1000).toISOString(),
+      }),
+      signal: AbortSignal.timeout(30_000),
+    });
+    if (!response.ok) {
+      throw new Error(`Failed to request App Storage deletion URL (${response.status})`);
+    }
+    const result = await response.json() as { signed_url?: string };
+    if (!result.signed_url) throw new Error("App Storage returned no deletion URL");
+
+    const deletion = await fetch(result.signed_url, {
+      method: "DELETE",
+      signal: AbortSignal.timeout(30_000),
+    });
+    if (!deletion.ok && deletion.status !== 404) {
+      throw new Error(`Failed to delete App Storage object (${deletion.status})`);
+    }
+  }
 }
 
 function parseObjectPath(path: string): { bucketName: string; objectName: string } {

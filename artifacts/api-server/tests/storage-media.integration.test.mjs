@@ -1,5 +1,6 @@
 import assert from "node:assert/strict";
 import { createRequire } from "node:module";
+import { randomUUID } from "node:crypto";
 import { createServer } from "node:http";
 import { Readable } from "node:stream";
 import jwt from "jsonwebtoken";
@@ -13,6 +14,8 @@ const { Pool } = requireFromDbPackage("pg");
 
 const mediaId = "b19f112a-79cb-4f42-b07b-678c2c58b511";
 const savedAudioUrl = `/api/storage/objects/uploads/${mediaId}`;
+const cleanupMediaId = "a04bb3ac-71dc-4bce-99f7-c2c8eef731f0";
+const cleanupMediaUrl = `/api/storage/objects/uploads/${cleanupMediaId}`;
 
 test("admin media upload URLs, direct uploads, retrieval, and sound selection work end to end", async () => {
   assert.equal(process.env.NODE_ENV, "test", "run integration tests through the package script");
@@ -24,8 +27,20 @@ test("admin media upload URLs, direct uploads, retrieval, and sound selection wo
     `SELECT label, audio_url, enabled, created_at, updated_at
      FROM notification_sound_settings WHERE role = 'admin' AND event = 'new_order'`,
   )).rows;
+  const [previousCleanupContent] = (await database.query(
+    "SELECT value FROM site_content WHERE key = 'cleanup_test_content'",
+  )).rows;
+  const [previousCleanupSound] = (await database.query(
+    `SELECT label, audio_url, enabled, created_at, updated_at
+     FROM notification_sound_settings WHERE role = 'customer' AND event = 'cart_added'`,
+  )).rows;
+  let cleanupProductId;
+  let cleanupUserId;
+  let cleanupTimeslotId;
+  let cleanupOrderId;
   let uploadedBytes = null;
   let uploadedContentType = null;
+  const deletedPaths = [];
   let apiServer;
   let directUploadServer;
 
@@ -68,6 +83,9 @@ test("admin media upload URLs, direct uploads, retrieval, and sound selection wo
             return Readable.from([uploadedBytes]);
           },
         };
+      },
+      async deleteObjectEntityFile(objectPath) {
+        deletedPaths.push(objectPath);
       },
     };
 
@@ -168,9 +186,138 @@ test("admin media upload URLs, direct uploads, retrieval, and sound selection wo
       savedAudioUrl,
       "the selected sound URL should remain saved after fetching the admin sound settings",
     );
+    deletedPaths.length = 0;
+
+    const [product] = (await database.query(
+      `INSERT INTO products (name, description, image_url, price_per_kg, weight_kg, archived_at)
+       VALUES ('Cleanup test product', '', $1, 1, 1, NOW())
+       RETURNING id`,
+      [cleanupMediaUrl],
+    )).rows;
+    cleanupProductId = product.id;
+    await database.query(
+      `INSERT INTO notification_sound_settings (role, event, label, audio_url, enabled)
+       VALUES ('customer', 'cart_added', 'Cleanup test sound', $1, TRUE)
+       ON CONFLICT (role, event) DO UPDATE SET audio_url = EXCLUDED.audio_url`,
+      [cleanupMediaUrl],
+    );
+    await database.query(
+      `INSERT INTO site_content (key, value) VALUES ('cleanup_test_content', $1)
+       ON CONFLICT (key) DO UPDATE SET value = EXCLUDED.value`,
+      [JSON.stringify({ image: cleanupMediaUrl })],
+    );
+    const fixtureSuffix = randomUUID();
+    const [user] = (await database.query(
+      "INSERT INTO users (email, name) VALUES ($1, 'Media cleanup test') RETURNING id",
+      [`media-cleanup-${fixtureSuffix}@test.invalid`],
+    )).rows;
+    cleanupUserId = user.id;
+    const [timeslot] = (await database.query(
+      `INSERT INTO timeslots (label, start_hour, end_hour)
+       VALUES ($1, 8, 10) RETURNING id`,
+      [`media-cleanup-${fixtureSuffix}`],
+    )).rows;
+    cleanupTimeslotId = timeslot.id;
+    const [order] = (await database.query(
+      `INSERT INTO orders
+        (customer_id, timeslot_id, delivery_date, delivery_phone, delivery_address,
+         latitude, longitude, subtotal, total, payment_method, notes)
+       VALUES ($1, $2, '2099-01-01', '1234567890', 'Test address', 0, 0, 1, 1, 'cod', $3)
+       RETURNING id`,
+      [cleanupUserId, cleanupTimeslotId, cleanupMediaUrl],
+    )).rows;
+    cleanupOrderId = order.id;
+
+    const clearPageImage = await request("/content/cleanup_test_content", {
+      role: "admin",
+      method: "PUT",
+      body: { value: {} },
+    });
+    assert.equal(clearPageImage.status, 200);
+    assert.deepEqual(deletedPaths, [], "archived product, sound, and historical order references must protect the object");
+
+    const replaceProductImage = await request(`/products/${cleanupProductId}`, {
+      role: "admin",
+      method: "PATCH",
+      body: { imageUrl: null },
+    });
+    assert.equal(replaceProductImage.status, 200);
+    await database.query(
+      "UPDATE site_content SET value = $1 WHERE key = 'cleanup_test_content'",
+      [JSON.stringify({ image: cleanupMediaUrl })],
+    );
+    const clearSecondPageImage = await request("/content/cleanup_test_content", {
+      role: "admin",
+      method: "PUT",
+      body: { value: {} },
+    });
+    assert.equal(clearSecondPageImage.status, 200);
+    assert.deepEqual(deletedPaths, [], "saved notification sounds must protect the object");
+
+    const replaceSound = await request("/notification-sounds/customer/cart_added", {
+      role: "admin",
+      method: "PUT",
+      body: { audioUrl: savedAudioUrl, enabled: true },
+    });
+    assert.equal(replaceSound.status, 200);
+    assert.deepEqual(deletedPaths, [], "historical order data must continue protecting the object");
+
+    await database.query("UPDATE orders SET notes = NULL WHERE id = $1", [cleanupOrderId]);
+    await database.query(
+      "UPDATE site_content SET value = $1 WHERE key = 'cleanup_test_content'",
+      [JSON.stringify({ image: cleanupMediaUrl })],
+    );
+    const clearLastPageImage = await request("/content/cleanup_test_content", {
+      role: "admin",
+      method: "PUT",
+      body: { value: {} },
+    });
+    assert.equal(clearLastPageImage.status, 200);
+    assert.deepEqual(
+      deletedPaths,
+      [`/objects/uploads/${cleanupMediaId}`],
+      "the old object should be deleted after its last saved reference is replaced",
+    );
   } finally {
     if (apiServer) await new Promise((resolve) => apiServer.close(resolve));
     if (directUploadServer) await new Promise((resolve) => directUploadServer.close(resolve));
+    if (cleanupProductId) {
+      await database.query("DELETE FROM products WHERE id = $1", [cleanupProductId]);
+    }
+    if (cleanupOrderId) await database.query("DELETE FROM orders WHERE id = $1", [cleanupOrderId]);
+    if (cleanupTimeslotId) await database.query("DELETE FROM timeslots WHERE id = $1", [cleanupTimeslotId]);
+    if (cleanupUserId) await database.query("DELETE FROM users WHERE id = $1", [cleanupUserId]);
+    if (previousCleanupContent) {
+      await database.query(
+        `INSERT INTO site_content (key, value) VALUES ('cleanup_test_content', $1)
+         ON CONFLICT (key) DO UPDATE SET value = EXCLUDED.value`,
+        [previousCleanupContent.value],
+      );
+    } else {
+      await database.query("DELETE FROM site_content WHERE key = 'cleanup_test_content'");
+    }
+    if (previousCleanupSound) {
+      await database.query(
+        `INSERT INTO notification_sound_settings
+          (role, event, label, audio_url, enabled, created_at, updated_at)
+         VALUES ('customer', 'cart_added', $1, $2, $3, $4, $5)
+         ON CONFLICT (role, event) DO UPDATE SET
+           label = EXCLUDED.label, audio_url = EXCLUDED.audio_url,
+           enabled = EXCLUDED.enabled, created_at = EXCLUDED.created_at,
+           updated_at = EXCLUDED.updated_at`,
+        [
+          previousCleanupSound.label,
+          previousCleanupSound.audio_url,
+          previousCleanupSound.enabled,
+          previousCleanupSound.created_at,
+          previousCleanupSound.updated_at,
+        ],
+      );
+    } else {
+      await database.query(
+        "DELETE FROM notification_sound_settings WHERE role = 'customer' AND event = 'cart_added'",
+      );
+    }
     if (previousSetting) {
       await database.query(
         `INSERT INTO notification_sound_settings

@@ -3,7 +3,16 @@ import { db, siteContentTable } from "@workspace/db";
 import { eq } from "drizzle-orm";
 import { requireAuth, requireRole } from "../middlewares/auth";
 import z from "zod";
+import type { MediaStorageService } from "./storage";
+import { ObjectStorageService } from "../lib/objectStorage";
+import {
+  deleteIfStoredMediaIsUnreferenced,
+  getStoredMediaUrls,
+} from "../lib/mediaCleanup";
 
+export function createContentRouter(
+  mediaStorage: MediaStorageService = new ObjectStorageService(),
+) {
 const router = Router();
 
 // ─── Seed defaults ────────────────────────────────────────────────────────────
@@ -127,6 +136,11 @@ router.put("/content/:key", requireAuth, requireRole("admin"), async (req, res):
   }
 
   try {
+    const [previous] = await db
+      .select({ value: siteContentTable.value })
+      .from(siteContentTable)
+      .where(eq(siteContentTable.key, key))
+      .limit(1);
     await db
       .insert(siteContentTable)
       .values({ key, value: JSON.stringify(parsed.data.value) })
@@ -134,10 +148,20 @@ router.put("/content/:key", requireAuth, requireRole("admin"), async (req, res):
         target: siteContentTable.key,
         set: { value: JSON.stringify(parsed.data.value) },
       });
+    for (const mediaUrl of new Set(getStoredMediaUrls(previous?.value ?? ""))) {
+      try {
+        await deleteIfStoredMediaIsUnreferenced(mediaUrl, mediaStorage);
+      } catch (error) {
+        req.log.warn({ err: error, mediaUrl }, "Could not clean up replaced page media");
+      }
+    }
     res.json({ key, value: parsed.data.value });
   } catch (err) {
     res.status(500).json({ error: "Failed to update content" });
   }
 });
 
-export default router;
+return router;
+}
+
+export default createContentRouter();

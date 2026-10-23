@@ -1,14 +1,14 @@
 import { Router } from "express";
 import healthRouter from "./health";
 import authRouter from "./auth";
-import productsRouter from "./products";
+import { createProductsRouter } from "./products";
 import timeslotsRouter from "./timeslots";
 import ordersRouter from "./orders";
 import executivesRouter from "./executives";
 import reportsRouter from "./reports";
 import uploadRouter from "./upload";
-import contentRouter from "./content";
-import notificationsRouter from "./notifications";
+import { createContentRouter } from "./content";
+import { createNotificationsRouter } from "./notifications";
 import type { MediaStorageService } from "./storage";
 import { createStorageRouter } from "./storage";
 
@@ -17,15 +17,15 @@ export function createRoutes(storage?: MediaStorageService) {
 
   router.use(healthRouter);
   router.use(authRouter);
-  router.use(productsRouter);
+  router.use(createProductsRouter(storage));
   router.use(timeslotsRouter);
   router.use(ordersRouter);
   router.use(executivesRouter);
   router.use(reportsRouter);
   router.use(createStorageRouter(storage));
   router.use(uploadRouter);
-  router.use(contentRouter);
-  router.use(notificationsRouter);
+  router.use(createContentRouter(storage));
+  router.use(createNotificationsRouter(storage));
 
   return router;
 }

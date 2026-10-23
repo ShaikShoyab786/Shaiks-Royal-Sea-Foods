@@ -2,6 +2,9 @@ import { Router, type IRouter } from "express";
 import { eq, isNull } from "drizzle-orm";
 import { db, productsTable } from "@workspace/db";
 import { requireAuth, requireRole } from "../middlewares/auth";
+import type { MediaStorageService } from "./storage";
+import { ObjectStorageService } from "../lib/objectStorage";
+import { deleteIfStoredMediaIsUnreferenced } from "../lib/mediaCleanup";
 import {
   ListProductsResponse,
   GetProductParams,
@@ -14,6 +17,9 @@ import {
   DeleteProductParams,
 } from "@workspace/api-zod";
 
+export function createProductsRouter(
+  mediaStorage: MediaStorageService = new ObjectStorageService(),
+): IRouter {
 const router: IRouter = Router();
 
 // GET /products
@@ -97,6 +103,11 @@ router.patch("/products/:id", requireAuth, requireRole("admin"), async (req, res
         pricePerKg: firstPack.price / (firstPack.weightGrams / 1000),
       }
     : parsed.data;
+  const [previous] = await db
+    .select({ imageUrl: productsTable.imageUrl })
+    .from(productsTable)
+    .where(eq(productsTable.id, params.data.id))
+    .limit(1);
   const [product] = await db
     .update(productsTable)
     .set(values)
@@ -105,6 +116,13 @@ router.patch("/products/:id", requireAuth, requireRole("admin"), async (req, res
   if (!product) {
     res.status(404).json({ error: "Product not found" });
     return;
+  }
+  if (previous?.imageUrl && previous.imageUrl !== product.imageUrl) {
+    try {
+      await deleteIfStoredMediaIsUnreferenced(previous.imageUrl, mediaStorage);
+    } catch (error) {
+      req.log.warn({ err: error, mediaUrl: previous.imageUrl }, "Could not clean up replaced product image");
+    }
   }
   res.json(
     UpdateProductResponse.parse({
@@ -134,4 +152,7 @@ router.delete("/products/:id", requireAuth, requireRole("admin"), async (req, re
   res.sendStatus(204);
 });
 
-export default router;
+return router;
+}
+
+export default createProductsRouter();
