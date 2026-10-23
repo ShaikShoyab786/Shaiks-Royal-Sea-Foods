@@ -1,4 +1,5 @@
 import { usePageContent } from '@/lib/pageContent';
+import { PageImageBanner } from '@/components/PageImageBanner';
 import React, { useState } from 'react';
 import { AdminLayout } from '@/components/AdminLayout';
 import { useRequireAuth } from '@/hooks/useAuthGuard';
@@ -40,6 +41,7 @@ export default function AdminOrdersPage() {
       <div className="p-8 flex-1 flex flex-col h-screen overflow-hidden">
         <div className="flex justify-between items-center mb-6 shrink-0">
           <div>
+            <PageImageBanner src={t('adminOrdersImage')} label="Order operations" />
             <h1 className="font-serif text-3xl font-bold">{t('adminOrdersTitle')}</h1>
             <p className="text-muted-foreground mt-1">{t('adminOrdersSubtitle')}</p>
           </div>

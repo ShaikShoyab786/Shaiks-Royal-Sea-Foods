@@ -1,4 +1,5 @@
 import { usePageContent } from '@/lib/pageContent';
+import { PageImageBanner } from '@/components/PageImageBanner';
 import React from 'react';
 import { AdminLayout } from '@/components/AdminLayout';
 import { useRequireAuth } from '@/hooks/useAuthGuard';
@@ -26,6 +27,7 @@ export default function AdminDashboard() {
   return (
     <AdminLayout>
       <div className="p-8">
+        <PageImageBanner src={t('adminDashboardImage')} label="Operations overview" />
         <h1 className="font-serif text-3xl font-bold mb-2">{t('adminDashboardTitle')}</h1>
         <p className="text-muted-foreground mb-8">{t('adminDashboardSubtitle')}</p>
 

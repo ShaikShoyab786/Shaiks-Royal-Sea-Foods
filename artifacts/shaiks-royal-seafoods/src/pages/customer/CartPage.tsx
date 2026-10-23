@@ -1,5 +1,6 @@
 import React from 'react';
 import { usePageContent } from '@/lib/pageContent';
+import { PageImageBanner } from '@/components/PageImageBanner';
 import { Navbar } from '@/components/Navbar';
 import { useCartStore, itemKey } from '@/store/useCartStore';
 import { Link } from 'wouter';
@@ -19,7 +20,9 @@ export default function CartPage() {
       <Navbar />
       
       <div className="container mx-auto px-4 py-12 flex-1">
-        <h1 className="font-serif text-4xl font-bold mb-8 text-center md:text-left">{t('cartTitle')}</h1>
+        <PageImageBanner src={t('cartImage')} label="Your cart" />
+        <h1 className="font-serif text-4xl font-bold mb-2 text-center md:text-left">{t('cartTitle')}</h1>
+        <p className="mb-8 text-center text-muted-foreground md:text-left">{t('cartSubtitle')}</p>
         
         {items.length === 0 ? (
           <div className="flex flex-col items-center justify-center py-20 max-w-md mx-auto text-center">

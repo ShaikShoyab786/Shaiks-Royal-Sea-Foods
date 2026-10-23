@@ -1161,3 +1161,48 @@ export const GetOrderSummaryResponse = zod.object({
 })
 
 
+/**
+ * @summary Request a direct upload URL for admin-managed media
+ */
+
+export const requestUploadUrlBodySizeMax = 10485760;
+
+
+
+
+export const RequestUploadUrlBody = zod.object({
+  "name": zod.string().min(1),
+  "size": zod.number().min(1).max(requestUploadUrlBodySizeMax),
+  "contentType": zod.string().min(1)
+})
+
+
+export const requestUploadUrlResponseMetadataSizeMax = 10485760;
+
+
+
+
+export const RequestUploadUrlResponse = zod.object({
+  "uploadURL": zod.string(),
+  "objectPath": zod.string(),
+  "metadata": zod.object({
+  "name": zod.string().min(1),
+  "size": zod.number().min(1).max(requestUploadUrlResponseMetadataSizeMax),
+  "contentType": zod.string().min(1)
+}).optional()
+})
+
+
+/**
+ * @summary Serve a public admin-managed media asset
+ */
+export const getUploadedAssetPathObjectIdRegExp = new RegExp('^[0-9a-f-]{36}$');
+
+
+export const GetUploadedAssetParams = zod.object({
+  "objectId": zod.coerce.string().regex(getUploadedAssetPathObjectIdRegExp)
+})
+
+export const GetUploadedAssetResponse = zod.unknown()
+
+

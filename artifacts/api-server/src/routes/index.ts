@@ -7,6 +7,7 @@ import ordersRouter from "./orders";
 import executivesRouter from "./executives";
 import reportsRouter from "./reports";
 import uploadRouter from "./upload";
+import storageRouter from "./storage";
 import contentRouter from "./content";
 import notificationsRouter from "./notifications";
 
@@ -19,6 +20,7 @@ router.use(timeslotsRouter);
 router.use(ordersRouter);
 router.use(executivesRouter);
 router.use(reportsRouter);
+router.use(storageRouter);
 router.use(uploadRouter);
 router.use(contentRouter);
 router.use(notificationsRouter);

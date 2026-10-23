@@ -1,4 +1,5 @@
 import { usePageContent } from '@/lib/pageContent';
+import { PageImageBanner } from '@/components/PageImageBanner';
 import React, { useState } from 'react';
 import { AdminLayout } from '@/components/AdminLayout';
 import { useRequireAuth } from '@/hooks/useAuthGuard';
@@ -34,6 +35,7 @@ export default function AdminReportsPage() {
       <div className="p-8 flex-1 overflow-y-auto">
         <div className="flex flex-col md:flex-row justify-between items-start md:items-center mb-8 gap-4">
           <div>
+            <PageImageBanner src={t('adminReportsImage')} label="Daily intelligence" />
             <h1 className="font-serif text-3xl font-bold flex items-center gap-3">
               <BarChart3 className="h-8 w-8 text-primary" /> {t('adminReportsTitle')}
             </h1>

@@ -1,4 +1,5 @@
 import { usePageContent } from '@/lib/pageContent';
+import { PageImageBanner } from '@/components/PageImageBanner';
 import React, { useState } from 'react';
 import { useForm } from 'react-hook-form';
 import { zodResolver } from '@hookform/resolvers/zod';
@@ -57,13 +58,14 @@ export default function AdminLoginPage() {
       <div className="absolute top-0 w-full h-1 bg-destructive"></div>
 
       <Card className="w-full max-w-md border-border bg-card/80 backdrop-blur-xl shadow-2xl relative z-10">
+        <PageImageBanner src={t('adminLoginImage')} label="Admin access" className="mx-6 mt-6 mb-0" />
         <CardHeader className="text-center space-y-4 pb-8">
           <div className="mx-auto w-16 h-16 rounded-full bg-secondary flex items-center justify-center border border-border mb-2">
             <ShieldAlert className="h-8 w-8 text-foreground opacity-80" />
           </div>
           <CardTitle className="font-serif text-3xl font-bold tracking-wider uppercase">{t('adminLoginTitle')}</CardTitle>
           <CardDescription className="text-base text-muted-foreground">
-            Restricted Access. Authorized personnel only.
+            {t('adminLoginSubtitle')}
           </CardDescription>
         </CardHeader>
         <CardContent>

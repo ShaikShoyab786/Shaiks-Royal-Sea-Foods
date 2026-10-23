@@ -1,4 +1,5 @@
 import { usePageContent } from '@/lib/pageContent';
+import { PageImageBanner } from '@/components/PageImageBanner';
 import React from 'react';
 import { useRequireAuth } from '@/hooks/useAuthGuard';
 import { UserRole, useGetMyDeliveries, useGetMyAssignmentOffers, useRespondToAssignmentOffer, getGetMyAssignmentOffersQueryKey } from '@workspace/api-client-react';
@@ -75,6 +76,8 @@ export default function ExecutiveDashboard() {
       </header>
 
       <div className="p-4 flex-1 space-y-6">
+        <PageImageBanner src={t('executiveDashboardImage')} label="Delivery operations" className="mb-0" />
+        <p className="text-sm text-muted-foreground">{t('executiveDashboardSubtitle')}</p>
         {/* Earnings Summary */}
         <div className="grid grid-cols-2 gap-4">
           <Card className="bg-card border-border/50">

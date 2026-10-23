@@ -1,4 +1,6 @@
 import React, { useRef } from 'react';
+import { usePageContent } from '@/lib/pageContent';
+import { PageImageBanner } from '@/components/PageImageBanner';
 import { AdminLayout } from '@/components/AdminLayout';
 import { useRequireAuth } from '@/hooks/useAuthGuard';
 import { useParams, Link } from 'wouter';
@@ -26,6 +28,7 @@ import { Separator } from '@/components/ui/separator';
 import { ArrowLeft, User, MapPin, Truck, Calendar, Clock, CreditCard, Box, CheckCircle2, XCircle } from 'lucide-react';
 
 export default function AdminOrderDetailPage() {
+  const t = usePageContent();
   useRequireAuth([UserRole.admin]);
   const { id } = useParams();
   const orderId = Number(id);
@@ -107,6 +110,7 @@ export default function AdminOrderDetailPage() {
   return (
     <AdminLayout>
       <div className="p-8 flex-1 overflow-y-auto">
+        <PageImageBanner src={t('adminOrderDetailImage')} label="Order details" />
         <Link href="/admin/orders" className="inline-flex items-center text-muted-foreground hover:text-primary mb-6 transition-colors text-sm">
           <ArrowLeft className="h-4 w-4 mr-2" /> Back to Orders
         </Link>
@@ -120,6 +124,7 @@ export default function AdminOrderDetailPage() {
               </Badge>
             </h1>
             <p className="text-muted-foreground mt-1">Placed {format(new Date(order.createdAt), 'MMM dd, yyyy - hh:mm a')}</p>
+            <p className="mt-1 text-sm text-muted-foreground">{t('adminOrderDetailSubtitle')}</p>
           </div>
           
           <div className="flex flex-wrap items-center gap-3">

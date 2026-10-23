@@ -89,7 +89,7 @@ export default function LandingPage() {
             <div className="flex flex-col sm:flex-row gap-3 pt-1">
               <Link href="/products">
                 <Button size="lg" className="w-full sm:w-auto px-8 rounded-full shadow-[0_0_24px_rgba(212,175,55,0.35)] hover:shadow-[0_0_36px_rgba(212,175,55,0.55)] transition-all duration-300 hover:scale-[1.02] active:scale-[0.98]">
-                  🛒 Shop Now
+                  Shop Now
                 </Button>
               </Link>
               <a href="#products">
@@ -139,6 +139,12 @@ export default function LandingPage() {
               </Button>
             </Link>
           </div>
+
+          {t('homeProductsImage') && (
+            <div className="mb-8 h-44 overflow-hidden rounded-2xl border border-primary/20">
+              <img src={t('homeProductsImage')} alt="Featured seafood collection" className="h-full w-full object-cover" />
+            </div>
+          )}
 
           <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4">
             {products?.filter(p => p.inStock).map(product => (
@@ -221,7 +227,7 @@ export default function LandingPage() {
         >
           <div className="max-w-xl">
             <h2 className="font-serif text-4xl md:text-5xl font-bold mb-4 leading-tight">
-              Hosting an Event?
+              {t('homeEventTitle')}
             </h2>
 
             {/* Gold divider */}
@@ -231,17 +237,17 @@ export default function LandingPage() {
             </div>
 
             <p className="text-muted-foreground mb-4 text-sm font-medium uppercase tracking-widest">
-              Premium seafood catering for:
+              {t('homeEventSubtitle')}
             </p>
 
             {/* Event type badges */}
             <div className="flex flex-wrap gap-2 mb-7">
               {[
-                '💍 Weddings',
-                '🎉 Parties',
-                '🏨 Hotels',
-                '🍽️ Restaurants',
-                '🏢 Corporate Events',
+                'Weddings',
+                'Private parties',
+                'Hotels',
+                'Restaurants',
+                'Corporate events',
               ].map(ev => (
                 <span
                   key={ev}
@@ -291,7 +297,7 @@ export default function LandingPage() {
               <div>
                 <p className="text-sm font-semibold text-foreground mb-0.5">Need a bulk order?</p>
                 <p className="text-xs text-muted-foreground leading-relaxed">
-                  Call us directly for custom pricing, manual bookings and catering requirements.
+                  {t('homeEventDescription')}
                 </p>
               </div>
             </div>

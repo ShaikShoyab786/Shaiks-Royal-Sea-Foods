@@ -13,6 +13,24 @@ export interface ErrorResponse {
   error: string;
 }
 
+export interface UploadUrlRequest {
+  /** @minLength 1 */
+  name: string;
+  /**
+     * @minimum 1
+     * @maximum 10485760
+     */
+  size: number;
+  /** @minLength 1 */
+  contentType: string;
+}
+
+export interface UploadUrlResponse {
+  uploadURL: string;
+  objectPath: string;
+  metadata?: UploadUrlRequest;
+}
+
 export type OtpRequestPortal = typeof OtpRequestPortal[keyof typeof OtpRequestPortal];
 
 

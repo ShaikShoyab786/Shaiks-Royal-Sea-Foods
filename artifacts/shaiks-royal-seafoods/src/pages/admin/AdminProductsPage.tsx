@@ -1,4 +1,6 @@
 import React, { useState, useRef } from 'react';
+import { usePageContent } from '@/lib/pageContent';
+import { PageImageBanner } from '@/components/PageImageBanner';
 import { AdminLayout } from '@/components/AdminLayout';
 import { useRequireAuth } from '@/hooks/useAuthGuard';
 import {
@@ -7,6 +9,7 @@ import {
   useUpdateProduct,
   useCreateProduct,
   useDeleteProduct,
+  uploadAppImage,
   type PackOption,
 } from '@workspace/api-client-react';
 import { useQueryClient } from '@tanstack/react-query';
@@ -38,6 +41,7 @@ const productSchema = z.object({
 });
 
 export default function AdminProductsPage() {
+  const t = usePageContent();
   useRequireAuth([UserRole.admin]);
   const { token } = useAuthStore();
   const queryClient = useQueryClient();
@@ -97,17 +101,9 @@ export default function AdminProductsPage() {
 
     setUploading(true);
     try {
-      const fd = new FormData();
-      fd.append('image', file);
-      const res = await fetch('/api/upload', {
-        method: 'POST',
-        headers: { Authorization: `Bearer ${token}` },
-        body: fd,
-      });
-      const data = await res.json();
-      if (!res.ok) throw new Error(data.error || 'Upload failed');
-      form.setValue('imageUrl', data.url);
-      setPreviewUrl(data.url);
+      const url = await uploadAppImage(file, token || '');
+      form.setValue('imageUrl', url);
+      setPreviewUrl(url);
       toast.success('Image uploaded');
     } catch (err: any) {
       toast.error(err.message || 'Upload failed');
@@ -168,8 +164,9 @@ export default function AdminProductsPage() {
       <div className="p-8 flex flex-col h-full">
         <div className="flex items-center justify-between mb-8">
           <div>
-            <h1 className="font-serif text-3xl font-bold mb-1">Product Inventory</h1>
-            <p className="text-muted-foreground">Manage your premium seafood catalog.</p>
+            <PageImageBanner src={t('adminProductsImage')} label="Product inventory" />
+            <h1 className="font-serif text-3xl font-bold mb-1">{t('adminProductsTitle')}</h1>
+            <p className="text-muted-foreground">{t('adminProductsSubtitle')}</p>
           </div>
           <Button onClick={openCreate} className="gap-2">
             <Plus className="h-4 w-4" /> Add Product

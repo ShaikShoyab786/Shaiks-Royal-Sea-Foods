@@ -4,6 +4,7 @@
  *         and timeslot create/delete.
  */
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { requestUploadUrl } from "./generated/api";
 
 // ─── Shared Types ────────────────────────────────────────────────────────────
 
@@ -86,26 +87,51 @@ export function useUpdateContent<T>(key: string) {
 
 // ─── uploadContentImage ───────────────────────────────────────────────────────
 
-/** Upload an image for a content key + card index. Returns the new image URL. */
+const imageMimeTypes = new Set(["image/jpeg", "image/png", "image/webp"]);
+const audioMimeTypes = new Set(["audio/mpeg", "audio/ogg", "audio/wav", "audio/x-wav"]);
+
+async function uploadAppMedia(file: File, token: string, maxSize: number): Promise<string> {
+  if (!file.size || file.size > maxSize) throw new Error("File exceeds the allowed size.");
+  if (!imageMimeTypes.has(file.type) && !audioMimeTypes.has(file.type)) {
+    throw new Error("Choose a JPG, PNG, WebP, MP3, OGG, or WAV file.");
+  }
+  const { uploadURL, objectPath } = await requestUploadUrl({
+    name: file.name,
+    contentType: file.type,
+    size: file.size,
+  }, {
+    headers: { Authorization: `Bearer ${token}` },
+  });
+  const response = await fetch(uploadURL, {
+    method: "PUT",
+    headers: { "Content-Type": file.type },
+    body: file,
+  });
+  if (!response.ok) throw new Error("Upload to persistent storage failed.");
+  if (!objectPath.startsWith("/objects/uploads/")) throw new Error("Storage returned an invalid media path.");
+  return `/api/storage${objectPath}`;
+}
+
+/** Upload image bytes directly to persistent App Storage. */
+export async function uploadAppImage(file: File, token: string): Promise<string> {
+  if (!imageMimeTypes.has(file.type)) throw new Error("Choose a JPG, PNG, or WebP image.");
+  return uploadAppMedia(file, token, 10 * 1024 * 1024);
+}
+
+/** Upload an audio file directly to persistent App Storage. */
+export async function uploadAppAudio(file: File, token: string): Promise<string> {
+  if (!audioMimeTypes.has(file.type)) throw new Error("Choose an MP3, OGG, or WAV audio file.");
+  return uploadAppMedia(file, token, 5 * 1024 * 1024);
+}
+
+/** Compatibility helper for existing content-image callers. */
 export async function uploadContentImage(
-  key: string,
-  index: number,
+  _key: string,
+  _index: number,
   file: File,
   token: string,
 ): Promise<string> {
-  const fd = new FormData();
-  fd.append("image", file);
-  const res = await fetch(`/api/upload/content/${key}/${index}`, {
-    method: "POST",
-    headers: { Authorization: `Bearer ${token}` },
-    body: fd,
-  });
-  if (!res.ok) {
-    const err = await res.json().catch(() => ({}));
-    throw new Error((err as any).error || "Image upload failed");
-  }
-  const data = await res.json();
-  return data.url as string;
+  return uploadAppImage(file, token);
 }
 
 // ─── useCreateTimeslot ────────────────────────────────────────────────────────

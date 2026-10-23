@@ -4,6 +4,7 @@ import { Upload, Play, Loader2, Volume2 } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { useAuthStore } from '@/store/useAuthStore';
 import { resetSoundCache } from '@/lib/sounds';
+import { uploadAppAudio } from '@workspace/api-client-react';
 
 const ROLES: { role: string; label: string; events: { event: string; label: string }[] }[] = [
   { role: 'admin', label: 'Admin', events: [{ event: 'new_order', label: 'New order received' }] },
@@ -32,6 +33,7 @@ export function SoundSettings() {
   const { token } = useAuthStore();
   const [data, setData] = useState<any>(null);
   const [loading, setLoading] = useState(true);
+  const [loadError, setLoadError] = useState(false);
   const [busy, setBusy] = useState<string | null>(null);
   const inputs = useRef<Record<string, HTMLInputElement | null>>({});
   const headers = { Authorization: `Bearer ${token}` };
@@ -39,8 +41,8 @@ export function SoundSettings() {
   const load = () =>
     fetch('/api/notification-sounds', { headers })
       .then(r => (r.ok ? r.json() : Promise.reject()))
-      .then(setData)
-      .catch(() => toast.error('Could not load notification sounds'))
+      .then((result) => { setData(result); setLoadError(false); })
+      .catch(() => { setLoadError(true); toast.error('Could not load notification sounds'); })
       .finally(() => setLoading(false));
   // eslint-disable-next-line react-hooks/exhaustive-deps
   useEffect(() => { void load(); }, []);
@@ -49,11 +51,14 @@ export function SoundSettings() {
     const k = `${role}.${event}`;
     setBusy(k);
     try {
-      const fd = new FormData();
-      fd.append('audio', file);
-      const r = await fetch(`/api/upload/sound/${role}/${event}`, { method: 'POST', headers, body: fd });
+      const audioUrl = await uploadAppAudio(file, token || '');
+      const r = await fetch(`/api/notification-sounds/${role}/${event}`, {
+        method: 'PUT',
+        headers: { ...headers, 'Content-Type': 'application/json' },
+        body: JSON.stringify({ audioUrl, enabled: true }),
+      });
       const j = await r.json().catch(() => ({}));
-      if (!r.ok) throw new Error(j.error || 'Upload failed');
+      if (!r.ok) throw new Error(j.error || 'Could not save this sound setting');
       if (!j.audioUrl) throw new Error('Upload completed without a sound URL');
       resetSoundCache();
       await load();
@@ -67,6 +72,12 @@ export function SoundSettings() {
 
   return (
     <div className="space-y-6 pt-2">
+      {loadError && (
+        <div className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-destructive/30 bg-destructive/5 p-4 text-sm">
+          <span>Notification sounds could not be loaded.</span>
+          <Button type="button" variant="outline" data-testid="button-retry-sounds" onClick={() => { setLoading(true); void load(); }}>Try again</Button>
+        </div>
+      )}
       {ROLES.map(g => (
         <div key={g.role}>
           <p className="text-xs font-bold uppercase tracking-widest text-primary mb-2">{g.label}</p>
@@ -91,7 +102,7 @@ export function SoundSettings() {
                     {busy === k ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <Upload className="h-3.5 w-3.5" />}
                     {url ? 'Replace' : 'Upload'}
                   </Button>
-                  <input ref={el => { inputs.current[k] = el; }} type="file" accept="audio/*" className="hidden"
+                  <input ref={el => { inputs.current[k] = el; }} type="file" accept="audio/mpeg,audio/ogg,audio/wav,audio/x-wav" className="hidden"
                     onChange={e => { const f = e.target.files?.[0]; if (f) void upload(g.role, ev.event, f); e.target.value = ''; }} />
                 </div>
               );

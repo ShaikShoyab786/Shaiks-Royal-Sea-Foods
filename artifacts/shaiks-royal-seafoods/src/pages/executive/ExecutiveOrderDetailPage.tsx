@@ -1,4 +1,6 @@
 import React from 'react';
+import { usePageContent } from '@/lib/pageContent';
+import { PageImageBanner } from '@/components/PageImageBanner';
 import { useRequireAuth } from '@/hooks/useAuthGuard';
 import { useParams, Link } from 'wouter';
 import { 
@@ -18,6 +20,7 @@ import { Separator } from '@/components/ui/separator';
 import { ArrowLeft, MapPin, Phone, IndianRupee, Navigation, CheckCircle2, Box } from 'lucide-react';
 
 export default function ExecutiveOrderDetailPage() {
+  const t = usePageContent();
   useRequireAuth([UserRole.executive]);
   const { id } = useParams();
   const orderId = Number(id);
@@ -85,6 +88,7 @@ export default function ExecutiveOrderDetailPage() {
       </header>
 
       <div className="p-4 space-y-4">
+        <PageImageBanner src={t('executiveOrderImage')} label="Delivery details" className="mb-0" />
         
         {/* Customer & Location */}
         <Card className="bg-card border-primary/20 shadow-lg">

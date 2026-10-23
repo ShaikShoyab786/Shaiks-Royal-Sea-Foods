@@ -204,7 +204,7 @@ export function RoyalStandardSection() {
                       translate-y-1 group-hover:translate-y-0 transition-all duration-300 pointer-events-none">
                       <span className="text-[10px] font-semibold text-primary bg-background/70 backdrop-blur-sm
                         px-2.5 py-1 rounded-full border border-primary/30">
-                        🔍 Full View
+                        Full View
                       </span>
                     </div>
                   </div>

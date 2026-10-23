@@ -1,4 +1,5 @@
 import { usePageContent } from '@/lib/pageContent';
+import { PageImageBanner } from '@/components/PageImageBanner';
 import React, { useEffect, useRef, useState } from 'react';
 import { useForm } from 'react-hook-form';
 import { zodResolver } from '@hookform/resolvers/zod';
@@ -96,13 +97,14 @@ export default function ExecutiveLoginPage() {
       <div className="absolute top-0 w-full h-1 bg-green-500"></div>
 
       <Card className="w-full max-w-md border-primary/20 bg-card/90 backdrop-blur-xl shadow-[0_0_40px_rgba(212,175,55,0.05)] relative z-10">
+        <PageImageBanner src={t('executiveLoginImage')} label="Executive sign in" className="mx-6 mt-6 mb-0" />
         <CardHeader className="text-center space-y-4 pb-8">
           <div className="mx-auto w-16 h-16 rounded-full bg-primary/10 flex items-center justify-center border border-primary/30 mb-2">
             <Truck className="h-8 w-8 text-primary" />
           </div>
           <CardTitle className="font-serif text-3xl font-bold">{t('executiveLoginTitle')}</CardTitle>
           <CardDescription className="text-base text-muted-foreground">
-            {step === 'email' ? 'Enter your registered email address' : `Enter the code sent to ${emailAddress}`}
+            {step === 'email' ? t('executiveLoginSubtitle') : `Enter the code sent to ${emailAddress}`}
           </CardDescription>
         </CardHeader>
         <CardContent>

@@ -1,4 +1,5 @@
 import { usePageContent } from '@/lib/pageContent';
+import { PageImageBanner } from '@/components/PageImageBanner';
 import React, { useState, useEffect, useCallback, useRef } from 'react';
 import { Navbar } from '@/components/Navbar';
 import { useCartStore } from '@/store/useCartStore';
@@ -292,7 +293,9 @@ export default function CheckoutPage() {
 
       <div className="container mx-auto px-4 py-12 flex-1">
         <div className="max-w-6xl mx-auto">
-          <h1 className="font-serif text-3xl md:text-4xl font-bold mb-8">{t('checkoutTitle')}</h1>
+          <PageImageBanner src={t('checkoutImage')} label="Secure checkout" />
+          <h1 className="font-serif text-3xl md:text-4xl font-bold mb-2">{t('checkoutTitle')}</h1>
+          <p className="mb-8 text-muted-foreground">{t('checkoutSubtitle')}</p>
 
           <Form {...form}>
             <form onSubmit={form.handleSubmit(onSubmit)} className="grid grid-cols-1 lg:grid-cols-3 gap-8">

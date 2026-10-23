@@ -142,7 +142,15 @@ router.put(
     const label = typeof req.body?.label === "string" && req.body.label.trim()
       ? req.body.label.trim()
       : definition.label;
-    const audioUrl = typeof req.body?.audioUrl === "string" ? req.body.audioUrl : null;
+    const requestedAudioUrl = req.body?.audioUrl;
+    if (requestedAudioUrl !== undefined && requestedAudioUrl !== null &&
+        (typeof requestedAudioUrl !== "string" ||
+         !/^\/api\/storage\/objects\/uploads\/[0-9a-f-]{36}$/.test(requestedAudioUrl) &&
+         !/^\/api\/media\/notification-sounds\/[a-z0-9-]+\.(mp3|ogg|wav)$/.test(requestedAudioUrl))) {
+      res.status(400).json({ error: "Invalid notification sound URL" });
+      return;
+    }
+    const audioUrl = typeof requestedAudioUrl === "string" ? requestedAudioUrl : null;
     const [row] = await db
       .insert(notificationSoundSettingsTable)
       .values({ role, event, label, audioUrl, enabled })

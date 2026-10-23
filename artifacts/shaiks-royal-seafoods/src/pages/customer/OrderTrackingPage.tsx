@@ -1,4 +1,5 @@
 import { usePageContent } from '@/lib/pageContent';
+import { PageImageBanner } from '@/components/PageImageBanner';
 import React from 'react';
 import { Navbar } from '@/components/Navbar';
 import { useRequireAuth } from '@/hooks/useAuthGuard';
@@ -70,6 +71,7 @@ export default function OrderTrackingPage() {
       <Navbar />
       
       <div className="container mx-auto px-4 py-8 max-w-4xl flex-1">
+        <PageImageBanner src={t('trackingImage')} label="Delivery tracking" />
         <Link href="/orders" className="inline-flex items-center text-muted-foreground hover:text-primary mb-6 transition-colors">
           <ArrowLeft className="h-4 w-4 mr-2" /> {t('trackingBackLabel')}
         </Link>
@@ -92,9 +94,9 @@ export default function OrderTrackingPage() {
             {/* Tracking Timeline */}
             <Card className="bg-card border-primary/20">
               <CardHeader className="border-b border-border/50 bg-secondary/10">
-                <CardTitle className="font-serif">Delivery Status</CardTitle>
+                <CardTitle className="font-serif">{t('trackingTitle')}</CardTitle>
                 {!isCancelled && (
-                  <p className="text-sm text-muted-foreground">{statusMessage}</p>
+                  <p className="text-sm text-muted-foreground">{statusMessage || t('trackingSubtitle')}</p>
                 )}
               </CardHeader>
               <CardContent className="p-8">

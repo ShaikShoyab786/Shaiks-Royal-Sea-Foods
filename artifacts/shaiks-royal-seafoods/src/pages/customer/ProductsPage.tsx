@@ -118,15 +118,16 @@ export default function ProductsPage() {
             <div className="h-px w-14 bg-gradient-to-l from-transparent to-primary/75" />
           </div>
 
-          <p className="text-foreground/80 text-sm md:text-base max-w-xl mx-auto leading-relaxed drop-shadow">
-            Hygienically cleaned, export-quality seafood delivered flash-frozen
-            to preserve nutrients and taste.
-          </p>
+          <p className="text-foreground/80 text-sm md:text-base max-w-xl mx-auto leading-relaxed drop-shadow">{t('productsSubtitle')}</p>
         </div>
       </div>
 
       {/* ── Products grid ── */}
       <div className="container mx-auto px-4 py-10">
+        <div className="mb-7">
+          <h2 className="font-serif text-2xl font-bold">{t('productsSectionTitle')}</h2>
+          <p className="mt-1 text-sm text-muted-foreground">{t('productsSectionSubtitle')}</p>
+        </div>
         {isLoading ? (
           <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-5">
             {[1, 2, 3].map(i => (

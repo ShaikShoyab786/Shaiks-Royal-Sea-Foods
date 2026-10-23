@@ -58,5 +58,7 @@ export * from './pushSubscriptionInput';
 export * from './pushSubscriptionInputKeys';
 export * from './timeslot';
 export * from './timeslotUpdate';
+export * from './uploadUrlRequest';
+export * from './uploadUrlResponse';
 export * from './user';
 export * from './userRole';

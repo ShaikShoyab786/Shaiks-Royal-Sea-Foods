@@ -5,6 +5,7 @@ import {
   UserRole,
   useGetContent,
   useUpdateContent,
+  uploadAppImage,
   uploadContentImage,
   type QualityCard,
   type JourneyStep,
@@ -73,18 +74,25 @@ function SectionCard({
   title,
   description,
   children,
+  defaultOpen = false,
 }: {
   icon: React.ElementType;
   title: string;
   description: string;
   children: React.ReactNode;
+  defaultOpen?: boolean;
 }) {
-  const [open, setOpen] = useState(false);
+  const [open, setOpen] = useState(defaultOpen);
   return (
     <Card className="border-border/50 bg-card mb-6">
       <CardHeader
         className="cursor-pointer select-none"
         onClick={() => setOpen(p => !p)}
+        data-testid={`settings-section-${title.toLowerCase().replace(/[^a-z0-9]+/g, '-')}`}
+        role="button"
+        tabIndex={0}
+        aria-expanded={open}
+        onKeyDown={e => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); setOpen(p => !p); } }}
       >
         <div className="flex items-center justify-between">
           <div className="flex items-center gap-3">
@@ -109,27 +117,30 @@ function SectionCard({
 export default function AdminSettingsPage() {
   useRequireAuth([UserRole.admin]);
   const { token } = useAuthStore();
+  const { data: pageContentData } = useGetContent<Record<string, unknown>>('page_content');
+  const updatePageContent = useUpdateContent<Record<string, unknown>>('page_content');
 
   // ── Hero banner state ──
   const [heroUploading, setHeroUploading] = useState(false);
   const [heroPreview, setHeroPreview] = useState('/images/hero.jpg');
   const heroInputRef = useRef<HTMLInputElement>(null);
 
+  useEffect(() => {
+    const savedImage = pageContentData?.homeHeroImage;
+    if (typeof savedImage === 'string' && savedImage) setHeroPreview(savedImage);
+  }, [pageContentData]);
+
   const handleHeroUpload = async (e: React.ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0];
     if (!file) return;
     setHeroUploading(true);
     try {
-      const fd = new FormData();
-      fd.append('image', file);
-      const res = await fetch('/api/upload/hero', {
-        method: 'POST',
-        headers: { Authorization: `Bearer ${token}` },
-        body: fd,
+      const url = await uploadAppImage(file, token || '');
+      await updatePageContent.mutateAsync({
+        value: { ...(pageContentData ?? {}), homeHeroImage: url },
+        token: token || '',
       });
-      const data = await res.json();
-      if (!res.ok) throw new Error(data.error || 'Upload failed');
-      setHeroPreview(`/images/hero.jpg?t=${Date.now()}`);
+      setHeroPreview(url);
       toast.success('Hero image updated!', { duration: 4000 });
     } catch (err: any) {
       toast.error(err.message || 'Upload failed');
@@ -276,6 +287,14 @@ export default function AdminSettingsPage() {
       <div className="p-8 max-w-4xl">
         <h1 className="font-serif text-3xl font-bold mb-1">Site Settings</h1>
         <p className="text-muted-foreground mb-8">Manage branding, images and text across your storefront.</p>
+
+        <SectionCard defaultOpen icon={Type} title="Page Content" description="Headings, subtitles, labels and imagery for customer, admin and executive pages.">
+          <PageTextSettings />
+        </SectionCard>
+
+        <SectionCard defaultOpen icon={Volume2} title="Notification Sounds" description="Sound played per role and event.">
+          <SoundSettings />
+        </SectionCard>
 
         {/* ── Hero Banner Image ── */}
         <Card className="border-border/50 bg-card mb-6">
@@ -480,14 +499,6 @@ export default function AdminSettingsPage() {
               <p className="text-xs text-muted-foreground">JPG, PNG, WebP · Max 10 MB</p>
             </div>
           </div>
-        </SectionCard>
-
-        <SectionCard icon={Type} title="Page Content" description="Headings, subtitles, labels and images for customer, admin and executive pages.">
-          <PageTextSettings />
-        </SectionCard>
-
-        <SectionCard icon={Volume2} title="Notification Sounds" description="Sound played per role and event.">
-          <SoundSettings />
         </SectionCard>
 
         {/* ── Info card ── */}

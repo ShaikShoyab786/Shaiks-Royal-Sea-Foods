@@ -1,6 +1,7 @@
 import { usePageContent } from '@/lib/pageContent';
 import React, { useState } from 'react';
 import { Navbar } from '@/components/Navbar';
+import { PageImageBanner } from '@/components/PageImageBanner';
 import { useRequireAuth } from '@/hooks/useAuthGuard';
 import { useListOrders, useCancelOrder } from '@workspace/api-client-react';
 import { Link, useLocation } from 'wouter';
@@ -98,7 +99,9 @@ export default function OrdersPage() {
       <Navbar />
 
       <div className="container mx-auto px-4 py-12 max-w-4xl flex-1">
-        <h1 className="font-serif text-3xl md:text-4xl font-bold mb-8">{t('ordersTitle')}</h1>
+        <PageImageBanner src={t('ordersImage')} label="Order history" />
+        <h1 className="font-serif text-3xl md:text-4xl font-bold mb-2">{t('ordersTitle')}</h1>
+        <p className="mb-8 text-muted-foreground">{t('ordersSubtitle')}</p>
 
         {isLoading ? (
           <div className="space-y-4">

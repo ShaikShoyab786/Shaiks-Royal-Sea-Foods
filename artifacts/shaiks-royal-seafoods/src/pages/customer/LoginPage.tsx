@@ -1,6 +1,7 @@
 import { usePageContent } from '@/lib/pageContent';
 import React, { useEffect, useRef, useState } from 'react';
 import { Navbar } from '@/components/Navbar';
+import { PageImageBanner } from '@/components/PageImageBanner';
 import { useForm } from 'react-hook-form';
 import { zodResolver } from '@hookform/resolvers/zod';
 import { z } from 'zod';
@@ -168,7 +169,9 @@ export default function LoginPage() {
       <Navbar />
 
       <div className="flex-1 flex items-center justify-center p-4 z-10">
-        <Card className="w-full max-w-md border-primary/20 shadow-2xl bg-card/80 backdrop-blur-xl">
+        <div className="w-full max-w-md">
+        <PageImageBanner src={t('loginImage')} label="Customer sign in" />
+        <Card className="w-full border-primary/20 shadow-2xl bg-card/80 backdrop-blur-xl">
           <CardHeader className="text-center space-y-4 pb-8">
             <div className="mx-auto w-16 h-16 rounded-full bg-primary/10 flex items-center justify-center border border-primary/20 mb-2">
               {step === 'email'
@@ -355,6 +358,7 @@ export default function LoginPage() {
             )}
           </CardContent>
         </Card>
+        </div>
       </div>
     </div>
   );

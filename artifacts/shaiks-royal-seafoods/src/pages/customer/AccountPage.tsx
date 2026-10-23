@@ -13,6 +13,7 @@ import { UserRole } from '@workspace/api-client-react';
 import { useAuthStore } from '@/store/useAuthStore';
 import { useRequireAuth } from '@/hooks/useAuthGuard';
 import { Navbar } from '@/components/Navbar';
+import { PageImageBanner } from '@/components/PageImageBanner';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
 import { Form, FormControl, FormField, FormItem, FormLabel, FormMessage } from '@/components/ui/form';
@@ -145,6 +146,7 @@ export default function AccountPage() {
       <main className="container mx-auto w-full max-w-5xl flex-1 px-4 py-8 md:py-12">
         <div className="mb-8 flex flex-col gap-5 sm:flex-row sm:items-end sm:justify-between">
           <div>
+            <PageImageBanner src={t('accountImage')} label="Your account" />
             <p className="mb-2 text-xs font-semibold uppercase tracking-[0.22em] text-primary">Your account</p>
             <h1 data-testid="heading-my-account" className="font-serif text-3xl font-bold md:text-4xl">
               {t('accountTitle')}
