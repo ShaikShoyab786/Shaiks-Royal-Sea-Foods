@@ -176,6 +176,29 @@ async function installNotificationMocks(
       return;
     }
 
+    if (request.method() === 'GET' && url.pathname.endsWith('/api/products')) {
+      await route.fulfill({
+        json: [{
+          id: 1,
+          name: 'Frozen White Prawns',
+          description: 'Fresh frozen prawns',
+          imageUrl: null,
+          pricePerKg: 450,
+          weightKg: 1,
+          packOptions: [{ id: '1kg', label: '1 kg', weightGrams: 1000, price: 450 }],
+          inStock: true,
+          category: 'Prawns',
+          createdAt: '2026-10-22T00:00:00.000Z',
+        }],
+      });
+      return;
+    }
+
+    if (request.method() === 'GET' && url.pathname.endsWith('/api/content/products_hero')) {
+      await route.fulfill({ json: { value: { backgroundImage: '' } } });
+      return;
+    }
+
     if (url.pathname.endsWith('/notification-sounds/me')) {
       state.soundSettingsReads += 1;
       await route.fulfill({ json: soundSettings });
@@ -396,6 +419,49 @@ for (const { name, settings } of unavailableSoundCases) {
     await expect.poll(() => page.evaluate(() => (window as any).__alertTestState.oscillatorStarts))
       .toBe(1);
     expect(await page.evaluate(() => (window as any).__alertTestState.audioSources)).toEqual([]);
+  });
+}
+
+test('adding a product plays the customer account’s assigned cart-added sound', async ({ page }) => {
+  const customerSound = '/custom/customer-cart-added.mp3';
+  const state = await installNotificationMocks(page, 'customer', [
+    { role: 'customer', event: 'cart_added', audioUrl: customerSound, enabled: true },
+    { role: 'admin', event: 'cart_added', audioUrl: '/custom/admin-cart-added.mp3', enabled: true },
+  ]);
+  await page.goto('/products');
+
+  await page.getByRole('button', { name: 'Add to Cart' }).click();
+  await expect.poll(() => state.soundSettingsReads).toBeGreaterThan(0);
+  await expect.poll(() => page.evaluate(() => (window as any).__alertTestState.audioSources))
+    .toEqual([customerSound]);
+});
+
+const unavailableCartSoundCases: Array<{
+  name: string;
+  settings: Array<{ role: Role; event: string; audioUrl: string; enabled?: boolean }>;
+}> = [
+  {
+    name: 'the customer assignment is missing',
+    settings: [{ role: 'admin', event: 'cart_added', audioUrl: '/custom/admin-cart-added.mp3', enabled: true }],
+  },
+  {
+    name: 'the customer assignment is disabled',
+    settings: [
+      { role: 'customer', event: 'cart_added', audioUrl: '/custom/customer-disabled-cart-added.mp3', enabled: false },
+      { role: 'executive', event: 'cart_added', audioUrl: '/custom/executive-cart-added.mp3', enabled: true },
+    ],
+  },
+];
+
+for (const { name, settings } of unavailableCartSoundCases) {
+  test(`adding a product does not play another role’s sound when ${name}`, async ({ page }) => {
+    const state = await installNotificationMocks(page, 'customer', settings);
+    await page.goto('/products');
+
+    await page.getByRole('button', { name: 'Add to Cart' }).click();
+    await expect.poll(() => state.soundSettingsReads).toBeGreaterThan(0);
+    await expect.poll(() => page.evaluate(() => (window as any).__alertTestState.audioSources))
+      .toEqual([]);
   });
 }
 
