@@ -12,7 +12,7 @@ import { PAGE_FIELDS, PAGE_KEYS, DEFAULT_PAGE_CONTENT, mergePageContent, type Pa
 
 const GROUPS = Array.from(new Set(PAGE_KEYS.map(k => PAGE_FIELDS[k].group)));
 
-export function PageTextSettings({ groups }: { groups?: string[] }) {
+export function PageTextSettings({ groups, excludeKeys = [], hideGroupTitles = false }: { groups?: string[]; excludeKeys?: PageKey[]; hideGroupTitles?: boolean }) {
   const { token } = useAuthStore();
   const { data, isLoading, isError, refetch } = useGetContent<Record<string, unknown>>('page_content');
   const update = useUpdateContent<PageContent>('page_content');
@@ -40,7 +40,9 @@ export function PageTextSettings({ groups }: { groups?: string[] }) {
     } catch (e: any) { toast.error(e.message || 'Image upload failed'); } finally { setBusy(null); }
   };
   const field = 'bg-background/50 border-primary/20 focus:border-primary/50';
-  const shown = GROUPS.filter(g => !groups || groups.includes(g));
+  const shown = GROUPS.filter(g => !groups || groups.includes(g)).filter(g =>
+    PAGE_KEYS.some(k => PAGE_FIELDS[k].group === g && !excludeKeys.includes(k)),
+  );
 
   if (isLoading) return <div className="space-y-3 pt-2" aria-label="Loading page content settings">
     <Skeleton className="h-24 w-full rounded-xl" />
@@ -55,8 +57,8 @@ export function PageTextSettings({ groups }: { groups?: string[] }) {
     <div className="space-y-5 pt-2">
       {shown.map(g => (
         <div key={g} className="space-y-3 p-4 rounded-xl border border-border/40 bg-background/50">
-          <p className="text-xs font-bold uppercase tracking-widest text-primary">{g}</p>
-          {PAGE_KEYS.filter(k => PAGE_FIELDS[k].group === g).map(k => {
+          {!hideGroupTitles && <p className="text-xs font-bold uppercase tracking-widest text-primary">{g}</p>}
+          {PAGE_KEYS.filter(k => PAGE_FIELDS[k].group === g && !excludeKeys.includes(k)).map(k => {
             const def = PAGE_FIELDS[k];
             const kind = def.kind ?? 'text';
             return (

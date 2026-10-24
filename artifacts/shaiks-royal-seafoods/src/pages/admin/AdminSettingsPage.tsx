@@ -22,8 +22,10 @@ import { Input } from '@/components/ui/input';
 import { Textarea } from '@/components/ui/textarea';
 import { Label } from '@/components/ui/label';
 import {
-  Upload, ImageIcon, Loader2, CheckCircle, ChevronDown, ChevronUp,
+  Upload, Loader2, CheckCircle, ChevronDown, ChevronUp,
   Award, MapPin, CalendarDays, Image as ImageLucide, Phone, Type, Volume2,
+  ArrowLeft, ChevronRight, Home, ShoppingBag, ShoppingCart, CreditCard,
+  UserRound, ClipboardList, MapPinned, LogIn, Shield, BriefcaseBusiness, Bell,
 } from 'lucide-react';
 
 // ─── Small helper: image upload button ────────────────────────────────────────
@@ -116,6 +118,7 @@ function SectionCard({
 
 export default function AdminSettingsPage() {
   useRequireAuth([UserRole.admin]);
+  const [activeView, setActiveView] = useState<string | null>(null);
   const { token } = useAuthStore();
   const { data: pageContentData } = useGetContent<Record<string, unknown>>('page_content');
   const updatePageContent = useUpdateContent<Record<string, unknown>>('page_content');
@@ -146,6 +149,17 @@ export default function AdminSettingsPage() {
       toast.error(err.message || 'Upload failed');
     } finally {
       setHeroUploading(false);
+    }
+  };
+
+  const handleHeroReset = async () => {
+    const next = { ...(pageContentData ?? {}), homeHeroImage: '' };
+    try {
+      await updatePageContent.mutateAsync({ value: next, token: token || '' });
+      setHeroPreview('/images/hero.jpg');
+      toast.success('Home hero image restored');
+    } catch (err: any) {
+      toast.error(err.message || 'Could not restore the default image');
     }
   };
 
@@ -284,29 +298,92 @@ export default function AdminSettingsPage() {
 
   return (
     <AdminLayout>
-      <div className="p-8 max-w-4xl">
-        <h1 className="font-serif text-3xl font-bold mb-1">Site Settings</h1>
-        <p className="text-muted-foreground mb-8">Manage branding, images and text across your storefront.</p>
+      <div className="p-4 sm:p-6 lg:p-8 max-w-5xl">
+        <div className="mb-7">
+          {activeView && (
+            <button type="button" onClick={() => setActiveView(activeView === 'admin-directory' || activeView === 'executive-directory' ? null : activeView.startsWith('admin:') ? 'admin-directory' : activeView.startsWith('executive:') ? 'executive-directory' : null)}
+              className="inline-flex items-center gap-2 text-sm text-primary hover:text-primary/80 mb-5 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary rounded-md"
+              data-testid="button-settings-back">
+              <ArrowLeft className="h-4 w-4" /> {activeView.startsWith('admin:') ? 'Admin Portal' : activeView.startsWith('executive:') ? 'Executive Portal' : 'All settings'}
+            </button>
+          )}
+          <div className="flex items-end justify-between gap-4">
+            <div>
+              <p className="text-[11px] font-semibold uppercase tracking-[0.22em] text-primary mb-2">Royal Sea Foods · Control room</p>
+              <h1 className="font-serif text-3xl sm:text-4xl font-bold mb-1">Site Settings</h1>
+              <p className="text-muted-foreground text-sm">{activeView ? 'Edit one page at a time. Changes remain within their own portal.' : 'Choose a storefront page or portal to manage its content.'}</p>
+            </div>
+            {activeView && <span className="hidden sm:inline-flex items-center gap-2 text-xs text-muted-foreground border border-border/60 rounded-full px-3 py-2"><span className="h-1.5 w-1.5 rounded-full bg-primary" /> Page-specific settings</span>}
+          </div>
+          {activeView && <nav aria-label="Settings breadcrumb" className="mt-4 flex items-center gap-2 text-xs text-muted-foreground">
+            <button type="button" className="hover:text-primary" onClick={() => setActiveView(null)} data-testid="link-settings-root">Settings directory</button>
+            <ChevronRight className="h-3 w-3" />
+            <span className="text-foreground">{activeView === 'home' ? 'Home Page' : activeView === 'products' ? 'Products' : activeView === 'admin-directory' ? 'Admin Portal' : activeView === 'executive-directory' ? 'Executive Portal' : activeView === 'notifications' ? 'Notification Settings' : activeView.replace('admin:', '').replace('executive:', '')}</span>
+          </nav>}
+        </div>
 
-        <SectionCard defaultOpen icon={Type} title="Page Content" description="Headings, subtitles, labels and imagery for customer, admin and executive pages.">
-          <PageTextSettings />
-        </SectionCard>
+        {!activeView && (
+          <div className="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-3 gap-3" data-testid="settings-directory">
+            {[
+              { id: 'home', label: 'Home Page', note: 'Hero, Royal Standard, journey & event content', icon: Home },
+              { id: 'products', label: 'Products', note: 'Catalog copy and page hero', icon: ShoppingBag },
+              { id: 'cart', label: 'Cart', note: 'Cart page content', icon: ShoppingCart },
+              { id: 'checkout', label: 'Checkout', note: 'Checkout page content', icon: CreditCard },
+              { id: 'account', label: 'Account', note: 'Customer profile page', icon: UserRound },
+              { id: 'orders', label: 'Orders', note: 'Order history page', icon: ClipboardList },
+              { id: 'tracking', label: 'Order Tracking', note: 'Delivery progress page', icon: MapPinned },
+              { id: 'customer-login', label: 'Customer Sign-in', note: 'Customer access page', icon: LogIn },
+              { id: 'admin-directory', label: 'Admin Portal', note: 'Choose an admin page to edit', icon: Shield },
+              { id: 'executive-directory', label: 'Executive Portal', note: 'Choose an executive page to edit', icon: BriefcaseBusiness },
+              { id: 'notifications', label: 'Notification Settings', note: 'Role-based sound controls', icon: Bell },
+            ].map(item => {
+              const Icon = item.icon;
+              return <button type="button" key={item.id} onClick={() => setActiveView(item.id)}
+                data-testid={`settings-card-${item.id}`}
+                className="group min-h-[108px] text-left rounded-xl border border-border/60 bg-card/70 p-4 flex items-center gap-4 transition-colors hover:border-primary/50 hover:bg-primary/[0.04] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary">
+                <span className="h-11 w-11 rounded-lg bg-primary/10 border border-primary/20 flex items-center justify-center shrink-0"><Icon className="h-5 w-5 text-primary" /></span>
+                <span className="min-w-0 flex-1"><span className="block font-serif text-lg font-semibold">{item.label}</span><span className="mt-1 block text-xs leading-relaxed text-muted-foreground">{item.note}</span></span>
+                <ChevronRight className="h-4 w-4 text-muted-foreground transition-transform group-hover:translate-x-1 group-hover:text-primary" />
+              </button>;
+            })}
+          </div>
+        )}
 
-        <SectionCard defaultOpen icon={Volume2} title="Notification Sounds" description="Sound played per role and event.">
-          <SoundSettings />
-        </SectionCard>
+        {(activeView === 'admin-directory' || activeView === 'executive-directory') && (
+          <div className="grid grid-cols-1 sm:grid-cols-2 gap-3" data-testid="portal-settings-directory">
+            {(activeView === 'admin-directory' ? [
+              ['admin:Sign-in', 'Sign-in', 'Login screen copy and background'],
+              ['admin:Dashboard', 'Dashboard', 'Admin overview page'],
+              ['admin:Orders', 'Orders', 'Order management page'],
+              ['admin:Order Detail', 'Order Detail', 'Individual order view'],
+              ['admin:Products', 'Products', 'Inventory page'],
+              ['admin:Executives', 'Executives', 'Field team page'],
+              ['admin:Time Slots', 'Time Slots', 'Delivery capacity page'],
+              ['admin:Reports', 'Reports', 'Daily intelligence page'],
+            ] : [
+              ['executive:Sign-in', 'Sign-in', 'Executive login screen'],
+              ['executive:Dashboard', 'Dashboard', 'Field portal overview'],
+              ['executive:Delivery Detail', 'Delivery Detail', 'Individual delivery view'],
+            ]).map(([id, label, note]) => <button type="button" key={id} onClick={() => setActiveView(id)} data-testid={`settings-card-${id.replace(':', '-')}`}
+              className="group rounded-xl border border-border/60 bg-card/70 p-4 text-left flex items-center gap-4 hover:border-primary/50 hover:bg-primary/[0.04] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary">
+              <span className="h-10 w-10 rounded-lg bg-primary/10 border border-primary/20 flex items-center justify-center text-primary"><Type className="h-4 w-4" /></span>
+              <span className="flex-1"><span className="block font-serif text-lg font-semibold">{label}</span><span className="text-xs text-muted-foreground">{note}</span></span><ChevronRight className="h-4 w-4 text-muted-foreground group-hover:text-primary" />
+            </button>)}
+          </div>
+        )}
 
-        {/* ── Hero Banner Image ── */}
-        <Card className="border-border/50 bg-card mb-6">
-          <CardHeader>
-            <CardTitle className="font-serif text-xl">Hero Banner Image</CardTitle>
-            <CardDescription>
-              Full-width background image on your home page. Recommended: 1920×800 px.
-            </CardDescription>
-          </CardHeader>
-          <CardContent className="space-y-4">
+        {activeView === 'home' && (
+          <>
+
+        <SectionCard icon={Type} title="Home Hero" description="Hero image and all headline copy shown at the top of the home page." defaultOpen>
+          <PageTextSettings groups={['Home Hero']} excludeKeys={['homeHeroImage']} hideGroupTitles />
+          <div className="space-y-4 mt-5 pt-5 border-t border-border/50">
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <div><Label className="text-sm font-medium">Home hero image</Label><p className="text-xs text-muted-foreground mt-1">Full-width image · Recommended 1920 × 800 px</p></div>
+              {heroPreview !== '/images/hero.jpg' && <Button type="button" size="sm" variant="ghost" onClick={() => void handleHeroReset()} disabled={updatePageContent.isPending} data-testid="button-reset-homeHeroImage">Restore default</Button>}
+            </div>
             <div className="relative w-full aspect-[21/9] rounded-xl overflow-hidden border border-border/50 bg-secondary/20">
-              <img key={heroPreview} src={heroPreview} alt="Current hero" className="w-full h-full object-cover" />
+              <img key={heroPreview} src={heroPreview} alt="Current hero" data-testid="preview-content-homeHeroImage" className="w-full h-full object-cover" />
               <div className="absolute inset-0 bg-gradient-to-r from-background/70 to-transparent pointer-events-none" />
               <div className="absolute bottom-3 left-3">
                 <span className="text-xs bg-background/80 backdrop-blur px-2 py-1 rounded-md text-muted-foreground">
@@ -316,16 +393,19 @@ export default function AdminSettingsPage() {
             </div>
             <div className="flex items-center gap-4">
               <Button variant="outline" className="gap-2 border-primary/30 text-primary hover:bg-primary/10"
-                disabled={heroUploading} onClick={() => heroInputRef.current?.click()}>
+                disabled={heroUploading} onClick={() => heroInputRef.current?.click()} data-testid="button-upload-homeHeroImage">
                 {heroUploading ? <Loader2 className="h-4 w-4 animate-spin" /> : <Upload className="h-4 w-4" />}
-                {heroUploading ? 'Uploading…' : 'Upload New Hero Image'}
+                {heroUploading ? 'Uploading…' : 'Upload Hero Image'}
               </Button>
               <p className="text-xs text-muted-foreground">JPG, PNG, WebP · Max 10 MB</p>
             </div>
             <input ref={heroInputRef} type="file" accept="image/jpeg,image/jpg,image/png,image/webp"
-              className="hidden" onChange={handleHeroUpload} />
-          </CardContent>
-        </Card>
+              className="hidden" onChange={handleHeroUpload} data-testid="input-upload-homeHeroImage" />
+          </div>
+        </SectionCard>
+        <SectionCard icon={Type} title="Home Products" description="Copy and imagery for the home page product showcase.">
+          <PageTextSettings groups={['Home Products']} hideGroupTitles />
+        </SectionCard>
 
         {/* ── Royal Standard Section ── */}
         <SectionCard
@@ -425,6 +505,7 @@ export default function AdminSettingsPage() {
           title="Hosting an Event CTA"
           description="Background image and contact number shown on the event section."
         >
+          <PageTextSettings groups={['Hosting an Event']} />
           <div className="space-y-6 pt-2">
             {/* Background image */}
             <div>
@@ -463,7 +544,12 @@ export default function AdminSettingsPage() {
             </Button>
           </div>
         </SectionCard>
+          </>
+        )}
 
+        {activeView === 'products' && (
+          <>
+          <PageTextSettings groups={['Products']} />
         {/* ── Products Hero ── */}
         <SectionCard
           icon={ImageLucide}
@@ -500,8 +586,11 @@ export default function AdminSettingsPage() {
             </div>
           </div>
         </SectionCard>
+          </>
+        )}
 
         {/* ── Info card ── */}
+        {activeView === 'home' && (
         <Card className="border-border/50 bg-card/50">
           <CardContent className="pt-6 flex items-start gap-4">
             <CheckCircle className="h-5 w-5 text-green-500 shrink-0 mt-0.5" />
@@ -514,6 +603,26 @@ export default function AdminSettingsPage() {
             </div>
           </CardContent>
         </Card>
+        )}
+
+        {['cart', 'checkout', 'account', 'orders', 'tracking', 'customer-login'].includes(activeView ?? '') && (
+          <PageTextSettings groups={[({
+            cart: 'Cart',
+            checkout: 'Checkout',
+            account: 'Account',
+            orders: 'Orders',
+            tracking: 'Order tracking',
+            'customer-login': 'Customer login',
+          } as Record<string, string>)[activeView ?? '']]} />
+        )}
+        {(activeView?.startsWith('admin:') || activeView?.startsWith('executive:')) && (
+          <PageTextSettings groups={[`${activeView.startsWith('admin:') ? 'Admin' : 'Executive'} · ${activeView.split(':')[1]}`]} />
+        )}
+        {activeView === 'notifications' && (
+          <SectionCard defaultOpen icon={Volume2} title="Notification Sounds" description="Sound played per role and event.">
+            <SoundSettings />
+          </SectionCard>
+        )}
       </div>
     </AdminLayout>
   );

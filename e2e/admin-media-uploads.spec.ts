@@ -157,11 +157,23 @@ async function installMediaMocks(page: Page, failure?: MediaFailure) {
   return state;
 }
 
+async function openAdminDashboardSettings(page: Page) {
+  await page.getByTestId('settings-card-admin-directory').click();
+  await page.getByTestId('settings-card-admin-Dashboard').click();
+}
+
+async function openNotificationSettings(page: Page) {
+  const notificationCard = page.getByTestId('settings-card-notifications');
+  if (!(await notificationCard.isVisible())) await page.getByTestId('link-settings-root').click();
+  await page.getByTestId('settings-card-notifications').click();
+}
+
 test('admin image and sound uploads use direct storage and retain the selected URLs', async ({ page }) => {
   const state = await installMediaMocks(page);
   await page.goto('/admin/settings');
 
   await expect(page.getByRole('heading', { name: 'Site Settings' })).toBeVisible();
+  await openAdminDashboardSettings(page);
 
   const imageChooserPromise = page.waitForEvent('filechooser');
   await page.getByTestId('button-upload-adminDashboardImage').click();
@@ -184,6 +196,7 @@ test('admin image and sound uploads use direct storage and retain the selected U
   expect(state.uploads[0].uploadedBytes).toEqual(imageBytes);
   await expect.poll(() => state.retrievedMedia.length).toBeGreaterThan(0);
 
+  await openNotificationSettings(page);
   const roleSounds = [
     { role: 'admin', event: 'new_order', name: 'new-order.mp3' },
     { role: 'customer', event: 'order_placed', name: 'customer-order-placed.mp3' },
@@ -239,10 +252,42 @@ async function expectUploadFailure(page: Page) {
   await expect(page.locator('[data-sonner-toast][data-type="success"]')).toHaveCount(0);
 }
 
+test('settings directory keeps home, admin, and executive content separated by page', async ({ page }) => {
+  await installMediaMocks(page);
+  await page.goto('/admin/settings');
+
+  await expect(page.getByTestId('settings-directory')).toBeVisible();
+  await expect(page.getByTestId('settings-card-home')).toBeVisible();
+  await expect(page.getByRole('heading', { name: 'Hero Banner Image' })).toHaveCount(0);
+
+  await page.getByTestId('settings-card-home').click();
+  await expect(page.getByTestId('settings-section-home-hero')).toBeVisible();
+  await expect(page.getByText('Home Hero', { exact: true })).toHaveCount(1);
+  await expect(page.getByTestId('input-content-homeTitleLine1')).toBeVisible();
+  await expect(page.getByTestId('button-upload-homeHeroImage')).toBeVisible();
+  await expect(page.getByTestId('input-content-productsTitle')).toHaveCount(0);
+  await expect(page.getByTestId('settings-section-royal-standard-section')).toBeVisible();
+  await expect(page.getByTestId('settings-section-journey-to-your-table')).toBeVisible();
+  await expect(page.getByText('Home Products', { exact: true })).toHaveCount(1);
+
+  await page.getByTestId('link-settings-root').click();
+  await page.getByTestId('settings-card-admin-directory').click();
+  await page.getByTestId('settings-card-admin-Dashboard').click();
+  await expect(page.getByTestId('input-content-adminDashboardTitle')).toBeVisible();
+  await expect(page.getByTestId('input-content-executivePortalTitle')).toHaveCount(0);
+
+  await page.getByTestId('link-settings-root').click();
+  await page.getByTestId('settings-card-executive-directory').click();
+  await page.getByTestId('settings-card-executive-Dashboard').click();
+  await expect(page.getByTestId('input-content-executivePortalTitle')).toBeVisible();
+  await expect(page.getByTestId('input-content-adminDashboardTitle')).toHaveCount(0);
+});
+
 test('failed signed-URL request keeps the saved page image selected', async ({ page }) => {
   const state = await installMediaMocks(page, 'signed-url');
   await page.goto('/admin/settings');
   await expect(page.getByRole('heading', { name: 'Site Settings' })).toBeVisible();
+  await openAdminDashboardSettings(page);
 
   await chooseImageReplacement(page);
 
@@ -256,6 +301,7 @@ test('failed direct storage upload keeps the saved sound selected', async ({ pag
   const state = await installMediaMocks(page, 'direct-upload');
   await page.goto('/admin/settings');
   await expect(page.getByRole('heading', { name: 'Site Settings' })).toBeVisible();
+  await openNotificationSettings(page);
 
   await chooseSoundReplacement(page);
 
@@ -270,6 +316,7 @@ test('failed image settings save keeps the previous image selected and persisted
   const state = await installMediaMocks(page, 'image-save');
   await page.goto('/admin/settings');
   await expect(page.getByRole('heading', { name: 'Site Settings' })).toBeVisible();
+  await openAdminDashboardSettings(page);
 
   await chooseImageReplacement(page);
 
@@ -284,6 +331,7 @@ test('failed sound settings save keeps the previous sound selected and persisted
   const state = await installMediaMocks(page, 'sound-save');
   await page.goto('/admin/settings');
   await expect(page.getByRole('heading', { name: 'Site Settings' })).toBeVisible();
+  await openNotificationSettings(page);
 
   await chooseSoundReplacement(page);
 
