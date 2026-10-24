@@ -11,8 +11,5 @@ export type OrderStatusUpdateStatus = typeof OrderStatusUpdateStatus[keyof typeo
 
 export const OrderStatusUpdateStatus = {
   confirmed: 'confirmed',
-  assigned: 'assigned',
   out_for_delivery: 'out_for_delivery',
-  delivered: 'delivered',
-  cancelled: 'cancelled',
 } as const;

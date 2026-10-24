@@ -10,7 +10,11 @@ import { getMySounds, playConfiguredSound, setSoundEnabledStorage } from "@/lib/
 
 function eventFor(type: string, role?: string): string | null {
   const t = (type || "").toLowerCase();
-  if (role === "admin") return t === "order_placed" ? "new_order" : null;
+  if (role === "admin") {
+    return ["order_placed", "assignment_accepted", "assignment_rejected"].includes(t)
+      ? "new_order"
+      : null;
+  }
   if (role === "executive") return t === "assignment_offer" ? "assignment_offer" : null;
   if (role !== "customer") return null;
   if (t === "order_placed") return "order_placed";

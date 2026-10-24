@@ -1,4 +1,4 @@
-import React, { useRef } from 'react';
+import React, { useState } from 'react';
 import { usePageContent } from '@/lib/pageContent';
 import { PageImageBanner } from '@/components/PageImageBanner';
 import { AdminLayout } from '@/components/AdminLayout';
@@ -8,7 +8,6 @@ import {
   UserRole, 
   useGetOrder, 
   useUpdateOrderStatus, 
-  useAssignOrder, 
   useListExecutives,
   useCreateOrderAssignmentOffer,
   useListOrderAssignmentOffers,
@@ -24,8 +23,20 @@ import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 import { Button } from '@/components/ui/button';
 import { Badge } from '@/components/ui/badge';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
+import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog';
+import { Textarea } from '@/components/ui/textarea';
 import { Separator } from '@/components/ui/separator';
 import { ArrowLeft, User, MapPin, Truck, Calendar, Clock, CreditCard, Box, CheckCircle2, XCircle } from 'lucide-react';
+
+const ADMIN_REJECTION_REASONS = [
+  ['product_unavailable', 'Product unavailable right now'],
+  ['no_executive_available', 'No delivery executive available'],
+  ['delivery_slot_unavailable', 'Selected delivery time unavailable'],
+  ['outside_delivery_area', 'Address outside our delivery area'],
+  ['unable_to_fulfil', 'Unable to fulfil this order now'],
+  ['order_details_issue', 'Issue with the order details'],
+  ['other', 'Other reason'],
+] as const;
 
 export default function AdminOrderDetailPage() {
   const t = usePageContent();
@@ -33,6 +44,9 @@ export default function AdminOrderDetailPage() {
   const { id } = useParams();
   const orderId = Number(id);
   const queryClient = useQueryClient();
+  const [rejectDialogOpen, setRejectDialogOpen] = useState(false);
+  const [rejectionReason, setRejectionReason] = useState('');
+  const [customReason, setCustomReason] = useState('');
   
   const { data: order, isLoading } = useGetOrder(orderId, {
     query: { enabled: !!orderId, queryKey: ['getOrder', orderId] }
@@ -40,14 +54,12 @@ export default function AdminOrderDetailPage() {
   
   const { data: executives } = useListExecutives();
   const updateStatusMutation = useUpdateOrderStatus();
-  const assignMutation = useAssignOrder();
   const offerMutation = useCreateOrderAssignmentOffer();
   const cancelMutation = useCancelOrder();
   const { data: assignmentOffers } = useListOrderAssignmentOffers(orderId, {
     query: { queryKey: getListOrderAssignmentOffersQueryKey(orderId), enabled: Boolean(orderId), refetchInterval: 10_000 },
   });
   const pendingOffer = assignmentOffers?.find((offer) => offer.status === 'offered');
-  const acceptedOffer = assignmentOffers?.find((offer) => offer.status === 'accepted');
 
   const handleStatusUpdate = (newStatus: string) => {
     updateStatusMutation.mutate(
@@ -75,30 +87,27 @@ export default function AdminOrderDetailPage() {
     );
   };
 
-  const handleFinalizeAssignment = () => {
-    if (!acceptedOffer) return;
-    assignMutation.mutate(
-      { id: orderId, data: { executiveId: acceptedOffer.executiveId } },
+  const handleRejectOrder = () => {
+    if (!rejectionReason || (rejectionReason === 'other' && !customReason.trim())) {
+      toast.error('Choose a rejection reason and provide the custom reason');
+      return;
+    }
+    cancelMutation.mutate(
+      {
+        id: orderId,
+        data: {
+          reason: rejectionReason as typeof ADMIN_REJECTION_REASONS[number][0],
+          customReason: customReason.trim() || undefined,
+        },
+      },
       {
         onSuccess: (updated) => {
-          toast.success('Order marked packed and assigned');
+          toast.success('Order rejected and the customer has been notified');
           queryClient.setQueryData(['getOrder', orderId], updated);
           void queryClient.invalidateQueries();
+          setRejectDialogOpen(false);
         },
-        onError: (err: any) => toast.error(err.error || 'Could not mark order packed'),
-      },
-    );
-  };
-
-  const handleCancelOrder = () => {
-    cancelMutation.mutate(
-      { id: orderId },
-      {
-        onSuccess: (updated) => {
-          toast.success('Order cancelled');
-          queryClient.setQueryData(['getOrder', orderId], updated);
-        },
-        onError: (err: any) => toast.error(err.error || 'Could not cancel order'),
+        onError: (err: any) => toast.error(err.error || 'Could not reject order'),
       },
     );
   };
@@ -139,10 +148,14 @@ export default function AdminOrderDetailPage() {
             {(order.status === 'pending' || order.status === 'confirmed') && (
               <Button
                 variant="outline"
-                onClick={handleCancelOrder}
+                onClick={() => {
+                  setRejectionReason('');
+                  setCustomReason('');
+                  setRejectDialogOpen(true);
+                }}
                 disabled={cancelMutation.isPending}
               >
-                <XCircle className="mr-2 h-4 w-4" /> Cancel order
+                <XCircle className="mr-2 h-4 w-4" /> Reject order
               </Button>
             )}
             {order.status === 'pending' && (
@@ -221,9 +234,12 @@ export default function AdminOrderDetailPage() {
                   <tbody className="divide-y divide-border/50">
                     {order.items.map(item => (
                       <tr key={item.id}>
-                        <td className="px-6 py-4 font-bold">{item.productName}</td>
-                        <td className="px-6 py-4 text-muted-foreground">₹{item.pricePerKg}</td>
-                        <td className="px-6 py-4"><span className="bg-secondary/50 px-2 py-1 rounded font-mono">{item.weightKg}</span></td>
+                        <td className="px-6 py-4 font-bold">
+                          {item.productName}
+                          <span className="block text-xs font-normal text-muted-foreground">{item.packLabel ?? `${item.weightKg} KG`}</span>
+                        </td>
+                        <td className="px-6 py-4 text-muted-foreground">₹{item.unitPrice ?? item.pricePerKg}</td>
+                        <td className="px-6 py-4"><span className="bg-secondary/50 px-2 py-1 rounded font-mono">{item.packLabel ?? `${item.weightKg} KG`}</span></td>
                         <td className="px-6 py-4 text-right font-bold text-primary">₹{item.total}</td>
                       </tr>
                     ))}
@@ -250,25 +266,15 @@ export default function AdminOrderDetailPage() {
                       <Truck className="h-8 w-8 text-primary" />
                     </div>
                     <h4 className="font-bold text-lg">{order.executiveName}</h4>
-                    <p className="text-sm text-muted-foreground mb-4">Accepted the delivery request</p>
+                    <p className="text-sm text-muted-foreground mb-4">Accepted the request; the order is out for delivery</p>
                     <Badge variant="outline" className="bg-green-500/10 text-green-500 border-green-500/20">
-                      Assigned successfully
+                      Packed · out for delivery
                     </Badge>
                   </div>
                 ) : order.status !== 'confirmed' ? (
                   <p className="text-sm text-muted-foreground">
                     Confirm the order before sending it to a delivery person.
                   </p>
-                ) : acceptedOffer ? (
-                  <div className="space-y-4">
-                    <div className="rounded-lg border border-green-500/20 bg-green-500/5 p-4">
-                      <p className="font-semibold text-green-600">{acceptedOffer.executiveName} accepted</p>
-                      <p className="mt-1 text-sm text-muted-foreground">The admin can now mark this order packed and assign it.</p>
-                    </div>
-                    <Button className="w-full" onClick={handleFinalizeAssignment} disabled={assignMutation.isPending}>
-                      <Box className="mr-2 h-4 w-4" /> Mark packed & assign
-                    </Button>
-                  </div>
                 ) : (
                   <div className="space-y-4">
                     {pendingOffer ? (
@@ -278,7 +284,7 @@ export default function AdminOrderDetailPage() {
                       </div>
                     ) : (
                       <>
-                        <p className="text-sm text-muted-foreground">Send a delivery request. The order is not assigned until the executive accepts and the admin marks it packed.</p>
+                        <p className="text-sm text-muted-foreground">Send a delivery request. When the executive accepts, the order is assigned and marked out for delivery automatically.</p>
                         <div className="space-y-2">
                           <label className="text-xs uppercase tracking-wider text-muted-foreground font-medium">Choose delivery person</label>
                           <Select onValueChange={handleAssignExecutive} disabled={offerMutation.isPending}>
@@ -349,6 +355,48 @@ export default function AdminOrderDetailPage() {
 
         </div>
       </div>
+      <Dialog open={rejectDialogOpen} onOpenChange={setRejectDialogOpen}>
+        <DialogContent>
+          <DialogHeader>
+            <DialogTitle>Reject order #{order.id}</DialogTitle>
+            <DialogDescription>
+              Select the reason the customer will see. Choose “Other reason” to enter a custom explanation.
+            </DialogDescription>
+          </DialogHeader>
+          <div className="space-y-3">
+            <label className="text-sm font-medium">Reason</label>
+            <Select value={rejectionReason} onValueChange={setRejectionReason}>
+              <SelectTrigger>
+                <SelectValue placeholder="Choose a reason" />
+              </SelectTrigger>
+              <SelectContent>
+                {ADMIN_REJECTION_REASONS.map(([value, label]) => (
+                  <SelectItem key={value} value={value}>{label}</SelectItem>
+                ))}
+              </SelectContent>
+            </Select>
+            {rejectionReason === 'other' && (
+              <Textarea
+                value={customReason}
+                onChange={(event) => setCustomReason(event.target.value)}
+                maxLength={500}
+                placeholder="Write the reason the customer should see"
+                rows={4}
+              />
+            )}
+          </div>
+          <DialogFooter>
+            <Button variant="outline" onClick={() => setRejectDialogOpen(false)}>Keep order</Button>
+            <Button
+              variant="destructive"
+              onClick={handleRejectOrder}
+              disabled={cancelMutation.isPending || !rejectionReason || (rejectionReason === 'other' && !customReason.trim())}
+            >
+              {cancelMutation.isPending ? 'Rejecting…' : 'Reject and notify customer'}
+            </Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
     </AdminLayout>
   );
 }

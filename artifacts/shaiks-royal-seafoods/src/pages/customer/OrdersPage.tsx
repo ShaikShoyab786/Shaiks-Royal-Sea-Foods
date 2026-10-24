@@ -87,12 +87,17 @@ export default function OrdersPage() {
       case 'out_for_delivery': return 'bg-orange-500/20 text-orange-500 border-orange-500/30';
       case 'delivered':        return 'bg-green-500/20 text-green-500 border-green-500/30';
       case 'cancelled':        return 'bg-red-500/20 text-red-500 border-red-500/30';
+      case 'rejected':         return 'bg-red-500/20 text-red-500 border-red-500/30';
       default:                 return 'bg-secondary text-secondary-foreground border-border';
     }
   };
 
   const getStatusLabel = (status: string) =>
-    status.split('_').map(w => w.charAt(0).toUpperCase() + w.slice(1)).join(' ');
+    status === 'rejected'
+      ? 'Not Accepted'
+      : status === 'out_for_delivery'
+        ? 'Packed · Out for Delivery'
+        : status.split('_').map(w => w.charAt(0).toUpperCase() + w.slice(1)).join(' ');
 
   return (
     <div className="min-h-screen bg-background flex flex-col">
@@ -132,8 +137,8 @@ export default function OrdersPage() {
         ) : (
           <div className="space-y-6">
             {orders?.map((order) => {
-              const cancellable = canCancelOrder({ deliveryDate: order.deliveryDate, timeslotId: order.timeslotId });
-              const isCancelled = order.status === 'cancelled' || order.status === 'delivered';
+              const cancellable = order.status === 'pending' && canCancelOrder({ deliveryDate: order.deliveryDate, timeslotId: order.timeslotId });
+              const isCancelled = ['cancelled', 'rejected', 'delivered'].includes(order.status);
 
               return (
                 <Link key={order.id} href={`/orders/${order.id}`} className="block group">

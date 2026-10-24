@@ -9,9 +9,17 @@ export async function buildOrderResponse(orderId: number) {
   const [slot] = await db.select().from(timeslotsTable).where(eq(timeslotsTable.id, order.timeslotId)).limit(1);
 
   let executiveName: string | null = null;
+  let executivePhone: string | null = null;
   if (order.executiveId) {
-    const [exec] = await db.select().from(usersTable).where(eq(usersTable.id, order.executiveId)).limit(1);
+    const [exec] = await db
+      .select({ name: usersTable.name, phone: usersTable.phone })
+      .from(usersTable)
+      .where(eq(usersTable.id, order.executiveId))
+      .limit(1);
     executiveName = exec?.name ?? null;
+    if (order.status === "out_for_delivery" || order.status === "delivered") {
+      executivePhone = exec?.phone ?? null;
+    }
   }
 
   const items = await db
@@ -21,6 +29,9 @@ export async function buildOrderResponse(orderId: number) {
       productName: productsTable.name,
       weightKg: orderItemsTable.weightKg,
       pricePerKg: orderItemsTable.pricePerKg,
+      packOptionId: orderItemsTable.packOptionId,
+      packLabel: orderItemsTable.packLabel,
+      unitPrice: orderItemsTable.unitPrice,
       total: orderItemsTable.total,
     })
     .from(orderItemsTable)
@@ -47,6 +58,7 @@ export async function buildOrderResponse(orderId: number) {
     status: order.status,
     executiveId: order.executiveId ?? null,
     executiveName,
+    executivePhone,
     cashCollected: order.cashCollected,
     notes: order.notes ?? null,
     items,

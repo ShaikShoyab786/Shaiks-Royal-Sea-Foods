@@ -29,9 +29,11 @@ export interface Order {
   paymentStatus: OrderPaymentStatus;
   status: OrderStatus;
   /** @nullable */
-  executiveId?: number | null;
+  executiveId: number | null;
   /** @nullable */
-  executiveName?: string | null;
+  executiveName: string | null;
+  /** @nullable */
+  executivePhone: string | null;
   cashCollected: boolean;
   items: OrderItem[];
   /** @nullable */

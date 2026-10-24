@@ -25,8 +25,11 @@ import type {
   AssignmentOfferInput,
   AssignmentOfferResponseInput,
   AuthToken,
+  CancelOrderInput,
   CustomerProfileInput,
   DailyReport,
+  DeliveryOtpResponse,
+  DeliveryOtpVerifyInput,
   ErrorResponse,
   Executive,
   ExecutiveAssignmentOffer,
@@ -1726,16 +1729,17 @@ export const getCancelOrderUrl = (id: number,) => {
 }
 
 /**
- * @summary Cancel an order
+ * @summary Reject an order as admin or cancel an order as customer
  */
-export const cancelOrder = async (id: number, options?: RequestInit): Promise<Order> => {
+export const cancelOrder = async (id: number,
+    cancelOrderInput?: CancelOrderInput, options?: RequestInit): Promise<Order> => {
 
   return customFetch<Order>(getCancelOrderUrl(id),
   {
     ...options,
-    method: 'PATCH'
-
-
+    method: 'PATCH',
+    headers: { 'Content-Type': 'application/json', ...options?.headers },
+    body: JSON.stringify(cancelOrderInput)
   }
 );}
 
@@ -1744,8 +1748,8 @@ export const cancelOrder = async (id: number, options?: RequestInit): Promise<Or
 
 
 export const getCancelOrderMutationOptions = <TError = ErrorType<unknown>,
-    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof cancelOrder>>, TError,{id: number}, TContext>, request?: SecondParameter<typeof customFetch>}
-): UseMutationOptions<Awaited<ReturnType<typeof cancelOrder>>, TError,{id: number}, TContext> => {
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof cancelOrder>>, TError,{id: number;data?: BodyType<CancelOrderInput>}, TContext>, request?: SecondParameter<typeof customFetch>}
+): UseMutationOptions<Awaited<ReturnType<typeof cancelOrder>>, TError,{id: number;data?: BodyType<CancelOrderInput>}, TContext> => {
 
 const mutationKey = ['cancelOrder'];
 const {mutation: mutationOptions, request: requestOptions} = options ?
@@ -1757,10 +1761,10 @@ const {mutation: mutationOptions, request: requestOptions} = options ?
 
 
 
-      const mutationFn: MutationFunction<Awaited<ReturnType<typeof cancelOrder>>, {id: number}> = (props) => {
-          const {id} = props ?? {};
+      const mutationFn: MutationFunction<Awaited<ReturnType<typeof cancelOrder>>, {id: number;data?: BodyType<CancelOrderInput>}> = (props) => {
+          const {id,data} = props ?? {};
 
-          return  cancelOrder(id,requestOptions)
+          return  cancelOrder(id,data,requestOptions)
         }
 
 
@@ -1771,21 +1775,164 @@ const {mutation: mutationOptions, request: requestOptions} = options ?
   return  { mutationFn, ...mutationOptions }}
 
     export type CancelOrderMutationResult = NonNullable<Awaited<ReturnType<typeof cancelOrder>>>
-
+    export type CancelOrderMutationBody = BodyType<CancelOrderInput> | undefined
     export type CancelOrderMutationError = ErrorType<unknown>
 
     /**
- * @summary Cancel an order
+ * @summary Reject an order as admin or cancel an order as customer
  */
 export const useCancelOrder = <TError = ErrorType<unknown>,
-    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof cancelOrder>>, TError,{id: number}, TContext>, request?: SecondParameter<typeof customFetch>}
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof cancelOrder>>, TError,{id: number;data?: BodyType<CancelOrderInput>}, TContext>, request?: SecondParameter<typeof customFetch>}
  ): UseMutationResult<
         Awaited<ReturnType<typeof cancelOrder>>,
+        TError,
+        {id: number;data?: BodyType<CancelOrderInput>},
+        TContext
+      > => {
+      return useMutation(getCancelOrderMutationOptions(options));
+    }
+
+export const getRequestDeliveryOtpUrl = (id: number,) => {
+
+
+
+
+  return `/api/orders/${id}/delivery-otp`
+}
+
+/**
+ * @summary Email the customer a delivery verification code (assigned executive)
+ */
+export const requestDeliveryOtp = async (id: number, options?: RequestInit): Promise<DeliveryOtpResponse> => {
+
+  return customFetch<DeliveryOtpResponse>(getRequestDeliveryOtpUrl(id),
+  {
+    ...options,
+    method: 'POST'
+
+
+  }
+);}
+
+
+
+
+
+export const getRequestDeliveryOtpMutationOptions = <TError = ErrorType<unknown>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof requestDeliveryOtp>>, TError,{id: number}, TContext>, request?: SecondParameter<typeof customFetch>}
+): UseMutationOptions<Awaited<ReturnType<typeof requestDeliveryOtp>>, TError,{id: number}, TContext> => {
+
+const mutationKey = ['requestDeliveryOtp'];
+const {mutation: mutationOptions, request: requestOptions} = options ?
+      options.mutation && 'mutationKey' in options.mutation && options.mutation.mutationKey ?
+      options
+      : {...options, mutation: {...options.mutation, mutationKey}}
+      : {mutation: { mutationKey, }, request: undefined};
+
+
+
+
+      const mutationFn: MutationFunction<Awaited<ReturnType<typeof requestDeliveryOtp>>, {id: number}> = (props) => {
+          const {id} = props ?? {};
+
+          return  requestDeliveryOtp(id,requestOptions)
+        }
+
+
+
+
+
+
+  return  { mutationFn, ...mutationOptions }}
+
+    export type RequestDeliveryOtpMutationResult = NonNullable<Awaited<ReturnType<typeof requestDeliveryOtp>>>
+
+    export type RequestDeliveryOtpMutationError = ErrorType<unknown>
+
+    /**
+ * @summary Email the customer a delivery verification code (assigned executive)
+ */
+export const useRequestDeliveryOtp = <TError = ErrorType<unknown>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof requestDeliveryOtp>>, TError,{id: number}, TContext>, request?: SecondParameter<typeof customFetch>}
+ ): UseMutationResult<
+        Awaited<ReturnType<typeof requestDeliveryOtp>>,
         TError,
         {id: number},
         TContext
       > => {
-      return useMutation(getCancelOrderMutationOptions(options));
+      return useMutation(getRequestDeliveryOtpMutationOptions(options));
+    }
+
+export const getVerifyDeliveryOtpUrl = (id: number,) => {
+
+
+
+
+  return `/api/orders/${id}/verify-delivery`
+}
+
+/**
+ * @summary Verify delivery code and complete delivery (assigned executive)
+ */
+export const verifyDeliveryOtp = async (id: number,
+    deliveryOtpVerifyInput: DeliveryOtpVerifyInput, options?: RequestInit): Promise<Order> => {
+
+  return customFetch<Order>(getVerifyDeliveryOtpUrl(id),
+  {
+    ...options,
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json', ...options?.headers },
+    body: JSON.stringify(deliveryOtpVerifyInput)
+  }
+);}
+
+
+
+
+
+export const getVerifyDeliveryOtpMutationOptions = <TError = ErrorType<unknown>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof verifyDeliveryOtp>>, TError,{id: number;data: BodyType<DeliveryOtpVerifyInput>}, TContext>, request?: SecondParameter<typeof customFetch>}
+): UseMutationOptions<Awaited<ReturnType<typeof verifyDeliveryOtp>>, TError,{id: number;data: BodyType<DeliveryOtpVerifyInput>}, TContext> => {
+
+const mutationKey = ['verifyDeliveryOtp'];
+const {mutation: mutationOptions, request: requestOptions} = options ?
+      options.mutation && 'mutationKey' in options.mutation && options.mutation.mutationKey ?
+      options
+      : {...options, mutation: {...options.mutation, mutationKey}}
+      : {mutation: { mutationKey, }, request: undefined};
+
+
+
+
+      const mutationFn: MutationFunction<Awaited<ReturnType<typeof verifyDeliveryOtp>>, {id: number;data: BodyType<DeliveryOtpVerifyInput>}> = (props) => {
+          const {id,data} = props ?? {};
+
+          return  verifyDeliveryOtp(id,data,requestOptions)
+        }
+
+
+
+
+
+
+  return  { mutationFn, ...mutationOptions }}
+
+    export type VerifyDeliveryOtpMutationResult = NonNullable<Awaited<ReturnType<typeof verifyDeliveryOtp>>>
+    export type VerifyDeliveryOtpMutationBody = BodyType<DeliveryOtpVerifyInput>
+    export type VerifyDeliveryOtpMutationError = ErrorType<unknown>
+
+    /**
+ * @summary Verify delivery code and complete delivery (assigned executive)
+ */
+export const useVerifyDeliveryOtp = <TError = ErrorType<unknown>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof verifyDeliveryOtp>>, TError,{id: number;data: BodyType<DeliveryOtpVerifyInput>}, TContext>, request?: SecondParameter<typeof customFetch>}
+ ): UseMutationResult<
+        Awaited<ReturnType<typeof verifyDeliveryOtp>>,
+        TError,
+        {id: number;data: BodyType<DeliveryOtpVerifyInput>},
+        TContext
+      > => {
+      return useMutation(getVerifyDeliveryOtpMutationOptions(options));
     }
 
 export const getMarkCashCollectedUrl = (id: number,) => {

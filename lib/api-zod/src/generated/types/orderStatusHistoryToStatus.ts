@@ -16,4 +16,5 @@ export const OrderStatusHistoryToStatus = {
   out_for_delivery: 'out_for_delivery',
   delivered: 'delivered',
   cancelled: 'cancelled',
+  rejected: 'rejected',
 } as const;

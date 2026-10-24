@@ -2,7 +2,7 @@ import { pgTable, serial, integer, text, boolean, timestamp, real, pgEnum } from
 import { usersTable } from "./users";
 import { timeslotsTable } from "./timeslots";
 
-export const orderStatusEnum = pgEnum("order_status", ["pending", "confirmed", "assigned", "out_for_delivery", "delivered", "cancelled"]);
+export const orderStatusEnum = pgEnum("order_status", ["pending", "confirmed", "assigned", "out_for_delivery", "delivered", "cancelled", "rejected"]);
 export const paymentMethodEnum = pgEnum("payment_method", ["cod", "online"]);
 export const paymentStatusEnum = pgEnum("payment_status", ["pending", "paid"]);
 

@@ -9,7 +9,7 @@ import { format } from 'date-fns';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 import { Badge } from '@/components/ui/badge';
 import { Separator } from '@/components/ui/separator';
-import { ArrowLeft, CheckCircle2, Clock, Truck, Package, PackageCheck, MapPin, ReceiptText, Calendar } from 'lucide-react';
+import { ArrowLeft, CheckCircle2, Clock, Truck, Package, PackageCheck, MapPin, ReceiptText, Calendar, Phone } from 'lucide-react';
 
 export default function OrderTrackingPage() {
   const t = usePageContent();
@@ -31,11 +31,14 @@ export default function OrderTrackingPage() {
       case 'out_for_delivery': return 'bg-orange-500/20 text-orange-500 border-orange-500/30';
       case 'delivered': return 'bg-green-500/20 text-green-500 border-green-500/30';
       case 'cancelled': return 'bg-red-500/20 text-red-500 border-red-500/30';
+      case 'rejected': return 'bg-red-500/20 text-red-500 border-red-500/30';
       default: return 'bg-secondary text-secondary-foreground border-border';
     }
   };
 
   const getStatusLabel = (status: string) => {
+    if (status === 'rejected') return 'Not Accepted';
+    if (status === 'out_for_delivery') return 'Packed · Out for Delivery';
     return status.split('_').map(w => w.charAt(0).toUpperCase() + w.slice(1)).join(' ');
   };
 
@@ -49,8 +52,11 @@ export default function OrderTrackingPage() {
 
   const currentStepIndex = steps.findIndex(s => s.id === order?.status);
   
-  // Handling special status 'cancelled'
-  const isCancelled = order?.status === 'cancelled';
+  const isRejected = order?.status === 'rejected';
+  const isCancelled = order?.status === 'cancelled' || isRejected;
+  const rejectionReason = statusHistory
+    ?.find((entry) => entry.toStatus === 'rejected')
+    ?.note?.replace(/^Order rejected by admin:\s*/, '');
   const statusMessage = order?.status === 'pending'
     ? 'Your order reached the store and is waiting for the admin to confirm it.'
     : order?.status === 'confirmed'
@@ -58,7 +64,7 @@ export default function OrderTrackingPage() {
       : order?.status === 'assigned'
         ? 'Your order is packed and a delivery person has been assigned.'
         : order?.status === 'out_for_delivery'
-          ? 'Your order is on its way to you.'
+          ? 'Your order is packed and out for delivery.'
           : order?.status === 'delivered'
             ? 'Your order has been delivered.'
             : '';
@@ -105,8 +111,15 @@ export default function OrderTrackingPage() {
                     <div className="inline-flex items-center justify-center w-16 h-16 rounded-full bg-destructive/10 text-destructive mb-4">
                       <CheckCircle2 className="h-8 w-8" />
                     </div>
-                    <h3 className="text-xl font-bold text-destructive">Order Cancelled</h3>
-                    <p className="text-muted-foreground">This order has been cancelled.</p>
+                    <h3 className="text-xl font-bold text-destructive">{isRejected ? 'Order Not Accepted' : 'Order Cancelled'}</h3>
+                    <p className="text-muted-foreground">
+                      {isRejected ? 'The store could not accept this order.' : 'This order has been cancelled.'}
+                    </p>
+                    {isRejected && rejectionReason && (
+                      <p className="mx-auto mt-4 max-w-lg rounded-lg border border-destructive/20 bg-destructive/5 p-4 text-left text-sm">
+                        <span className="font-semibold">Reason from the store: </span>{rejectionReason}
+                      </p>
+                    )}
                   </div>
                 ) : (
                   <div className="relative">
@@ -241,6 +254,19 @@ export default function OrderTrackingPage() {
                   <p className="text-xs text-muted-foreground mb-2 flex items-center gap-1"><MapPin className="h-3 w-3" /> Address</p>
                   <p className="font-medium text-sm leading-relaxed">{order.deliveryAddress}</p>
                 </div>
+                {(order.status === 'out_for_delivery' || order.status === 'delivered') && order.executiveName && (
+                  <div className="rounded-lg border border-primary/20 bg-primary/5 p-4">
+                    <p className="text-sm font-semibold">Delivery executive: {order.executiveName}</p>
+                    {order.executivePhone && (
+                      <a
+                        href={`tel:${order.executivePhone}`}
+                        className="mt-2 inline-flex items-center gap-2 text-sm font-medium text-primary hover:underline"
+                      >
+                        <Phone className="h-4 w-4" /> Call delivery executive
+                      </a>
+                    )}
+                  </div>
+                )}
                 
                 <div className="grid grid-cols-2 gap-4">
                   <div>

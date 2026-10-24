@@ -247,6 +247,7 @@ export const OrderStatus = {
   out_for_delivery: 'out_for_delivery',
   delivered: 'delivered',
   cancelled: 'cancelled',
+  rejected: 'rejected',
 } as const;
 
 export interface Order {
@@ -268,9 +269,11 @@ export interface Order {
   paymentStatus: OrderPaymentStatus;
   status: OrderStatus;
   /** @nullable */
-  executiveId?: number | null;
+  executiveId: number | null;
   /** @nullable */
-  executiveName?: string | null;
+  executiveName: string | null;
+  /** @nullable */
+  executivePhone: string | null;
   cashCollected: boolean;
   items: OrderItem[];
   /** @nullable */
@@ -319,10 +322,7 @@ export type OrderStatusUpdateStatus = typeof OrderStatusUpdateStatus[keyof typeo
 
 export const OrderStatusUpdateStatus = {
   confirmed: 'confirmed',
-  assigned: 'assigned',
   out_for_delivery: 'out_for_delivery',
-  delivered: 'delivered',
-  cancelled: 'cancelled',
 } as const;
 
 export interface OrderStatusUpdate {
@@ -365,10 +365,53 @@ export const AssignmentOfferResponseInputResponse = {
   reject: 'reject',
 } as const;
 
+export type AssignmentOfferResponseInputReason = typeof AssignmentOfferResponseInputReason[keyof typeof AssignmentOfferResponseInputReason];
+
+
+export const AssignmentOfferResponseInputReason = {
+  schedule_conflict: 'schedule_conflict',
+  vehicle_issue: 'vehicle_issue',
+  outside_delivery_area: 'outside_delivery_area',
+  unable_to_contact_customer: 'unable_to_contact_customer',
+  personal_emergency: 'personal_emergency',
+  other: 'other',
+} as const;
+
 export interface AssignmentOfferResponseInput {
   response: AssignmentOfferResponseInputResponse;
+  reason?: AssignmentOfferResponseInputReason;
   /** @maxLength 500 */
-  note?: string;
+  customReason?: string;
+}
+
+export type CancelOrderInputReason = typeof CancelOrderInputReason[keyof typeof CancelOrderInputReason];
+
+
+export const CancelOrderInputReason = {
+  product_unavailable: 'product_unavailable',
+  no_executive_available: 'no_executive_available',
+  delivery_slot_unavailable: 'delivery_slot_unavailable',
+  outside_delivery_area: 'outside_delivery_area',
+  unable_to_fulfil: 'unable_to_fulfil',
+  order_details_issue: 'order_details_issue',
+  other: 'other',
+} as const;
+
+export interface CancelOrderInput {
+  reason?: CancelOrderInputReason;
+  /** @maxLength 500 */
+  customReason?: string;
+}
+
+export interface DeliveryOtpResponse {
+  message: string;
+  expiresIn: number;
+}
+
+export interface DeliveryOtpVerifyInput {
+  /** @pattern ^[0-9]{6}$ */
+  code: string;
+  cashReceived: boolean;
 }
 
 export interface ExecutiveAssignmentOffer {
@@ -389,6 +432,7 @@ export const OrderStatusHistoryFromStatus = {
   out_for_delivery: 'out_for_delivery',
   delivered: 'delivered',
   cancelled: 'cancelled',
+  rejected: 'rejected',
 } as const;
 
 export type OrderStatusHistoryToStatus = typeof OrderStatusHistoryToStatus[keyof typeof OrderStatusHistoryToStatus];
@@ -401,6 +445,7 @@ export const OrderStatusHistoryToStatus = {
   out_for_delivery: 'out_for_delivery',
   delivered: 'delivered',
   cancelled: 'cancelled',
+  rejected: 'rejected',
 } as const;
 
 export interface OrderStatusHistory {

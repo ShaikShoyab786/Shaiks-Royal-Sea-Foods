@@ -406,9 +406,10 @@ export const ListOrdersResponseItem = zod.object({
   "total": zod.number(),
   "paymentMethod": zod.enum(['cod', 'online']),
   "paymentStatus": zod.enum(['pending', 'paid']),
-  "status": zod.enum(['pending', 'confirmed', 'assigned', 'out_for_delivery', 'delivered', 'cancelled']),
-  "executiveId": zod.number().nullish(),
-  "executiveName": zod.string().nullish(),
+  "status": zod.enum(['pending', 'confirmed', 'assigned', 'out_for_delivery', 'delivered', 'cancelled', 'rejected']),
+  "executiveId": zod.number().nullable(),
+  "executiveName": zod.string().nullable(),
+  "executivePhone": zod.string().nullable(),
   "cashCollected": zod.boolean(),
   "items": zod.array(zod.object({
   "id": zod.number(),
@@ -470,9 +471,10 @@ export const CreateOrderResponse = zod.object({
   "total": zod.number(),
   "paymentMethod": zod.enum(['cod', 'online']),
   "paymentStatus": zod.enum(['pending', 'paid']),
-  "status": zod.enum(['pending', 'confirmed', 'assigned', 'out_for_delivery', 'delivered', 'cancelled']),
-  "executiveId": zod.number().nullish(),
-  "executiveName": zod.string().nullish(),
+  "status": zod.enum(['pending', 'confirmed', 'assigned', 'out_for_delivery', 'delivered', 'cancelled', 'rejected']),
+  "executiveId": zod.number().nullable(),
+  "executiveName": zod.string().nullable(),
+  "executivePhone": zod.string().nullable(),
   "cashCollected": zod.boolean(),
   "items": zod.array(zod.object({
   "id": zod.number(),
@@ -514,9 +516,10 @@ export const GetOrderResponse = zod.object({
   "total": zod.number(),
   "paymentMethod": zod.enum(['cod', 'online']),
   "paymentStatus": zod.enum(['pending', 'paid']),
-  "status": zod.enum(['pending', 'confirmed', 'assigned', 'out_for_delivery', 'delivered', 'cancelled']),
-  "executiveId": zod.number().nullish(),
-  "executiveName": zod.string().nullish(),
+  "status": zod.enum(['pending', 'confirmed', 'assigned', 'out_for_delivery', 'delivered', 'cancelled', 'rejected']),
+  "executiveId": zod.number().nullable(),
+  "executiveName": zod.string().nullable(),
+  "executivePhone": zod.string().nullable(),
   "cashCollected": zod.boolean(),
   "items": zod.array(zod.object({
   "id": zod.number(),
@@ -562,9 +565,10 @@ export const AssignOrderResponse = zod.object({
   "total": zod.number(),
   "paymentMethod": zod.enum(['cod', 'online']),
   "paymentStatus": zod.enum(['pending', 'paid']),
-  "status": zod.enum(['pending', 'confirmed', 'assigned', 'out_for_delivery', 'delivered', 'cancelled']),
-  "executiveId": zod.number().nullish(),
-  "executiveName": zod.string().nullish(),
+  "status": zod.enum(['pending', 'confirmed', 'assigned', 'out_for_delivery', 'delivered', 'cancelled', 'rejected']),
+  "executiveId": zod.number().nullable(),
+  "executiveName": zod.string().nullable(),
+  "executivePhone": zod.string().nullable(),
   "cashCollected": zod.boolean(),
   "items": zod.array(zod.object({
   "id": zod.number(),
@@ -590,7 +594,7 @@ export const UpdateOrderStatusParams = zod.object({
 })
 
 export const UpdateOrderStatusBody = zod.object({
-  "status": zod.enum(['confirmed', 'assigned', 'out_for_delivery', 'delivered', 'cancelled'])
+  "status": zod.enum(['confirmed', 'out_for_delivery'])
 })
 
 export const UpdateOrderStatusResponse = zod.object({
@@ -610,9 +614,10 @@ export const UpdateOrderStatusResponse = zod.object({
   "total": zod.number(),
   "paymentMethod": zod.enum(['cod', 'online']),
   "paymentStatus": zod.enum(['pending', 'paid']),
-  "status": zod.enum(['pending', 'confirmed', 'assigned', 'out_for_delivery', 'delivered', 'cancelled']),
-  "executiveId": zod.number().nullish(),
-  "executiveName": zod.string().nullish(),
+  "status": zod.enum(['pending', 'confirmed', 'assigned', 'out_for_delivery', 'delivered', 'cancelled', 'rejected']),
+  "executiveId": zod.number().nullable(),
+  "executiveName": zod.string().nullable(),
+  "executivePhone": zod.string().nullable(),
   "cashCollected": zod.boolean(),
   "items": zod.array(zod.object({
   "id": zod.number(),
@@ -683,13 +688,14 @@ export const RespondToAssignmentOfferParams = zod.object({
   "offerId": zod.coerce.number()
 })
 
-export const respondToAssignmentOfferBodyNoteMax = 500;
+export const respondToAssignmentOfferBodyCustomReasonMax = 500;
 
 
 
 export const RespondToAssignmentOfferBody = zod.object({
   "response": zod.enum(['accept', 'reject']),
-  "note": zod.string().max(respondToAssignmentOfferBodyNoteMax).optional()
+  "reason": zod.enum(['schedule_conflict', 'vehicle_issue', 'outside_delivery_area', 'unable_to_contact_customer', 'personal_emergency', 'other']).optional(),
+  "customReason": zod.string().max(respondToAssignmentOfferBodyCustomReasonMax).optional()
 })
 
 export const RespondToAssignmentOfferResponse = zod.object({
@@ -715,8 +721,8 @@ export const ListOrderStatusHistoryParams = zod.object({
 export const ListOrderStatusHistoryResponseItem = zod.object({
   "id": zod.number(),
   "orderId": zod.number(),
-  "fromStatus": zod.union([zod.literal('pending'),zod.literal('confirmed'),zod.literal('assigned'),zod.literal('out_for_delivery'),zod.literal('delivered'),zod.literal('cancelled'),zod.literal(null)]).nullable(),
-  "toStatus": zod.enum(['pending', 'confirmed', 'assigned', 'out_for_delivery', 'delivered', 'cancelled']),
+  "fromStatus": zod.union([zod.literal('pending'),zod.literal('confirmed'),zod.literal('assigned'),zod.literal('out_for_delivery'),zod.literal('delivered'),zod.literal('cancelled'),zod.literal('rejected'),zod.literal(null)]).nullable(),
+  "toStatus": zod.enum(['pending', 'confirmed', 'assigned', 'out_for_delivery', 'delivered', 'cancelled', 'rejected']),
   "changedByName": zod.string().nullable(),
   "note": zod.string().nullable(),
   "createdAt": zod.coerce.date()
@@ -725,10 +731,19 @@ export const ListOrderStatusHistoryResponse = zod.array(ListOrderStatusHistoryRe
 
 
 /**
- * @summary Cancel an order
+ * @summary Reject an order as admin or cancel an order as customer
  */
 export const CancelOrderParams = zod.object({
   "id": zod.coerce.number()
+})
+
+export const cancelOrderBodyCustomReasonMax = 500;
+
+
+
+export const CancelOrderBody = zod.object({
+  "reason": zod.enum(['product_unavailable', 'no_executive_available', 'delivery_slot_unavailable', 'outside_delivery_area', 'unable_to_fulfil', 'order_details_issue', 'other']).optional(),
+  "customReason": zod.string().max(cancelOrderBodyCustomReasonMax).optional()
 })
 
 export const CancelOrderResponse = zod.object({
@@ -748,9 +763,76 @@ export const CancelOrderResponse = zod.object({
   "total": zod.number(),
   "paymentMethod": zod.enum(['cod', 'online']),
   "paymentStatus": zod.enum(['pending', 'paid']),
-  "status": zod.enum(['pending', 'confirmed', 'assigned', 'out_for_delivery', 'delivered', 'cancelled']),
-  "executiveId": zod.number().nullish(),
-  "executiveName": zod.string().nullish(),
+  "status": zod.enum(['pending', 'confirmed', 'assigned', 'out_for_delivery', 'delivered', 'cancelled', 'rejected']),
+  "executiveId": zod.number().nullable(),
+  "executiveName": zod.string().nullable(),
+  "executivePhone": zod.string().nullable(),
+  "cashCollected": zod.boolean(),
+  "items": zod.array(zod.object({
+  "id": zod.number(),
+  "productId": zod.number(),
+  "productName": zod.string(),
+  "weightKg": zod.number(),
+  "pricePerKg": zod.number(),
+  "packOptionId": zod.string().nullish(),
+  "packLabel": zod.string().nullish(),
+  "unitPrice": zod.number().nullish(),
+  "total": zod.number()
+})),
+  "notes": zod.string().nullish(),
+  "createdAt": zod.coerce.date()
+})
+
+
+/**
+ * @summary Email the customer a delivery verification code (assigned executive)
+ */
+export const RequestDeliveryOtpParams = zod.object({
+  "id": zod.coerce.number()
+})
+
+export const RequestDeliveryOtpResponse = zod.object({
+  "message": zod.string(),
+  "expiresIn": zod.number()
+})
+
+
+/**
+ * @summary Verify delivery code and complete delivery (assigned executive)
+ */
+export const VerifyDeliveryOtpParams = zod.object({
+  "id": zod.coerce.number()
+})
+
+export const verifyDeliveryOtpBodyCodeRegExp = new RegExp('^[0-9]{6}$');
+
+
+export const VerifyDeliveryOtpBody = zod.object({
+  "code": zod.string().regex(verifyDeliveryOtpBodyCodeRegExp),
+  "cashReceived": zod.boolean()
+})
+
+export const VerifyDeliveryOtpResponse = zod.object({
+  "id": zod.number(),
+  "customerId": zod.number(),
+  "customerName": zod.string(),
+  "customerPhone": zod.string(),
+  "timeslotId": zod.number(),
+  "timeslotLabel": zod.string(),
+  "deliveryDate": zod.coerce.date(),
+  "deliveryAddress": zod.string(),
+  "latitude": zod.number(),
+  "longitude": zod.number(),
+  "distanceKm": zod.number(),
+  "deliveryCharge": zod.number(),
+  "subtotal": zod.number(),
+  "total": zod.number(),
+  "paymentMethod": zod.enum(['cod', 'online']),
+  "paymentStatus": zod.enum(['pending', 'paid']),
+  "status": zod.enum(['pending', 'confirmed', 'assigned', 'out_for_delivery', 'delivered', 'cancelled', 'rejected']),
+  "executiveId": zod.number().nullable(),
+  "executiveName": zod.string().nullable(),
+  "executivePhone": zod.string().nullable(),
   "cashCollected": zod.boolean(),
   "items": zod.array(zod.object({
   "id": zod.number(),
@@ -792,9 +874,10 @@ export const MarkCashCollectedResponse = zod.object({
   "total": zod.number(),
   "paymentMethod": zod.enum(['cod', 'online']),
   "paymentStatus": zod.enum(['pending', 'paid']),
-  "status": zod.enum(['pending', 'confirmed', 'assigned', 'out_for_delivery', 'delivered', 'cancelled']),
-  "executiveId": zod.number().nullish(),
-  "executiveName": zod.string().nullish(),
+  "status": zod.enum(['pending', 'confirmed', 'assigned', 'out_for_delivery', 'delivered', 'cancelled', 'rejected']),
+  "executiveId": zod.number().nullable(),
+  "executiveName": zod.string().nullable(),
+  "executivePhone": zod.string().nullable(),
   "cashCollected": zod.boolean(),
   "items": zod.array(zod.object({
   "id": zod.number(),
@@ -894,9 +977,10 @@ export const ListDeliveriesForExecutiveResponseItem = zod.object({
   "total": zod.number(),
   "paymentMethod": zod.enum(['cod', 'online']),
   "paymentStatus": zod.enum(['pending', 'paid']),
-  "status": zod.enum(['pending', 'confirmed', 'assigned', 'out_for_delivery', 'delivered', 'cancelled']),
-  "executiveId": zod.number().nullish(),
-  "executiveName": zod.string().nullish(),
+  "status": zod.enum(['pending', 'confirmed', 'assigned', 'out_for_delivery', 'delivered', 'cancelled', 'rejected']),
+  "executiveId": zod.number().nullable(),
+  "executiveName": zod.string().nullable(),
+  "executivePhone": zod.string().nullable(),
   "cashCollected": zod.boolean(),
   "items": zod.array(zod.object({
   "id": zod.number(),
@@ -939,9 +1023,10 @@ export const GetMyDeliveriesResponseItem = zod.object({
   "total": zod.number(),
   "paymentMethod": zod.enum(['cod', 'online']),
   "paymentStatus": zod.enum(['pending', 'paid']),
-  "status": zod.enum(['pending', 'confirmed', 'assigned', 'out_for_delivery', 'delivered', 'cancelled']),
-  "executiveId": zod.number().nullish(),
-  "executiveName": zod.string().nullish(),
+  "status": zod.enum(['pending', 'confirmed', 'assigned', 'out_for_delivery', 'delivered', 'cancelled', 'rejected']),
+  "executiveId": zod.number().nullable(),
+  "executiveName": zod.string().nullable(),
+  "executivePhone": zod.string().nullable(),
   "cashCollected": zod.boolean(),
   "items": zod.array(zod.object({
   "id": zod.number(),
@@ -992,9 +1077,10 @@ export const GetMyAssignmentOffersResponseItem = zod.object({
   "total": zod.number(),
   "paymentMethod": zod.enum(['cod', 'online']),
   "paymentStatus": zod.enum(['pending', 'paid']),
-  "status": zod.enum(['pending', 'confirmed', 'assigned', 'out_for_delivery', 'delivered', 'cancelled']),
-  "executiveId": zod.number().nullish(),
-  "executiveName": zod.string().nullish(),
+  "status": zod.enum(['pending', 'confirmed', 'assigned', 'out_for_delivery', 'delivered', 'cancelled', 'rejected']),
+  "executiveId": zod.number().nullable(),
+  "executiveName": zod.string().nullable(),
+  "executivePhone": zod.string().nullable(),
   "cashCollected": zod.boolean(),
   "items": zod.array(zod.object({
   "id": zod.number(),

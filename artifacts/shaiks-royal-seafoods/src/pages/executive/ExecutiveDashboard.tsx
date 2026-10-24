@@ -9,15 +9,30 @@ import { Link } from 'wouter';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
+import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog';
+import { Textarea } from '@/components/ui/textarea';
 import { MapPin, Navigation, IndianRupee, LogOut, PackageCheck, Phone, Bell } from 'lucide-react';
 import { LogoutConfirmation } from '@/components/LogoutConfirmation';
 import { useQueryClient } from '@tanstack/react-query';
 import { toast } from 'sonner';
 
+const EXECUTIVE_REJECTION_REASONS = [
+  ['schedule_conflict', 'Schedule conflict'],
+  ['vehicle_issue', 'Vehicle problem'],
+  ['outside_delivery_area', 'Outside my delivery area'],
+  ['unable_to_contact_customer', 'Unable to contact the customer'],
+  ['personal_emergency', 'Personal emergency'],
+  ['other', 'Other reason'],
+] as const;
+
 export default function ExecutiveDashboard() {
   const t = usePageContent();
   const { user } = useRequireAuth([UserRole.executive]);
   const queryClient = useQueryClient();
+  const [declineDialog, setDeclineDialog] = React.useState<{ orderId: number; offerId: number } | null>(null);
+  const [declineReason, setDeclineReason] = React.useState('');
+  const [declineCustomReason, setDeclineCustomReason] = React.useState('');
   
   // Use the specific executive hook
   const { data: deliveries, isLoading } = useGetMyDeliveries({ 
@@ -28,13 +43,30 @@ export default function ExecutiveDashboard() {
   });
   const respondToOffer = useRespondToAssignmentOffer();
 
-  const handleOfferResponse = (orderId: number, offerId: number, response: 'accept' | 'reject') => {
+  const handleOfferResponse = (
+    orderId: number,
+    offerId: number,
+    response: 'accept' | 'reject',
+    reason?: string,
+    customReason?: string,
+  ) => {
     respondToOffer.mutate(
-      { id: orderId, offerId, data: { response } },
+      {
+        id: orderId,
+        offerId,
+        data: {
+          response,
+          ...(response === 'reject' ? {
+            reason: reason as typeof EXECUTIVE_REJECTION_REASONS[number][0],
+            customReason: customReason?.trim() || undefined,
+          } : {}),
+        },
+      },
       {
         onSuccess: () => {
-          toast.success(response === 'accept' ? 'Offer accepted. The admin will finalize the assignment.' : 'Offer rejected.');
+          toast.success(response === 'accept' ? 'Accepted. The order is now packed and out for delivery.' : 'Offer rejected. The admin has been notified.');
           void queryClient.invalidateQueries();
+          if (response === 'reject') setDeclineDialog(null);
         },
         onError: (error: any) => toast.error(error?.error || 'Could not respond to this delivery offer'),
       },
@@ -143,17 +175,48 @@ export default function ExecutiveDashboard() {
                     <div className="rounded-md border border-border/50 bg-background p-3 text-sm text-muted-foreground">
                       {order.deliveryAddress}
                     </div>
+                    <div className="rounded-md border border-border/50 bg-background p-3 text-sm">
+                      <div className="flex items-center justify-between gap-2">
+                        <div>
+                          <p className="font-semibold">{order.customerName}</p>
+                          <a href={`tel:${order.customerPhone}`} className="text-primary hover:underline">
+                            {order.customerPhone}
+                          </a>
+                        </div>
+                        <a href={`tel:${order.customerPhone}`} aria-label={`Call ${order.customerName}`} className="rounded-md border p-2 text-primary">
+                          <Phone className="h-4 w-4" />
+                        </a>
+                      </div>
+                      <div className="mt-3 border-t border-border/50 pt-3">
+                        <p className="mb-2 text-xs font-semibold uppercase tracking-wide text-muted-foreground">Order items</p>
+                        <ul className="space-y-1">
+                          {order.items.map((item) => (
+                            <li key={item.id} className="flex justify-between gap-3">
+                              <span>{item.productName} · {item.packLabel ?? `${item.weightKg} KG`}</span>
+                              <span className="whitespace-nowrap">₹{item.total}</span>
+                            </li>
+                          ))}
+                        </ul>
+                      </div>
+                      <p className="mt-3 border-t border-border/50 pt-3 text-sm font-semibold text-green-600">
+                        Petrol incentive: ₹{order.deliveryCharge}
+                      </p>
+                    </div>
                     {offer.status === 'offered' ? (
                       <div className="flex gap-3">
                         <Button className="flex-1" disabled={respondToOffer.isPending} onClick={() => handleOfferResponse(order.id, offer.id, 'accept')}>
                           Accept
                         </Button>
-                        <Button className="flex-1" variant="outline" disabled={respondToOffer.isPending} onClick={() => handleOfferResponse(order.id, offer.id, 'reject')}>
+                        <Button className="flex-1" variant="outline" disabled={respondToOffer.isPending} onClick={() => {
+                          setDeclineReason('');
+                          setDeclineCustomReason('');
+                          setDeclineDialog({ orderId: order.id, offerId: offer.id });
+                        }}>
                           Reject
                         </Button>
                       </div>
                     ) : (
-                      <p className="text-sm text-muted-foreground">Accepted. Waiting for the admin to finalize the assignment.</p>
+                      <p className="text-sm text-muted-foreground">Accepted. The order is packed and out for delivery.</p>
                     )}
                   </CardContent>
                 </Card>
@@ -243,6 +306,54 @@ export default function ExecutiveDashboard() {
           )}
         </div>
       </div>
+      <Dialog open={!!declineDialog} onOpenChange={(open) => !open && setDeclineDialog(null)}>
+        <DialogContent>
+          <DialogHeader>
+            <DialogTitle>Reject delivery request</DialogTitle>
+            <DialogDescription>
+              The reason is sent to the admin only. The customer’s order status will not change.
+            </DialogDescription>
+          </DialogHeader>
+          <div className="space-y-3">
+            <label className="text-sm font-medium">Reason</label>
+            <Select value={declineReason} onValueChange={setDeclineReason}>
+              <SelectTrigger>
+                <SelectValue placeholder="Choose a reason" />
+              </SelectTrigger>
+              <SelectContent>
+                {EXECUTIVE_REJECTION_REASONS.map(([value, label]) => (
+                  <SelectItem key={value} value={value}>{label}</SelectItem>
+                ))}
+              </SelectContent>
+            </Select>
+            {declineReason === 'other' && (
+              <Textarea
+                value={declineCustomReason}
+                onChange={(event) => setDeclineCustomReason(event.target.value)}
+                maxLength={500}
+                placeholder="Write the reason for the admin"
+                rows={4}
+              />
+            )}
+          </div>
+          <DialogFooter>
+            <Button variant="outline" onClick={() => setDeclineDialog(null)}>Keep request</Button>
+            <Button
+              variant="destructive"
+              onClick={() => declineDialog && handleOfferResponse(
+                declineDialog.orderId,
+                declineDialog.offerId,
+                'reject',
+                declineReason,
+                declineCustomReason,
+              )}
+              disabled={respondToOffer.isPending || !declineReason || (declineReason === 'other' && !declineCustomReason.trim())}
+            >
+              {respondToOffer.isPending ? 'Sending…' : 'Reject request'}
+            </Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
     </div>
   );
 }

@@ -1,4 +1,4 @@
-import React from 'react';
+import React, { useState } from 'react';
 import { usePageContent } from '@/lib/pageContent';
 import { PageImageBanner } from '@/components/PageImageBanner';
 import { useRequireAuth } from '@/hooks/useAuthGuard';
@@ -7,7 +7,8 @@ import {
   UserRole, 
   useGetOrder, 
   useUpdateOrderStatus,
-  useMarkCashCollected,
+  useRequestDeliveryOtp,
+  useVerifyDeliveryOtp,
   OrderStatusUpdateStatus
 } from '@workspace/api-client-react';
 import { useQueryClient } from '@tanstack/react-query';
@@ -17,7 +18,8 @@ import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 import { Button } from '@/components/ui/button';
 import { Badge } from '@/components/ui/badge';
 import { Separator } from '@/components/ui/separator';
-import { ArrowLeft, MapPin, Phone, IndianRupee, Navigation, CheckCircle2, Box } from 'lucide-react';
+import { Checkbox } from '@/components/ui/checkbox';
+import { ArrowLeft, MapPin, Phone, IndianRupee, Navigation, CheckCircle2, Box, MailCheck } from 'lucide-react';
 
 export default function ExecutiveOrderDetailPage() {
   const t = usePageContent();
@@ -25,13 +27,16 @@ export default function ExecutiveOrderDetailPage() {
   const { id } = useParams();
   const orderId = Number(id);
   const queryClient = useQueryClient();
+  const [otpRequested, setOtpRequested] = useState(false);
+  const [cashReceived, setCashReceived] = useState(false);
   
   const { data: order, isLoading } = useGetOrder(orderId, {
     query: { enabled: !!orderId, queryKey: ['getOrder', orderId] }
   });
 
   const updateStatusMutation = useUpdateOrderStatus();
-  const markCashMutation = useMarkCashCollected();
+  const requestDeliveryOtpMutation = useRequestDeliveryOtp();
+  const verifyDeliveryOtpMutation = useVerifyDeliveryOtp();
 
   const handleUpdateStatus = (newStatus: OrderStatusUpdateStatus) => {
     updateStatusMutation.mutate(
@@ -48,23 +53,66 @@ export default function ExecutiveOrderDetailPage() {
     );
   };
 
-  const handleMarkCash = () => {
-    markCashMutation.mutate(
+  const requestDeliveryOtp = () => {
+    requestDeliveryOtpMutation.mutate(
       { id: orderId },
       {
-        onSuccess: (updated) => {
-          toast.success('Cash collection recorded');
-          queryClient.setQueryData(['getOrder', orderId], updated);
+        onSuccess: (result) => {
+          setOtpRequested(true);
+          toast.success(result.message);
         },
-        onError: (err: any) => toast.error(err.error || 'Failed to record cash')
-      }
+        onError: (err: any) => toast.error(err?.data?.error || err?.error || 'Could not send the delivery code'),
+      },
+    );
+  };
+
+  const handleVerifyDelivery = (event: React.FormEvent<HTMLFormElement>) => {
+    event.preventDefault();
+    const form = event.currentTarget;
+    const code = String(new FormData(form).get('deliveryCode') ?? '').trim();
+    if (!/^\d{6}$/.test(code)) {
+      toast.error('Enter the six-digit code from the customer email');
+      return;
+    }
+    verifyDeliveryOtpMutation.mutate(
+      { id: orderId, data: { code, cashReceived } },
+      {
+        onSuccess: (updated) => {
+          toast.success('Delivery verified and completed');
+          form.reset();
+          setCashReceived(false);
+          queryClient.setQueryData(['getOrder', orderId], updated);
+          void queryClient.invalidateQueries();
+        },
+        onError: (err: any) => toast.error(err?.data?.error || err?.error || 'Could not verify the delivery code'),
+      },
     );
   };
 
   const openMaps = () => {
-    if (order) {
-      window.open(`https://www.google.com/maps/dir/?api=1&destination=${order.latitude},${order.longitude}`, '_blank');
+    if (!order) return;
+    const destinationUrl = `https://www.google.com/maps/dir/?api=1&destination=${order.latitude},${order.longitude}&travelmode=driving`;
+    const mapWindow = window.open('about:blank', '_blank');
+    if (!mapWindow) {
+      window.location.assign(destinationUrl);
+      return;
     }
+    mapWindow.opener = null;
+    if (!navigator.geolocation) {
+      mapWindow.location.href = destinationUrl;
+      return;
+    }
+    navigator.geolocation.getCurrentPosition(
+      ({ coords }) => {
+        const origin = `${coords.latitude},${coords.longitude}`;
+        mapWindow.location.href = `https://www.google.com/maps/dir/?api=1&origin=${encodeURIComponent(origin)}&destination=${order.latitude},${order.longitude}&travelmode=driving`;
+      },
+      () => {
+        mapWindow.location.href = destinationUrl;
+        toast.error('Location access was unavailable; Maps opened the delivery destination without a starting point.');
+      },
+      { enableHighAccuracy: true, timeout: 10_000, maximumAge: 60_000 },
+    );
   };
 
   if (isLoading || !order) return <div className="p-8 text-center text-muted-foreground">Loading details...</div>;
@@ -110,7 +158,7 @@ export default function ExecutiveOrderDetailPage() {
               </div>
               
               <Button className="w-full mt-4 bg-background border border-border text-foreground hover:bg-secondary/50 shadow-sm" onClick={openMaps}>
-                <Navigation className="h-4 w-4 mr-2 text-blue-400" /> Get Directions ({order.distanceKm} km)
+                <Navigation className="h-4 w-4 mr-2 text-blue-400" /> Get Directions · {order.distanceKm} km from hub
               </Button>
             </div>
 
@@ -138,12 +186,8 @@ export default function ExecutiveOrderDetailPage() {
                 <div className="flex items-center text-green-500 text-sm font-bold bg-green-500/10 px-3 py-1.5 rounded-full border border-green-500/20">
                   <CheckCircle2 className="h-4 w-4 mr-1" /> Collected
                 </div>
-              ) : isDelivered ? (
-                <Button size="sm" onClick={handleMarkCash} disabled={markCashMutation.isPending} className="bg-green-600 hover:bg-green-700 text-white">
-                  Mark Collected
-                </Button>
               ) : (
-                <div className="text-xs text-muted-foreground text-right w-24">Deliver first to collect</div>
+                <div className="text-xs text-muted-foreground text-right max-w-32">Recorded with code verification</div>
               )
             )}
           </CardContent>
@@ -161,7 +205,7 @@ export default function ExecutiveOrderDetailPage() {
               {order.items.map(item => (
                 <div key={item.id} className="p-4 flex justify-between items-center text-sm">
                   <span className="font-medium">{item.productName}</span>
-                  <span className="font-mono bg-secondary/50 px-2 py-1 rounded text-muted-foreground">{item.weightKg} KG</span>
+                  <span className="font-mono bg-secondary/50 px-2 py-1 rounded text-muted-foreground">{item.packLabel ?? `${item.weightKg} KG`}</span>
                 </div>
               ))}
             </div>
@@ -184,14 +228,61 @@ export default function ExecutiveOrderDetailPage() {
             </Button>
           )}
           {order.status === 'out_for_delivery' && (
-            <Button 
-              size="lg" 
-              className="w-full h-14 rounded-xl text-lg bg-green-600 hover:bg-green-700 text-white shadow-[0_0_20px_rgba(22,163,74,0.2)]" 
-              onClick={() => handleUpdateStatus('delivered')}
-              disabled={updateStatusMutation.isPending}
-            >
-              Mark Delivered
-            </Button>
+            <div className="mx-auto max-w-xl space-y-3">
+              {!otpRequested ? (
+                <Button
+                  size="lg"
+                  className="w-full h-14 rounded-xl text-lg bg-green-600 hover:bg-green-700 text-white"
+                  onClick={requestDeliveryOtp}
+                  disabled={requestDeliveryOtpMutation.isPending}
+                >
+                  <MailCheck className="mr-2 h-5 w-5" />
+                  {requestDeliveryOtpMutation.isPending ? 'Sending code…' : 'Email delivery code to customer'}
+                </Button>
+              ) : (
+                <form onSubmit={handleVerifyDelivery} className="space-y-3 rounded-xl border border-border bg-card p-4">
+                  <div>
+                    <p className="font-semibold">Verify customer delivery code</p>
+                    <p className="text-sm text-muted-foreground">A 6-digit code was sent to the customer’s account email. Enter it after handing over the order.</p>
+                  </div>
+                  <input
+                    name="deliveryCode"
+                    type="text"
+                    inputMode="numeric"
+                    autoComplete="one-time-code"
+                    pattern="[0-9]{6}"
+                    maxLength={6}
+                    required
+                    aria-label="Six-digit delivery confirmation code"
+                    placeholder="Enter 6-digit code"
+                    className="h-12 w-full rounded-md border border-input bg-background px-4 text-center font-mono text-xl tracking-[0.4em]"
+                  />
+                  {isCOD && (
+                    <label className="flex items-start gap-3 text-sm">
+                      <Checkbox checked={cashReceived} onCheckedChange={(checked) => setCashReceived(checked === true)} />
+                      <span>I confirm I received ₹{order.total} cash from the customer.</span>
+                    </label>
+                  )}
+                  <div className="flex gap-2">
+                    <Button
+                      type="submit"
+                      className="min-h-11 flex-1 bg-green-600 text-white hover:bg-green-700"
+                      disabled={verifyDeliveryOtpMutation.isPending || (isCOD && !cashReceived)}
+                    >
+                      {verifyDeliveryOtpMutation.isPending ? 'Verifying…' : 'Verify code & complete delivery'}
+                    </Button>
+                    <Button
+                      type="button"
+                      variant="outline"
+                      onClick={requestDeliveryOtp}
+                      disabled={requestDeliveryOtpMutation.isPending}
+                    >
+                      Resend
+                    </Button>
+                  </div>
+                </form>
+              )}
+            </div>
           )}
         </div>
       )}

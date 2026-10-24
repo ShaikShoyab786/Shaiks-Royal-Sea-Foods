@@ -24,9 +24,10 @@ Customer and field-executive login uses verified email OTP through SendGrid whil
 - **How to apply:** Keep individual notification/sound/vibration controls per account while letting admins manage shared sound assets and assignments; explain that background sound and vibration depend on browser and device support.
 
 ## Order workflow
-- The order stays pending until the admin confirms it; delivery assignment is an offer the executive must accept, and the admin marks it packed/assigned afterward.
-- **Why:** The user wants customers to see when an order is waiting for admin confirmation and wants delivery executives to accept or reject before assignment.
-- **How to apply:** Keep delivery offers separate from customer-facing order status. A rejection must not cancel the order; continue through packed, out for delivery, and delivered.
+- Orders stay pending until admin confirmation; executive acceptance assigns the order and moves it directly to packed/out for delivery. Executive rejection is visible only to admins and leaves the order confirmed for another offer; admin rejection uses a customer-visible reason.
+- Delivery completion requires a separate expiring email OTP sent to the customer's account email. For COD, cash receipt is confirmed in the same delivery verification; login OTP remains a separate flow.
+- **Why:** The user requested this role-specific workflow and selected email as the delivery-OTP fallback because Indian SMS onboarding requires DLT business registration.
+- **How to apply:** Do not add an admin packed/assigned step or cancel an order when an executive declines. Keep executive route directions starting from their device location while delivery fees remain calculated from the hub.
 
 ## Key Decisions
 - `deliveryDate` is `zod.coerce.date()` in generated schema — must convert to `YYYY-MM-DD` string before DB insert in orders route

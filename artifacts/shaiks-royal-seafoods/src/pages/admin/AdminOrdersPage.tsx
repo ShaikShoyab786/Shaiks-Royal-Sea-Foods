@@ -32,6 +32,7 @@ export default function AdminOrdersPage() {
       case 'out_for_delivery': return 'bg-orange-500/10 text-orange-500 border-orange-500/20';
       case 'delivered': return 'bg-green-500/10 text-green-500 border-green-500/20';
       case 'cancelled': return 'bg-red-500/10 text-red-500 border-red-500/20';
+      case 'rejected': return 'bg-red-500/10 text-red-500 border-red-500/20';
       default: return 'bg-secondary text-secondary-foreground border-border';
     }
   };

@@ -1,5 +1,6 @@
 import { Router, type IRouter } from "express";
-import { eq, and, sql, desc, inArray } from "drizzle-orm";
+import { createHmac, randomInt, timingSafeEqual } from "node:crypto";
+import { eq, and, sql, desc, inArray, isNull, gte } from "drizzle-orm";
 import {
   db,
   ordersTable,
@@ -8,6 +9,7 @@ import {
   usersTable,
   orderAssignmentOffersTable,
   orderStatusHistoryTable,
+  orderDeliveryOtpsTable,
 } from "@workspace/db";
 import { requireAuth, requireRole } from "../middlewares/auth";
 import {
@@ -24,15 +26,18 @@ import {
   GetOrderParams,
   GetOrderResponse,
   AssignOrderParams,
-  AssignOrderBody,
-  AssignOrderResponse,
   UpdateOrderStatusParams,
   UpdateOrderStatusBody,
   UpdateOrderStatusResponse,
   CancelOrderParams,
+  CancelOrderBody,
   CancelOrderResponse,
   MarkCashCollectedParams,
-  MarkCashCollectedResponse,
+  RequestDeliveryOtpParams,
+  RequestDeliveryOtpResponse,
+  VerifyDeliveryOtpParams,
+  VerifyDeliveryOtpBody,
+  VerifyDeliveryOtpResponse,
   ListOrderAssignmentOffersParams,
   ListOrderAssignmentOffersResponse,
   CreateOrderAssignmentOfferParams,
@@ -46,14 +51,41 @@ import {
   GetMyAssignmentOffersResponse,
 } from "@workspace/api-zod";
 import { buildOrderResponse } from "./orderUtils";
+import { EmailDeliveryError, sendDeliveryOtpEmail } from "../lib/emailOtp";
 import {
   deliverPushNotifications,
-  notifyRole,
   notifyUsers,
   persistNotifications,
 } from "../lib/notifications";
 
 const router: IRouter = Router();
+const DELIVERY_OTP_EXPIRY_SECONDS = 10 * 60;
+const DELIVERY_OTP_RESEND_SECONDS = 60;
+const DELIVERY_OTP_HOURLY_LIMIT = 5;
+const DELIVERY_OTP_MAX_ATTEMPTS = 5;
+
+const ADMIN_REJECTION_REASONS: Record<string, string> = {
+  product_unavailable:
+    "Sorry for the inconvenience — one or more products are not available right now.",
+  no_executive_available:
+    "Sorry for the inconvenience — no delivery executive is available for this order.",
+  delivery_slot_unavailable:
+    "Sorry for the inconvenience — the selected delivery time is unavailable.",
+  outside_delivery_area:
+    "Sorry for the inconvenience — this delivery address is outside our service area.",
+  unable_to_fulfil:
+    "Sorry for the inconvenience — we are unable to fulfil this order at this time.",
+  order_details_issue:
+    "Sorry for the inconvenience — we need to resolve an issue with the order details.",
+};
+
+const EXECUTIVE_REJECTION_REASONS: Record<string, string> = {
+  schedule_conflict: "Schedule conflict",
+  vehicle_issue: "Vehicle issue",
+  outside_delivery_area: "Delivery location is outside my service area",
+  unable_to_contact_customer: "Unable to contact the customer",
+  personal_emergency: "Personal emergency",
+};
 
 const toAssignmentOffer = (row: {
   offer: typeof orderAssignmentOffersTable.$inferSelect;
@@ -74,6 +106,26 @@ function isActiveOfferConflict(error: unknown): boolean {
     if (
       databaseError.code === "23505" &&
       databaseError.constraint === "assignment_offers_one_active_per_order_idx"
+    ) {
+      return true;
+    }
+    cause = databaseError.cause;
+  }
+  return false;
+}
+
+function isActiveDeliveryOtpConflict(error: unknown): boolean {
+  let cause = error;
+  while (typeof cause === "object" && cause !== null) {
+    const databaseError = cause as {
+      code?: unknown;
+      constraint?: unknown;
+      cause?: unknown;
+    };
+    if (
+      databaseError.code === "23505" &&
+      databaseError.constraint ===
+        "order_delivery_otps_one_active_per_order_idx"
     ) {
       return true;
     }
@@ -107,6 +159,41 @@ function normalizeIndianPhone(value: string): string | null {
   return `91${local}`;
 }
 
+function deliveryOtpHash(
+  orderId: number,
+  executiveId: number,
+  code: string,
+): string {
+  const secret = process.env.SESSION_SECRET;
+  if (!secret) throw new Error("SESSION_SECRET is required to protect delivery codes");
+  return createHmac("sha256", secret)
+    .update(`delivery:${orderId}:${executiveId}:${code}`)
+    .digest("hex");
+}
+
+function deliveryOtpMatches(
+  orderId: number,
+  executiveId: number,
+  code: string,
+  storedHash: string,
+): boolean {
+  const expected = Buffer.from(storedHash, "hex");
+  const actual = Buffer.from(deliveryOtpHash(orderId, executiveId, code), "hex");
+  return expected.length === actual.length && timingSafeEqual(expected, actual);
+}
+
+function getRejectionReason(
+  reason: string | undefined,
+  customReason: string | undefined,
+  predefined: Record<string, string>,
+): string | null {
+  if (reason === "other") {
+    const custom = customReason?.trim();
+    return custom ? `Other: ${custom}` : null;
+  }
+  return reason ? predefined[reason] ?? null : null;
+}
+
 // GET /orders
 router.get("/orders", requireAuth, async (req, res): Promise<void> => {
   const queryParams = ListOrdersQueryParams.safeParse(req.query);
@@ -114,6 +201,9 @@ router.get("/orders", requireAuth, async (req, res): Promise<void> => {
 
   if (req.user!.role === "customer") {
     filters.push(eq(ordersTable.customerId, req.user!.userId));
+  }
+  if (req.user!.role === "executive") {
+    filters.push(eq(ordersTable.executiveId, req.user!.userId));
   }
 
   if (queryParams.success) {
@@ -302,7 +392,12 @@ router.get("/orders/:id", requireAuth, async (req, res): Promise<void> => {
     res.status(404).json({ error: "Order not found" });
     return;
   }
-  if (req.user!.role === "customer" && order.customerId !== req.user!.userId) {
+  if (
+    (req.user!.role === "customer" &&
+      order.customerId !== req.user!.userId) ||
+    (req.user!.role === "executive" &&
+      order.executiveId !== req.user!.userId)
+  ) {
     res.status(403).json({ error: "Forbidden" });
     return;
   }
@@ -320,105 +415,10 @@ router.patch(
       res.status(400).json({ error: params.error.message });
       return;
     }
-    const parsed = AssignOrderBody.safeParse(req.body);
-    if (!parsed.success) {
-      res.status(400).json({ error: parsed.error.message });
-      return;
-    }
-    const [currentOrder] = await db
-      .select()
-      .from(ordersTable)
-      .where(eq(ordersTable.id, params.data.id))
-      .limit(1);
-    if (!currentOrder) {
-      res.status(404).json({ error: "Order not found" });
-      return;
-    }
-    if (currentOrder.status !== "confirmed") {
-      res.status(409).json({
-        error:
-          "Confirm the order and get a delivery person's acceptance before marking it packed",
-      });
-      return;
-    }
-    const [acceptedOffer] = await db
-      .select()
-      .from(orderAssignmentOffersTable)
-      .where(
-        and(
-          eq(orderAssignmentOffersTable.orderId, currentOrder.id),
-          eq(orderAssignmentOffersTable.executiveId, parsed.data.executiveId),
-          eq(orderAssignmentOffersTable.status, "accepted"),
-        ),
-      )
-      .orderBy(desc(orderAssignmentOffersTable.respondedAt))
-      .limit(1);
-    if (!acceptedOffer) {
-      res.status(409).json({
-        error: "The selected delivery person has not accepted this order offer",
-      });
-      return;
-    }
-
-    const notificationRows = await db.transaction(async (tx) => {
-      const [updatedOrder] = await tx
-        .update(ordersTable)
-        .set({ executiveId: parsed.data.executiveId, status: "assigned" })
-        .where(
-          and(
-            eq(ordersTable.id, params.data.id),
-            eq(ordersTable.status, "confirmed"),
-          ),
-        )
-        .returning({ id: ordersTable.id });
-      if (!updatedOrder) return null;
-
-      await recordStatusChange(
-        tx,
-        currentOrder.id,
-        currentOrder.status,
-        "assigned",
-        req.user!.userId,
-        "Delivery person accepted; admin marked order packed",
-      );
-      const customerNotificationRows = await persistNotifications(
-        tx,
-        [currentOrder.customerId],
-        {
-          orderId: currentOrder.id,
-          type: "order_packed",
-          title: "Order packed",
-          body: "Your order is packed and a delivery person has been assigned.",
-          url: `/orders/${currentOrder.id}`,
-          data: { orderId: currentOrder.id },
-        },
-      );
-      const executiveNotificationRows = await persistNotifications(
-        tx,
-        [parsed.data.executiveId],
-        {
-          orderId: currentOrder.id,
-          type: "order_assigned",
-          title: "Order assigned to you",
-          body: `Order #${currentOrder.id} is packed and ready for delivery.`,
-          url: `/executive/orders/${currentOrder.id}`,
-          data: { orderId: currentOrder.id },
-        },
-      );
-      return [...customerNotificationRows, ...executiveNotificationRows];
+    res.status(409).json({
+      error:
+        "Assignment is automatic when the invited delivery executive accepts the request",
     });
-    if (!notificationRows) {
-      res.status(409).json({ error: "This order has already changed" });
-      return;
-    }
-    await deliverPushNotifications(notificationRows);
-
-    const order = await buildOrderResponse(params.data.id);
-    if (!order) {
-      res.status(404).json({ error: "Order not found" });
-      return;
-    }
-    res.json(AssignOrderResponse.parse(order));
   },
 );
 
@@ -567,7 +567,7 @@ router.get(
       .where(
         and(
           eq(orderAssignmentOffersTable.executiveId, req.user!.userId),
-          inArray(orderAssignmentOffersTable.status, ["offered", "accepted"]),
+          eq(orderAssignmentOffersTable.status, "offered"),
         ),
       )
       .orderBy(desc(orderAssignmentOffersTable.createdAt));
@@ -575,11 +575,7 @@ router.get(
     const offers = await Promise.all(
       rows.map(async (row) => {
         const order = await buildOrderResponse(row.offer.orderId);
-        if (
-          !order ||
-          (row.offer.status === "accepted" && order.status !== "confirmed")
-        )
-          return null;
+        if (!order || order.status !== "confirmed") return null;
         return { offer: toAssignmentOffer(row), order };
       }),
     );
@@ -629,52 +625,161 @@ router.patch(
       });
       return;
     }
-    const nextStatus =
-      parsed.data.response === "accept" ? "accepted" : "rejected";
-    const [updatedOffer] = await db
-      .update(orderAssignmentOffersTable)
-      .set({
-        status: nextStatus,
-        responseNote: parsed.data.note ?? null,
-        respondedAt: new Date(),
-      })
-      .where(
-        and(
-          eq(orderAssignmentOffersTable.id, offer.id),
-          eq(orderAssignmentOffersTable.status, "offered"),
-        ),
-      )
-      .returning();
-    if (!updatedOffer) {
-      res
-        .status(409)
-        .json({ error: "This delivery offer has already been answered" });
-      return;
-    }
-    await notifyRole("admin", {
-      orderId: order.id,
-      type:
-        nextStatus === "accepted"
-          ? "assignment_accepted"
-          : "assignment_rejected",
-      title:
-        nextStatus === "accepted"
-          ? "Delivery offer accepted"
-          : "Delivery offer rejected",
-      body: `A delivery person ${nextStatus} order #${order.id}.`,
-      url: `/admin/orders/${order.id}`,
-      data: {
-        orderId: order.id,
-        offerId: offer.id,
-        executiveId: req.user!.userId,
-      },
-    });
-
     const [executive] = await db
       .select({ name: usersTable.name })
       .from(usersTable)
       .where(eq(usersTable.id, req.user!.userId))
       .limit(1);
+    const nextStatus =
+      parsed.data.response === "accept" ? "accepted" : "rejected";
+    const responseNote =
+      parsed.data.response === "reject"
+        ? getRejectionReason(
+            parsed.data.reason,
+            parsed.data.customReason,
+            EXECUTIVE_REJECTION_REASONS,
+          )
+        : null;
+    if (parsed.data.response === "reject" && !responseNote) {
+      res.status(400).json({
+        error: "Select a rejection reason and provide text for Other",
+      });
+      return;
+    }
+
+    let notificationRows:
+      | Awaited<ReturnType<typeof persistNotifications>>
+      | null = null;
+    let updatedOffer: typeof orderAssignmentOffersTable.$inferSelect | null =
+      null;
+    try {
+      const result = await db.transaction(async (tx) => {
+        const [savedOffer] = await tx
+          .update(orderAssignmentOffersTable)
+          .set({
+            status: nextStatus,
+            responseNote,
+            respondedAt: new Date(),
+          })
+          .where(
+            and(
+              eq(orderAssignmentOffersTable.id, offer.id),
+              eq(orderAssignmentOffersTable.status, "offered"),
+            ),
+          )
+          .returning();
+        if (!savedOffer) return null;
+
+        if (nextStatus === "accepted") {
+          const [updatedOrder] = await tx
+            .update(ordersTable)
+            .set({
+              executiveId: req.user!.userId,
+              status: "out_for_delivery",
+            })
+            .where(
+              and(
+                eq(ordersTable.id, order.id),
+                eq(ordersTable.status, "confirmed"),
+                isNull(ordersTable.executiveId),
+              ),
+            )
+            .returning({ id: ordersTable.id });
+          if (!updatedOrder) {
+            throw new Error("ASSIGNMENT_OFFER_CONFLICT");
+          }
+
+          await recordStatusChange(
+            tx,
+            order.id,
+            "confirmed",
+            "out_for_delivery",
+            req.user!.userId,
+            `${executive?.name ?? "Delivery executive"} accepted the invitation; packed and out for delivery`,
+          );
+          const customerRows = await persistNotifications(
+            tx,
+            [order.customerId],
+            {
+              orderId: order.id,
+              type: "out_for_delivery",
+              title: "Packed and out for delivery",
+              body: `Your order is packed and on its way with ${executive?.name ?? "your delivery executive"}.`,
+              url: `/orders/${order.id}`,
+              data: { orderId: order.id },
+            },
+          );
+          const admins = await tx
+            .select({ id: usersTable.id })
+            .from(usersTable)
+            .where(eq(usersTable.role, "admin"));
+          const adminRows = await persistNotifications(
+            tx,
+            admins.map((admin) => admin.id),
+            {
+              orderId: order.id,
+              type: "assignment_accepted",
+              title: "Executive accepted — out for delivery",
+              body: `${executive?.name ?? "A delivery executive"} accepted order #${order.id}. It is now packed and out for delivery.`,
+              url: `/admin/orders/${order.id}`,
+              data: {
+                orderId: order.id,
+                offerId: offer.id,
+                executiveId: req.user!.userId,
+              },
+            },
+          );
+          return {
+            offer: savedOffer,
+            notifications: [...customerRows, ...adminRows],
+          };
+        }
+
+        const admins = await tx
+          .select({ id: usersTable.id })
+          .from(usersTable)
+          .where(eq(usersTable.role, "admin"));
+        const adminRows = await persistNotifications(
+          tx,
+          admins.map((admin) => admin.id),
+          {
+            orderId: order.id,
+            type: "assignment_rejected",
+            title: "Delivery offer rejected",
+            body: `${executive?.name ?? "A delivery executive"} rejected order #${order.id}: ${responseNote}`,
+            url: `/admin/orders/${order.id}`,
+            data: {
+              orderId: order.id,
+              offerId: offer.id,
+              executiveId: req.user!.userId,
+            },
+          },
+        );
+        return { offer: savedOffer, notifications: adminRows };
+      });
+      if (result) {
+        updatedOffer = result.offer;
+        notificationRows = result.notifications;
+      }
+    } catch (error) {
+      if (
+        error instanceof Error &&
+        error.message === "ASSIGNMENT_OFFER_CONFLICT"
+      ) {
+        res.status(409).json({
+          error: "This order changed before the delivery response was saved",
+        });
+        return;
+      }
+      throw error;
+    }
+    if (!updatedOffer || !notificationRows) {
+      res
+        .status(409)
+        .json({ error: "This delivery offer has already been answered" });
+      return;
+    }
+    await deliverPushNotifications(notificationRows);
     res.json(
       RespondToAssignmentOfferResponse.parse({
         ...updatedOffer,
@@ -764,16 +869,10 @@ router.patch(
     if (req.user!.role === "admin") {
       if (currentOrder.status === "pending" && nextStatus === "confirmed") {
         transitionNote = "Order confirmed by admin";
-      } else if (
-        (currentOrder.status === "pending" ||
-          currentOrder.status === "confirmed") &&
-        nextStatus === "cancelled"
-      ) {
-        transitionNote = "Order cancelled by admin";
       } else {
         res.status(409).json({
           error:
-            "Admin can confirm or cancel an order here; packing requires an accepted delivery offer",
+            "Admin can confirm an order here; reject it with a reason using the reject action",
         });
         return;
       }
@@ -787,15 +886,10 @@ router.patch(
         nextStatus === "out_for_delivery"
       ) {
         transitionNote = "Delivery person started the delivery";
-      } else if (
-        currentOrder.status === "out_for_delivery" &&
-        nextStatus === "delivered"
-      ) {
-        transitionNote = "Delivery person marked the order delivered";
       } else {
         res.status(409).json({
           error:
-            "Delivery status must move from packed to out for delivery, then delivered",
+            "Delivery can be completed only after the customer delivery code is verified",
         });
         return;
       }
@@ -811,23 +905,11 @@ router.patch(
             title: "Order confirmed",
             body: "Your order is confirmed and is being prepared.",
           }
-        : nextStatus === "out_for_delivery"
-          ? {
-              type: "out_for_delivery",
-              title: "Out for delivery",
-              body: "Your order is on its way to you.",
-            }
-          : nextStatus === "delivered"
-            ? {
-                type: "delivered",
-                title: "Order delivered",
-                body: "Your order has been delivered.",
-              }
-            : {
-                type: "cancelled",
-                title: "Order cancelled",
-                body: "Your order has been cancelled.",
-              };
+        : {
+            type: "out_for_delivery",
+            title: "Out for delivery",
+            body: "Your order is packed and on its way to you.",
+          };
     const notificationRows = await db.transaction(async (tx) => {
       const [updatedOrder] = await tx
         .update(ordersTable)
@@ -877,6 +959,11 @@ router.patch(
       res.status(400).json({ error: params.error.message });
       return;
     }
+    const parsed = CancelOrderBody.safeParse(req.body ?? {});
+    if (!parsed.success) {
+      res.status(400).json({ error: parsed.error.message });
+      return;
+    }
     const [currentOrder] = await db
       .select()
       .from(ordersTable)
@@ -897,17 +984,37 @@ router.patch(
       res.status(403).json({ error: "Forbidden" });
       return;
     }
+    const isAdminReject = req.user!.role === "admin";
     if (
-      currentOrder.status !== "pending" &&
-      !(req.user!.role === "admin" && currentOrder.status === "confirmed")
+      (isAdminReject &&
+        currentOrder.status !== "pending" &&
+        currentOrder.status !== "confirmed") ||
+      (!isAdminReject && currentOrder.status !== "pending")
     ) {
       res.status(409).json({ error: "This order can no longer be cancelled" });
       return;
     }
+    const reason = isAdminReject
+      ? getRejectionReason(
+          parsed.data.reason,
+          parsed.data.customReason,
+          ADMIN_REJECTION_REASONS,
+        )
+      : null;
+    if (isAdminReject && !reason) {
+      res.status(400).json({
+        error: "Select a rejection reason and provide text for Other",
+      });
+      return;
+    }
+    const nextStatus = isAdminReject ? "rejected" : "cancelled";
+    const historyNote = isAdminReject
+      ? `Order rejected by admin: ${reason}`
+      : "Order cancelled by customer";
     const notificationRows = await db.transaction(async (tx) => {
       const [updatedOrder] = await tx
         .update(ordersTable)
-        .set({ status: "cancelled" })
+        .set({ status: nextStatus })
         .where(
           and(
             eq(ordersTable.id, params.data.id),
@@ -921,23 +1028,36 @@ router.patch(
         tx,
         currentOrder.id,
         currentOrder.status,
-        "cancelled",
+        nextStatus,
         req.user!.userId,
-        `Order cancelled by ${req.user!.role}`,
+        historyNote,
       );
+      if (isAdminReject) {
+        await tx
+          .update(orderAssignmentOffersTable)
+          .set({ status: "withdrawn", respondedAt: new Date() })
+          .where(
+            and(
+              eq(orderAssignmentOffersTable.orderId, currentOrder.id),
+              eq(orderAssignmentOffersTable.status, "offered"),
+            ),
+          );
+      }
       const customerNotificationRows = await persistNotifications(
         tx,
         [currentOrder.customerId],
         {
           orderId: currentOrder.id,
           type: "cancelled",
-          title: "Order cancelled",
-          body: "Your order has been cancelled.",
+          title: isAdminReject ? "Order not accepted" : "Order cancelled",
+          body: isAdminReject
+            ? reason!
+            : "Your order has been cancelled.",
           url: `/orders/${currentOrder.id}`,
           data: { orderId: currentOrder.id },
         },
       );
-      if (req.user!.role !== "customer") return customerNotificationRows;
+      if (isAdminReject) return customerNotificationRows;
 
       const admins = await tx
         .select({ id: usersTable.id })
@@ -967,6 +1087,317 @@ router.patch(
   },
 );
 
+// POST /orders/:id/delivery-otp (assigned executive)
+router.post(
+  "/orders/:id/delivery-otp",
+  requireAuth,
+  requireRole("executive"),
+  async (req, res): Promise<void> => {
+    const params = RequestDeliveryOtpParams.safeParse(req.params);
+    if (!params.success) {
+      res.status(400).json({ error: params.error.message });
+      return;
+    }
+    const [order] = await db
+      .select()
+      .from(ordersTable)
+      .where(eq(ordersTable.id, params.data.id))
+      .limit(1);
+    if (!order) {
+      res.status(404).json({ error: "Order not found" });
+      return;
+    }
+    if (
+      order.executiveId !== req.user!.userId ||
+      order.status !== "out_for_delivery"
+    ) {
+      res.status(403).json({
+        error: "Only the assigned executive can request a delivery code",
+      });
+      return;
+    }
+    const [customer] = await db
+      .select({ email: usersTable.email })
+      .from(usersTable)
+      .where(eq(usersTable.id, order.customerId))
+      .limit(1);
+    if (!customer?.email) {
+      res.status(409).json({
+        error: "This customer account has no email address for delivery verification",
+      });
+      return;
+    }
+
+    const now = new Date();
+    const recentCodes = await db
+      .select({
+        createdAt: orderDeliveryOtpsTable.createdAt,
+      })
+      .from(orderDeliveryOtpsTable)
+      .where(
+        and(
+          eq(orderDeliveryOtpsTable.orderId, order.id),
+          gte(
+            orderDeliveryOtpsTable.createdAt,
+            new Date(now.getTime() - 60 * 60 * 1000),
+          ),
+        ),
+      )
+      .orderBy(desc(orderDeliveryOtpsTable.createdAt));
+    const latestRequest = recentCodes[0];
+    if (
+      latestRequest &&
+      now.getTime() - latestRequest.createdAt.getTime() <
+        DELIVERY_OTP_RESEND_SECONDS * 1000
+    ) {
+      res.status(429).json({
+        error: "Please wait before requesting another delivery code",
+      });
+      return;
+    }
+    if (recentCodes.length >= DELIVERY_OTP_HOURLY_LIMIT) {
+      res.status(429).json({
+        error: "Too many delivery code requests for this order. Try again later.",
+      });
+      return;
+    }
+
+    const code = String(randomInt(0, 1_000_000)).padStart(6, "0");
+    let otpRecord: typeof orderDeliveryOtpsTable.$inferSelect;
+    try {
+      [otpRecord] = await db.transaction(async (tx) => {
+        await tx
+          .update(orderDeliveryOtpsTable)
+          .set({ invalidatedAt: now })
+          .where(
+            and(
+              eq(orderDeliveryOtpsTable.orderId, order.id),
+              isNull(orderDeliveryOtpsTable.consumedAt),
+              isNull(orderDeliveryOtpsTable.invalidatedAt),
+            ),
+          );
+        return tx
+          .insert(orderDeliveryOtpsTable)
+          .values({
+            orderId: order.id,
+            executiveId: req.user!.userId,
+            codeHash: deliveryOtpHash(order.id, req.user!.userId, code),
+            expiresAt: new Date(
+              now.getTime() + DELIVERY_OTP_EXPIRY_SECONDS * 1000,
+            ),
+          })
+          .returning();
+      });
+    } catch (error) {
+      if (!isActiveDeliveryOtpConflict(error)) throw error;
+      req.log.warn({ err: error, orderId: order.id }, "Delivery code request conflict");
+      res.status(429).json({
+        error: "A delivery code was just requested. Wait before trying again.",
+      });
+      return;
+    }
+
+    try {
+      await sendDeliveryOtpEmail(customer.email, code, order.id);
+    } catch (error) {
+      await db
+        .update(orderDeliveryOtpsTable)
+        .set({ invalidatedAt: new Date() })
+        .where(eq(orderDeliveryOtpsTable.id, otpRecord.id));
+      req.log.error({ err: error, orderId: order.id }, "Delivery code email failed");
+      res.status(error instanceof EmailDeliveryError ? 503 : 500).json({
+        error: "Could not send the delivery code email. Please try again.",
+      });
+      return;
+    }
+
+    res.json(
+      RequestDeliveryOtpResponse.parse({
+        message: "Delivery confirmation code sent to the customer's email",
+        expiresIn: DELIVERY_OTP_EXPIRY_SECONDS,
+      }),
+    );
+  },
+);
+
+// POST /orders/:id/verify-delivery (assigned executive)
+router.post(
+  "/orders/:id/verify-delivery",
+  requireAuth,
+  requireRole("executive"),
+  async (req, res): Promise<void> => {
+    const params = VerifyDeliveryOtpParams.safeParse(req.params);
+    const parsed = VerifyDeliveryOtpBody.safeParse(req.body);
+    if (!params.success) {
+      res.status(400).json({ error: params.error.message });
+      return;
+    }
+    if (!parsed.success) {
+      res.status(400).json({ error: parsed.error.message });
+      return;
+    }
+    const [order] = await db
+      .select()
+      .from(ordersTable)
+      .where(eq(ordersTable.id, params.data.id))
+      .limit(1);
+    if (!order) {
+      res.status(404).json({ error: "Order not found" });
+      return;
+    }
+    if (order.executiveId !== req.user!.userId) {
+      res.status(403).json({ error: "This order is not assigned to you" });
+      return;
+    }
+    if (order.status !== "out_for_delivery") {
+      res.status(409).json({ error: "This order is not awaiting delivery verification" });
+      return;
+    }
+    if (order.paymentMethod === "cod" && !parsed.data.cashReceived) {
+      res.status(400).json({
+        error: "Confirm that the cash payment was received before completing delivery",
+      });
+      return;
+    }
+    if (order.paymentMethod !== "cod" && parsed.data.cashReceived) {
+      res.status(400).json({
+        error: "Cash received can only be confirmed for cash-on-delivery orders",
+      });
+      return;
+    }
+
+    const now = new Date();
+    const [activeOtp] = await db
+      .select()
+      .from(orderDeliveryOtpsTable)
+      .where(
+        and(
+          eq(orderDeliveryOtpsTable.orderId, order.id),
+          eq(orderDeliveryOtpsTable.executiveId, req.user!.userId),
+          isNull(orderDeliveryOtpsTable.consumedAt),
+          isNull(orderDeliveryOtpsTable.invalidatedAt),
+        ),
+      )
+      .orderBy(desc(orderDeliveryOtpsTable.createdAt))
+      .limit(1);
+    if (
+      !activeOtp ||
+      activeOtp.expiresAt <= now ||
+      activeOtp.attemptCount >= DELIVERY_OTP_MAX_ATTEMPTS
+    ) {
+      res.status(401).json({ error: "Delivery code is invalid or expired" });
+      return;
+    }
+    if (
+      !deliveryOtpMatches(
+        order.id,
+        req.user!.userId,
+        parsed.data.code,
+        activeOtp.codeHash,
+      )
+    ) {
+      await db
+        .update(orderDeliveryOtpsTable)
+        .set({ attemptCount: sql`${orderDeliveryOtpsTable.attemptCount} + 1` })
+        .where(
+          and(
+            eq(orderDeliveryOtpsTable.id, activeOtp.id),
+            sql`${orderDeliveryOtpsTable.attemptCount} < ${DELIVERY_OTP_MAX_ATTEMPTS}`,
+            isNull(orderDeliveryOtpsTable.consumedAt),
+            isNull(orderDeliveryOtpsTable.invalidatedAt),
+          ),
+        );
+      res.status(401).json({ error: "Delivery code is invalid or expired" });
+      return;
+    }
+
+    let notificationRows:
+      | Awaited<ReturnType<typeof persistNotifications>>
+      | null = null;
+    try {
+      notificationRows = await db.transaction(async (tx) => {
+        const [consumedOtp] = await tx
+          .update(orderDeliveryOtpsTable)
+          .set({ consumedAt: now })
+          .where(
+            and(
+              eq(orderDeliveryOtpsTable.id, activeOtp.id),
+              isNull(orderDeliveryOtpsTable.consumedAt),
+              isNull(orderDeliveryOtpsTable.invalidatedAt),
+              gte(orderDeliveryOtpsTable.expiresAt, now),
+              sql`${orderDeliveryOtpsTable.attemptCount} < ${DELIVERY_OTP_MAX_ATTEMPTS}`,
+            ),
+          )
+          .returning({ id: orderDeliveryOtpsTable.id });
+        if (!consumedOtp) {
+          throw new Error("DELIVERY_VERIFY_CONFLICT");
+        }
+
+        const [updatedOrder] = await tx
+          .update(ordersTable)
+          .set({
+            status: "delivered",
+            ...(order.paymentMethod === "cod"
+              ? { cashCollected: true, paymentStatus: "paid" as const }
+              : {}),
+          })
+          .where(
+            and(
+              eq(ordersTable.id, order.id),
+              eq(ordersTable.executiveId, req.user!.userId),
+              eq(ordersTable.status, "out_for_delivery"),
+            ),
+          )
+          .returning({ id: ordersTable.id });
+        if (!updatedOrder) {
+          throw new Error("DELIVERY_VERIFY_CONFLICT");
+        }
+
+        await recordStatusChange(
+          tx,
+          order.id,
+          "out_for_delivery",
+          "delivered",
+          req.user!.userId,
+          order.paymentMethod === "cod"
+            ? "Customer delivery code verified; cash received and delivery completed"
+            : "Customer delivery code verified; delivery completed",
+        );
+        return persistNotifications(tx, [order.customerId], {
+          orderId: order.id,
+          type: "delivered",
+          title: "Order delivered",
+          body: "Your delivery code was verified and the order was marked delivered.",
+          url: `/orders/${order.id}`,
+          data: { orderId: order.id },
+        });
+      });
+    } catch (error) {
+      if (
+        error instanceof Error &&
+        error.message === "DELIVERY_VERIFY_CONFLICT"
+      ) {
+        res.status(409).json({
+          error: "This delivery code or order has already been completed",
+        });
+        return;
+      }
+      req.log.error({ err: error, orderId: order.id }, "Delivery completion failed");
+      res.status(500).json({ error: "Could not complete delivery. Please retry." });
+      return;
+    }
+    if (!notificationRows) {
+      res.status(409).json({
+        error: "This delivery code or order has already been completed",
+      });
+      return;
+    }
+    await deliverPushNotifications(notificationRows);
+    const updatedOrder = await buildOrderResponse(order.id);
+    res.json(VerifyDeliveryOtpResponse.parse(updatedOrder));
+  },
+);
+
 // PATCH /orders/:id/cash-collected (executive)
 router.patch(
   "/orders/:id/cash-collected",
@@ -991,32 +1422,10 @@ router.patch(
       res.status(403).json({ error: "This order is not assigned to you" });
       return;
     }
-    if (currentOrder.paymentMethod !== "cod") {
-      res
-        .status(409)
-        .json({ error: "This order is not a cash-on-delivery order" });
-      return;
-    }
-    if (
-      currentOrder.status !== "out_for_delivery" &&
-      currentOrder.status !== "delivered"
-    ) {
-      res.status(409).json({
-        error: "Cash can be recorded only while delivering the order",
-      });
-      return;
-    }
-    await db
-      .update(ordersTable)
-      .set({ cashCollected: true, paymentStatus: "paid" })
-      .where(eq(ordersTable.id, params.data.id));
-
-    const order = await buildOrderResponse(params.data.id);
-    if (!order) {
-      res.status(404).json({ error: "Order not found" });
-      return;
-    }
-    res.json(MarkCashCollectedResponse.parse(order));
+    res.status(409).json({
+      error:
+        "Cash collection is recorded only after the customer's delivery code is verified",
+    });
   },
 );
 

@@ -531,7 +531,32 @@ paths:
     patch:
       operationId: cancelOrder
       tags: [orders]
-      summary: Cancel an order
+      summary: Reject an order as admin or cancel an order as customer
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: integer
+      requestBody:
+        required: false
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/CancelOrderInput"
+      responses:
+        "200":
+          description: Rejected or cancelled
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Order"
+
+  /orders/{id}/delivery-otp:
+    post:
+      operationId: requestDeliveryOtp
+      tags: [orders]
+      summary: Email the customer a delivery verification code (assigned executive)
       parameters:
         - name: id
           in: path
@@ -540,7 +565,32 @@ paths:
             type: integer
       responses:
         "200":
-          description: Cancelled
+          description: Delivery code sent
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/DeliveryOtpResponse"
+
+  /orders/{id}/verify-delivery:
+    post:
+      operationId: verifyDeliveryOtp
+      tags: [orders]
+      summary: Verify delivery code and complete delivery (assigned executive)
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: integer
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/DeliveryOtpVerifyInput"
+      responses:
+        "200":
+          description: Delivery verified
           content:
             application/json:
               schema:
@@ -1262,10 +1312,12 @@ components:
           enum: [pending, paid]
         status:
           type: string
-          enum: [pending, confirmed, assigned, out_for_delivery, delivered, cancelled]
+          enum: [pending, confirmed, assigned, out_for_delivery, delivered, cancelled, rejected]
         executiveId:
           type: ["integer", "null"]
         executiveName:
+          type: ["string", "null"]
+        executivePhone:
           type: ["string", "null"]
         cashCollected:
           type: boolean
@@ -1296,6 +1348,9 @@ components:
         - paymentMethod
         - paymentStatus
         - status
+        - executiveId
+        - executiveName
+        - executivePhone
         - cashCollected
         - items
         - createdAt
@@ -1368,7 +1423,7 @@ components:
       properties:
         status:
           type: string
-          enum: [confirmed, assigned, out_for_delivery, delivered, cancelled]
+          enum: [confirmed, out_for_delivery]
       required:
         - status
 
@@ -1421,11 +1476,47 @@ components:
         response:
           type: string
           enum: [accept, reject]
-        note:
+        reason:
+          type: string
+          enum: [schedule_conflict, vehicle_issue, outside_delivery_area, unable_to_contact_customer, personal_emergency, other]
+        customReason:
           type: string
           maxLength: 500
       required:
         - response
+
+    CancelOrderInput:
+      type: object
+      properties:
+        reason:
+          type: string
+          enum: [product_unavailable, no_executive_available, delivery_slot_unavailable, outside_delivery_area, unable_to_fulfil, order_details_issue, other]
+        customReason:
+          type: string
+          maxLength: 500
+
+    DeliveryOtpResponse:
+      type: object
+      properties:
+        message:
+          type: string
+        expiresIn:
+          type: integer
+      required:
+        - message
+        - expiresIn
+
+    DeliveryOtpVerifyInput:
+      type: object
+      properties:
+        code:
+          type: string
+          pattern: "^[0-9]{6}$"
+        cashReceived:
+          type: boolean
+      required:
+        - code
+        - cashReceived
 
     ExecutiveAssignmentOffer:
       type: object
@@ -1447,10 +1538,10 @@ components:
           type: integer
         fromStatus:
           type: ["string", "null"]
-          enum: [pending, confirmed, assigned, out_for_delivery, delivered, cancelled, null]
+          enum: [pending, confirmed, assigned, out_for_delivery, delivered, cancelled, rejected, null]
         toStatus:
           type: string
-          enum: [pending, confirmed, assigned, out_for_delivery, delivered, cancelled]
+          enum: [pending, confirmed, assigned, out_for_delivery, delivered, cancelled, rejected]
         changedByName:
           type: ["string", "null"]
         note:

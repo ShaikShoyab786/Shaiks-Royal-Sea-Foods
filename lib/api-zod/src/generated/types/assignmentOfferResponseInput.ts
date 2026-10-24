@@ -5,10 +5,12 @@
  * Shaik's Royal Sea Foods API
  * OpenAPI spec version: 0.1.0
  */
+import type { AssignmentOfferResponseInputReason } from './assignmentOfferResponseInputReason';
 import type { AssignmentOfferResponseInputResponse } from './assignmentOfferResponseInputResponse';
 
 export interface AssignmentOfferResponseInput {
   response: AssignmentOfferResponseInputResponse;
+  reason?: AssignmentOfferResponseInputReason;
   /** @maxLength 500 */
-  note?: string;
+  customReason?: string;
 }
