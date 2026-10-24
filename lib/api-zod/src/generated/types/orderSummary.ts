@@ -10,6 +10,10 @@ export interface OrderSummary {
   totalOrders: number;
   totalRevenue: number;
   totalCustomers: number;
+  customersWithOrders: number;
+  manualSalesRevenue: number;
+  todayManualSalesRevenue: number;
+  weekManualSalesRevenue: number;
   pendingOrders: number;
   todayOrders: number;
   todayRevenue: number;

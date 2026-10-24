@@ -8,3 +8,4 @@ export * from "./deliveryOtps";
 export * from "./notifications";
 export * from "./orderItems";
 export * from "./siteContent";
+export * from "./manualSales";

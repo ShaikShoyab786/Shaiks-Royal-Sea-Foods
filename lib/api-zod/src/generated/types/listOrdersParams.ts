@@ -5,10 +5,15 @@
  * Shaik's Royal Sea Foods API
  * OpenAPI spec version: 0.1.0
  */
+import type { ListOrdersStatus } from './listOrdersStatus';
 
 export type ListOrdersParams = {
-status?: string;
+status?: ListOrdersStatus;
 date?: Date;
+/**
+ * @maxLength 100
+ */
+search?: string;
 /**
  * @nullable
  */

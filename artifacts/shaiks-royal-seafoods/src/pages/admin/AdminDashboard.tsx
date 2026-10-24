@@ -1,6 +1,5 @@
 import { usePageContent } from '@/lib/pageContent';
 import { PageImageBanner } from '@/components/PageImageBanner';
-import React from 'react';
 import { AdminLayout } from '@/components/AdminLayout';
 import { useRequireAuth } from '@/hooks/useAuthGuard';
 import { UserRole, useGetOrderSummary, useListOrders } from '@workspace/api-client-react';
@@ -9,19 +8,22 @@ import { Package, TrendingUp, Users, Clock, ArrowRight, ShoppingBag } from 'luci
 import { Link } from 'wouter';
 import { format } from 'date-fns';
 import { Badge } from '@/components/ui/badge';
+import { Button } from '@/components/ui/button';
+import { ManualSalesPanel } from '@/components/admin/ManualSalesPanel';
 
 export default function AdminDashboard() {
   const t = usePageContent();
   useRequireAuth([UserRole.admin]);
   
-  const { data: summary, isLoading: loadingSummary } = useGetOrderSummary();
-  const { data: recentOrders, isLoading: loadingOrders } = useListOrders({ date: format(new Date(), 'yyyy-MM-dd') });
+  const { data: summary, isLoading: loadingSummary, isError: summaryError, refetch: retrySummary } = useGetOrderSummary();
+  const { data: recentOrders, isLoading: loadingOrders, isError: ordersError, refetch: retryOrders } = useListOrders({ date: format(new Date(), 'yyyy-MM-dd') });
 
   const stats = [
-    { title: "Today's Orders", value: summary?.todayOrders || 0, icon: Package, color: "text-blue-500", bg: "bg-blue-500/10" },
-    { title: "Today's Revenue", value: `₹${summary?.todayRevenue || 0}`, icon: TrendingUp, color: "text-green-500", bg: "bg-green-500/10" },
-    { title: "Pending Orders", value: summary?.pendingOrders || 0, icon: Clock, color: "text-orange-500", bg: "bg-orange-500/10" },
-    { title: "Total Customers", value: summary?.totalCustomers || 0, icon: Users, color: "text-primary", bg: "bg-primary/10" },
+    { title: "Today's Orders", value: summary?.todayOrders, icon: Package, color: "text-blue-500", bg: "bg-blue-500/10" },
+    { title: "Today's Revenue · combined", value: summary?.todayRevenue === undefined ? undefined : `₹${summary.todayRevenue}`, icon: TrendingUp, color: "text-green-500", bg: "bg-green-500/10" },
+    { title: "Pending Orders", value: summary?.pendingOrders, icon: Clock, color: "text-orange-500", bg: "bg-orange-500/10" },
+    { title: "Registered Accounts", value: summary?.totalCustomers, icon: Users, color: "text-primary", bg: "bg-primary/10" },
+    { title: "Customers with Orders", value: summary?.customersWithOrders, icon: Users, color: "text-primary", bg: "bg-primary/10" },
   ];
 
   return (
@@ -31,16 +33,22 @@ export default function AdminDashboard() {
         <h1 className="font-serif text-3xl font-bold mb-2">{t('adminDashboardTitle')}</h1>
         <p className="text-muted-foreground mb-8">{t('adminDashboardSubtitle')}</p>
 
-        <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-6 mb-8">
+        {summaryError && (
+          <div className="mb-5 flex flex-wrap items-center justify-between gap-3 rounded-lg border border-destructive/25 bg-destructive/5 p-4 text-sm">
+            <span>Summary data could not be loaded.</span>
+            <Button variant="outline" size="sm" onClick={() => retrySummary()} data-testid="dashboard-summary-retry">Retry summary</Button>
+          </div>
+        )}
+        <div className="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-5 gap-4 mb-8">
           {stats.map((stat, i) => (
             <Card key={i} className="bg-card border-border/50">
-              <CardContent className="p-6 flex items-center gap-4">
-                <div className={`p-4 rounded-xl ${stat.bg} border border-border/50`}>
-                  <stat.icon className={`h-6 w-6 ${stat.color}`} />
+              <CardContent className="p-5 flex items-center gap-3">
+                <div className={`p-3 rounded-xl ${stat.bg} border border-border/50`}>
+                  <stat.icon className={`h-5 w-5 ${stat.color}`} />
                 </div>
                 <div>
-                  <p className="text-sm font-medium text-muted-foreground">{stat.title}</p>
-                  <h3 className="text-2xl font-bold font-serif">{loadingSummary ? '-' : stat.value}</h3>
+                  <p className="text-xs font-medium text-muted-foreground">{stat.title}</p>
+                  <h3 className="text-2xl font-bold font-serif">{loadingSummary ? '…' : stat.value ?? '—'}</h3>
                 </div>
               </CardContent>
             </Card>
@@ -57,7 +65,12 @@ export default function AdminDashboard() {
             </CardHeader>
             <CardContent className="p-0">
               {loadingOrders ? (
-                <div className="p-8 text-center text-muted-foreground">Loading...</div>
+                <div className="space-y-3 p-6" aria-label="Loading today's orders">{[1,2,3].map((row) => <div key={row} className="h-9 animate-pulse rounded bg-secondary/60" />)}</div>
+              ) : ordersError ? (
+                <div className="p-8 text-center">
+                  <p className="font-medium">Today’s orders could not be loaded.</p>
+                  <Button variant="outline" size="sm" className="mt-3" onClick={() => retryOrders()} data-testid="dashboard-orders-retry">Retry</Button>
+                </div>
               ) : recentOrders?.length === 0 ? (
                 <div className="p-8 text-center text-muted-foreground">No orders today yet.</div>
               ) : (
@@ -128,6 +141,9 @@ export default function AdminDashboard() {
               </Link>
             </CardContent>
           </Card>
+        </div>
+        <div className="mt-8">
+          <ManualSalesPanel todayTotal={summary?.todayManualSalesRevenue ?? 0} />
         </div>
       </div>
     </AdminLayout>

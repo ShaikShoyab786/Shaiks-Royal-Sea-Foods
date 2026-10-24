@@ -1,17 +1,41 @@
 import { Router, type IRouter } from "express";
-import { sql, eq, ne } from "drizzle-orm";
-import { db, ordersTable, orderItemsTable, productsTable, usersTable } from "@workspace/db";
+import { and, sql, eq, gte, isNull } from "drizzle-orm";
+import {
+  db,
+  manualSalesTable,
+  ordersTable,
+  orderItemsTable,
+  productsTable,
+  usersTable,
+} from "@workspace/db";
 import { requireAuth, requireRole } from "../middlewares/auth";
 import { GetDailyReportQueryParams, GetDailyReportResponse, GetOrderSummaryResponse } from "@workspace/api-zod";
 
 const router: IRouter = Router();
+const SALES_EXCLUDED_STATUSES = sql`${ordersTable.status} not in ('cancelled','rejected')`;
+
+function indiaDate(date = new Date()): string {
+  return new Intl.DateTimeFormat("en-CA", {
+    timeZone: "Asia/Kolkata",
+    year: "numeric",
+    month: "2-digit",
+    day: "2-digit",
+  }).format(date);
+}
+
+function dateDaysBefore(date: string, days: number): string {
+  const [year, month, day] = date.split("-").map(Number);
+  return new Date(Date.UTC(year, month - 1, day - days))
+    .toISOString()
+    .slice(0, 10);
+}
 
 // GET /reports/daily (admin)
 router.get("/reports/daily", requireAuth, requireRole("admin"), async (req, res): Promise<void> => {
   const queryParams = GetDailyReportQueryParams.safeParse(req.query);
   const date = queryParams.success && queryParams.data.date
     ? queryParams.data.date.toISOString().slice(0, 10)
-    : new Date().toISOString().slice(0, 10);
+    : indiaDate();
 
   const [stats] = await db
     .select({
@@ -20,15 +44,26 @@ router.get("/reports/daily", requireAuth, requireRole("admin"), async (req, res)
       pendingOrders: sql<number>`count(*) filter (where ${ordersTable.status} not in ('delivered','cancelled','rejected'))::int`,
       cancelledOrders: sql<number>`count(*) filter (where ${ordersTable.status} = 'cancelled')::int`,
       rejectedOrders: sql<number>`count(*) filter (where ${ordersTable.status} = 'rejected')::int`,
-      totalRevenue: sql<number>`coalesce(sum(${ordersTable.total}) filter (where ${ordersTable.status} not in ('cancelled','rejected')), 0)::float`,
-      codRevenue: sql<number>`coalesce(sum(${ordersTable.total}) filter (where ${ordersTable.paymentMethod} = 'cod' and ${ordersTable.status} not in ('cancelled','rejected')), 0)::float`,
-      onlineRevenue: sql<number>`coalesce(sum(${ordersTable.total}) filter (where ${ordersTable.paymentMethod} = 'online' and ${ordersTable.status} not in ('cancelled','rejected')), 0)::float`,
-      totalDeliveryCharges: sql<number>`coalesce(sum(${ordersTable.deliveryCharge}) filter (where ${ordersTable.status} not in ('cancelled','rejected')), 0)::float`,
-      morningSlotOrders: sql<number>`count(*) filter (where ${ordersTable.timeslotId} = 1 and ${ordersTable.status} not in ('cancelled','rejected'))::int`,
-      afternoonSlotOrders: sql<number>`count(*) filter (where ${ordersTable.timeslotId} = 2 and ${ordersTable.status} not in ('cancelled','rejected'))::int`,
+      totalRevenue: sql<number>`coalesce(sum(${ordersTable.total}) filter (where ${SALES_EXCLUDED_STATUSES}), 0)::float`,
+      codRevenue: sql<number>`coalesce(sum(${ordersTable.total}) filter (where ${ordersTable.paymentMethod} = 'cod' and ${SALES_EXCLUDED_STATUSES}), 0)::float`,
+      onlineRevenue: sql<number>`coalesce(sum(${ordersTable.total}) filter (where ${ordersTable.paymentMethod} = 'online' and ${SALES_EXCLUDED_STATUSES}), 0)::float`,
+      totalDeliveryCharges: sql<number>`coalesce(sum(${ordersTable.deliveryCharge}) filter (where ${SALES_EXCLUDED_STATUSES}), 0)::float`,
+      morningSlotOrders: sql<number>`count(*) filter (where ${ordersTable.timeslotId} = 1 and ${SALES_EXCLUDED_STATUSES})::int`,
+      afternoonSlotOrders: sql<number>`count(*) filter (where ${ordersTable.timeslotId} = 2 and ${SALES_EXCLUDED_STATUSES})::int`,
     })
     .from(ordersTable)
     .where(sql`${ordersTable.deliveryDate} = ${date}`);
+
+  const [manualStats] = await db
+    .select({
+      manualSalesRevenue: sql<number>`coalesce(sum(${manualSalesTable.amount}), 0)::float`,
+      manualSalesCount: sql<number>`count(*)::int`,
+    })
+    .from(manualSalesTable)
+    .where(and(
+      eq(manualSalesTable.saleDate, date),
+      isNull(manualSalesTable.voidedAt),
+    ));
 
   // Top products for the day
   const topProducts = await db
@@ -41,7 +76,7 @@ router.get("/reports/daily", requireAuth, requireRole("admin"), async (req, res)
     .from(orderItemsTable)
     .innerJoin(ordersTable, eq(orderItemsTable.orderId, ordersTable.id))
     .innerJoin(productsTable, eq(orderItemsTable.productId, productsTable.id))
-    .where(sql`${ordersTable.deliveryDate} = ${date} AND ${ordersTable.status} not in ('cancelled','rejected')`)
+    .where(sql`${ordersTable.deliveryDate} = ${date} AND ${SALES_EXCLUDED_STATUSES}`)
     .groupBy(orderItemsTable.productId, productsTable.name)
     .orderBy(sql`sum(${orderItemsTable.weightKg}) desc`)
     .limit(5);
@@ -50,6 +85,9 @@ router.get("/reports/daily", requireAuth, requireRole("admin"), async (req, res)
     GetDailyReportResponse.parse({
       date,
       ...stats,
+      totalRevenue: (stats?.totalRevenue ?? 0) + (manualStats?.manualSalesRevenue ?? 0),
+      manualSalesRevenue: manualStats?.manualSalesRevenue ?? 0,
+      manualSalesCount: manualStats?.manualSalesCount ?? 0,
       topProducts,
     })
   );
@@ -57,26 +95,57 @@ router.get("/reports/daily", requireAuth, requireRole("admin"), async (req, res)
 
 // GET /reports/summary (admin)
 router.get("/reports/summary", requireAuth, requireRole("admin"), async (_req, res): Promise<void> => {
-  const today = new Date().toISOString().slice(0, 10);
-  const weekAgo = new Date(Date.now() - 7 * 24 * 60 * 60 * 1000).toISOString().slice(0, 10);
+  const today = indiaDate();
+  const weekAgo = dateDaysBefore(today, 6);
 
   const [overall] = await db
     .select({
       totalOrders: sql<number>`count(*)::int`,
-      totalRevenue: sql<number>`coalesce(sum(${ordersTable.total}) filter (where ${ordersTable.status} != 'cancelled'), 0)::float`,
-      pendingOrders: sql<number>`count(*) filter (where ${ordersTable.status} not in ('delivered','cancelled'))::int`,
+      totalRevenue: sql<number>`coalesce(sum(${ordersTable.total}) filter (where ${SALES_EXCLUDED_STATUSES}), 0)::float`,
+      pendingOrders: sql<number>`count(*) filter (where ${ordersTable.status} not in ('delivered','cancelled','rejected'))::int`,
     })
     .from(ordersTable);
 
-  const [customerCount] = await db
+  const [customerCounts] = await db
     .select({ count: sql<number>`count(*)::int` })
     .from(usersTable)
     .where(eq(usersTable.role, "customer"));
 
+  const [customersWithOrders] = await db
+    .select({ count: sql<number>`count(distinct ${ordersTable.customerId})::int` })
+    .from(ordersTable);
+
+  const [manualOverall] = await db
+    .select({
+      revenue: sql<number>`coalesce(sum(${manualSalesTable.amount}), 0)::float`,
+    })
+    .from(manualSalesTable)
+    .where(isNull(manualSalesTable.voidedAt));
+
+  const [manualToday] = await db
+    .select({
+      revenue: sql<number>`coalesce(sum(${manualSalesTable.amount}), 0)::float`,
+    })
+    .from(manualSalesTable)
+    .where(and(
+      eq(manualSalesTable.saleDate, today),
+      isNull(manualSalesTable.voidedAt),
+    ));
+
+  const [manualWeek] = await db
+    .select({
+      revenue: sql<number>`coalesce(sum(${manualSalesTable.amount}), 0)::float`,
+    })
+    .from(manualSalesTable)
+    .where(and(
+      gte(manualSalesTable.saleDate, weekAgo),
+      isNull(manualSalesTable.voidedAt),
+    ));
+
   const [todayStats] = await db
     .select({
       todayOrders: sql<number>`count(*)::int`,
-      todayRevenue: sql<number>`coalesce(sum(${ordersTable.total}) filter (where ${ordersTable.status} != 'cancelled'), 0)::float`,
+      todayRevenue: sql<number>`coalesce(sum(${ordersTable.total}) filter (where ${SALES_EXCLUDED_STATUSES}), 0)::float`,
     })
     .from(ordersTable)
     .where(sql`${ordersTable.deliveryDate} = ${today}`);
@@ -84,7 +153,7 @@ router.get("/reports/summary", requireAuth, requireRole("admin"), async (_req, r
   const [weekStats] = await db
     .select({
       weekOrders: sql<number>`count(*)::int`,
-      weekRevenue: sql<number>`coalesce(sum(${ordersTable.total}) filter (where ${ordersTable.status} != 'cancelled'), 0)::float`,
+      weekRevenue: sql<number>`coalesce(sum(${ordersTable.total}) filter (where ${SALES_EXCLUDED_STATUSES}), 0)::float`,
     })
     .from(ordersTable)
     .where(sql`${ordersTable.deliveryDate} >= ${weekAgo}`);
@@ -92,13 +161,17 @@ router.get("/reports/summary", requireAuth, requireRole("admin"), async (_req, r
   res.json(
     GetOrderSummaryResponse.parse({
       totalOrders: overall?.totalOrders ?? 0,
-      totalRevenue: overall?.totalRevenue ?? 0,
-      totalCustomers: customerCount?.count ?? 0,
+      totalRevenue: (overall?.totalRevenue ?? 0) + (manualOverall?.revenue ?? 0),
+      totalCustomers: customerCounts?.count ?? 0,
+      customersWithOrders: customersWithOrders?.count ?? 0,
+      manualSalesRevenue: manualOverall?.revenue ?? 0,
+      todayManualSalesRevenue: manualToday?.revenue ?? 0,
+      weekManualSalesRevenue: manualWeek?.revenue ?? 0,
       pendingOrders: overall?.pendingOrders ?? 0,
       todayOrders: todayStats?.todayOrders ?? 0,
-      todayRevenue: todayStats?.todayRevenue ?? 0,
+      todayRevenue: (todayStats?.todayRevenue ?? 0) + (manualToday?.revenue ?? 0),
       weekOrders: weekStats?.weekOrders ?? 0,
-      weekRevenue: weekStats?.weekRevenue ?? 0,
+      weekRevenue: (weekStats?.weekRevenue ?? 0) + (manualWeek?.revenue ?? 0),
     })
   );
 });

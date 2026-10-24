@@ -25,8 +25,9 @@ Customer and field-executive login uses verified email OTP through SendGrid whil
 
 ## Order workflow
 - Orders stay pending until admin confirmation; executive acceptance assigns the order and moves it directly to packed/out for delivery. Executive rejection is visible only to admins and leaves the order confirmed for another offer; admin rejection uses a customer-visible reason.
-- Delivery completion requires a separate expiring email OTP sent to the customer's account email. For COD, cash receipt is confirmed in the same delivery verification; login OTP remains a separate flow.
-- **Why:** The user requested this role-specific workflow and selected email as the delivery-OTP fallback because Indian SMS onboarding requires DLT business registration.
+- Delivery completion requires a separate expiring code requested by the assigned executive and shown only in the authenticated customer’s order page; do not send it by email or include it in push notifications. For COD, cash receipt is confirmed in the same delivery verification; customer login/registration OTP remains email-based.
+- Admin-created delivery orders create or link a customer account by email; never match accounts using phone alone. Orders without an email are revenue-only manual sales, not customer accounts, delivery orders, or executive assignments.
+- **Why:** The user changed delivery verification to an in-app code, keeps email OTP for sign-in, and explicitly separated no-email revenue entries from registered customers and deliveries.
 - **How to apply:** Do not add an admin packed/assigned step or cancel an order when an executive declines. Keep executive route directions starting from their device location while delivery fees remain calculated from the hub.
 
 ## Key Decisions
@@ -34,6 +35,9 @@ Customer and field-executive login uses verified email OTP through SendGrid whil
 - Date-only report query parameters are coerced to JavaScript `Date`; normalize them to `YYYY-MM-DD` before comparing with text delivery dates.
 - **Why:** Date-only values compared as JavaScript timestamps do not match the app's text-formatted delivery dates.
 - **How to apply:** When adding date-filtered reporting or queries, verify generated query coercion and normalize the value at the database boundary.
+- OpenAPI email `format` currently generates a Zod expression unsupported by this workspace's installed Zod version; use an explicit email regex pattern until the generator/runtime are aligned.
+- **Why:** Code generation failed on the generated email validator; the pattern form passes the current generator and type checks.
+- **How to apply:** Prefer explicit OpenAPI regex patterns for email inputs unless the API codegen and Zod versions have been upgraded together.
 - Drizzle `sql` template strings must use camelCase TypeScript property names (e.g. `ordersTable.paymentMethod`, NOT `ordersTable.payment_method`)
 - Delivery fee: ₹10 per kilometre from the Sri Keerthi Function Hall pin in Kanuru; no free-distance band.
 - **Why:** The user selected this hub and rate for Shaik's Royal Sea Foods.

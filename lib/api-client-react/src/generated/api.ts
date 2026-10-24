@@ -21,11 +21,13 @@ import type {
 
 import type {
   AdminLoginInput,
+  AdminOrderInput,
   AssignmentOffer,
   AssignmentOfferInput,
   AssignmentOfferResponseInput,
   AuthToken,
   CancelOrderInput,
+  CustomerDeliveryCode,
   CustomerProfileInput,
   DailyReport,
   DeliveryOtpResponse,
@@ -37,7 +39,10 @@ import type {
   GetDailyReportParams,
   GetMyDeliveriesParams,
   HealthStatus,
+  ListManualSalesParams,
   ListOrdersParams,
+  ManualSale,
+  ManualSaleInput,
   Notification,
   NotificationPreferences,
   Order,
@@ -1199,6 +1204,303 @@ export const useCreateOrder = <TError = ErrorType<ErrorResponse>,
       return useMutation(getCreateOrderMutationOptions(options));
     }
 
+export const getCreateAdminOrderUrl = () => {
+
+
+
+
+  return `/api/admin/orders`
+}
+
+/**
+ * @summary Create an order for a customer from the admin portal
+ */
+export const createAdminOrder = async (adminOrderInput: AdminOrderInput, options?: RequestInit): Promise<Order> => {
+
+  return customFetch<Order>(getCreateAdminOrderUrl(),
+  {
+    ...options,
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json', ...options?.headers },
+    body: JSON.stringify(adminOrderInput)
+  }
+);}
+
+
+
+
+
+export const getCreateAdminOrderMutationOptions = <TError = ErrorType<ErrorResponse>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof createAdminOrder>>, TError,{data: BodyType<AdminOrderInput>}, TContext>, request?: SecondParameter<typeof customFetch>}
+): UseMutationOptions<Awaited<ReturnType<typeof createAdminOrder>>, TError,{data: BodyType<AdminOrderInput>}, TContext> => {
+
+const mutationKey = ['createAdminOrder'];
+const {mutation: mutationOptions, request: requestOptions} = options ?
+      options.mutation && 'mutationKey' in options.mutation && options.mutation.mutationKey ?
+      options
+      : {...options, mutation: {...options.mutation, mutationKey}}
+      : {mutation: { mutationKey, }, request: undefined};
+
+
+
+
+      const mutationFn: MutationFunction<Awaited<ReturnType<typeof createAdminOrder>>, {data: BodyType<AdminOrderInput>}> = (props) => {
+          const {data} = props ?? {};
+
+          return  createAdminOrder(data,requestOptions)
+        }
+
+
+
+
+
+
+  return  { mutationFn, ...mutationOptions }}
+
+    export type CreateAdminOrderMutationResult = NonNullable<Awaited<ReturnType<typeof createAdminOrder>>>
+    export type CreateAdminOrderMutationBody = BodyType<AdminOrderInput>
+    export type CreateAdminOrderMutationError = ErrorType<ErrorResponse>
+
+    /**
+ * @summary Create an order for a customer from the admin portal
+ */
+export const useCreateAdminOrder = <TError = ErrorType<ErrorResponse>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof createAdminOrder>>, TError,{data: BodyType<AdminOrderInput>}, TContext>, request?: SecondParameter<typeof customFetch>}
+ ): UseMutationResult<
+        Awaited<ReturnType<typeof createAdminOrder>>,
+        TError,
+        {data: BodyType<AdminOrderInput>},
+        TContext
+      > => {
+      return useMutation(getCreateAdminOrderMutationOptions(options));
+    }
+
+export const getListManualSalesUrl = (params?: ListManualSalesParams,) => {
+  const normalizedParams = new URLSearchParams();
+
+  Object.entries(params || {}).forEach(([key, value]) => {
+
+    if (value !== undefined) {
+      normalizedParams.append(key, value === null ? 'null' : String(value))
+    }
+  });
+
+  const stringifiedParams = normalizedParams.toString();
+
+  return stringifiedParams.length > 0 ? `/api/manual-sales?${stringifiedParams}` : `/api/manual-sales`
+}
+
+/**
+ * @summary List manual sales entries (admin)
+ */
+export const listManualSales = async (params?: ListManualSalesParams, options?: RequestInit): Promise<ManualSale[]> => {
+
+  return customFetch<ManualSale[]>(getListManualSalesUrl(params),
+  {
+    ...options,
+    method: 'GET'
+
+
+  }
+);}
+
+
+
+
+
+export const getListManualSalesQueryKey = (params?: ListManualSalesParams,) => {
+    return [
+    `/api/manual-sales`, ...(params ? [params] : [])
+    ] as const;
+    }
+
+
+export const getListManualSalesQueryOptions = <TData = Awaited<ReturnType<typeof listManualSales>>, TError = ErrorType<unknown>>(params?: ListManualSalesParams, options?: { query?:UseQueryOptions<Awaited<ReturnType<typeof listManualSales>>, TError, TData>, request?: SecondParameter<typeof customFetch>}
+) => {
+
+const {query: queryOptions, request: requestOptions} = options ?? {};
+
+  const queryKey =  queryOptions?.queryKey ?? getListManualSalesQueryKey(params);
+
+
+
+    const queryFn: QueryFunction<Awaited<ReturnType<typeof listManualSales>>> = ({ signal }) => listManualSales(params, { signal, ...requestOptions });
+
+
+
+
+
+   return  { queryKey, queryFn, ...queryOptions} as UseQueryOptions<Awaited<ReturnType<typeof listManualSales>>, TError, TData> & { queryKey: QueryKey }
+}
+
+export type ListManualSalesQueryResult = NonNullable<Awaited<ReturnType<typeof listManualSales>>>
+export type ListManualSalesQueryError = ErrorType<unknown>
+
+
+/**
+ * @summary List manual sales entries (admin)
+ */
+
+export function useListManualSales<TData = Awaited<ReturnType<typeof listManualSales>>, TError = ErrorType<unknown>>(
+ params?: ListManualSalesParams, options?: { query?:UseQueryOptions<Awaited<ReturnType<typeof listManualSales>>, TError, TData>, request?: SecondParameter<typeof customFetch>}
+
+ ):  UseQueryResult<TData, TError> & { queryKey: QueryKey } {
+
+  const queryOptions = getListManualSalesQueryOptions(params,options)
+
+  const query = useQuery(queryOptions) as  UseQueryResult<TData, TError> & { queryKey: QueryKey };
+
+  return withQueryKey(query, queryOptions.queryKey);
+}
+
+
+
+
+
+
+
+export const getCreateManualSaleUrl = () => {
+
+
+
+
+  return `/api/manual-sales`
+}
+
+/**
+ * @summary Record an internal manual sale (admin)
+ */
+export const createManualSale = async (manualSaleInput: ManualSaleInput, options?: RequestInit): Promise<ManualSale> => {
+
+  return customFetch<ManualSale>(getCreateManualSaleUrl(),
+  {
+    ...options,
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json', ...options?.headers },
+    body: JSON.stringify(manualSaleInput)
+  }
+);}
+
+
+
+
+
+export const getCreateManualSaleMutationOptions = <TError = ErrorType<unknown>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof createManualSale>>, TError,{data: BodyType<ManualSaleInput>}, TContext>, request?: SecondParameter<typeof customFetch>}
+): UseMutationOptions<Awaited<ReturnType<typeof createManualSale>>, TError,{data: BodyType<ManualSaleInput>}, TContext> => {
+
+const mutationKey = ['createManualSale'];
+const {mutation: mutationOptions, request: requestOptions} = options ?
+      options.mutation && 'mutationKey' in options.mutation && options.mutation.mutationKey ?
+      options
+      : {...options, mutation: {...options.mutation, mutationKey}}
+      : {mutation: { mutationKey, }, request: undefined};
+
+
+
+
+      const mutationFn: MutationFunction<Awaited<ReturnType<typeof createManualSale>>, {data: BodyType<ManualSaleInput>}> = (props) => {
+          const {data} = props ?? {};
+
+          return  createManualSale(data,requestOptions)
+        }
+
+
+
+
+
+
+  return  { mutationFn, ...mutationOptions }}
+
+    export type CreateManualSaleMutationResult = NonNullable<Awaited<ReturnType<typeof createManualSale>>>
+    export type CreateManualSaleMutationBody = BodyType<ManualSaleInput>
+    export type CreateManualSaleMutationError = ErrorType<unknown>
+
+    /**
+ * @summary Record an internal manual sale (admin)
+ */
+export const useCreateManualSale = <TError = ErrorType<unknown>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof createManualSale>>, TError,{data: BodyType<ManualSaleInput>}, TContext>, request?: SecondParameter<typeof customFetch>}
+ ): UseMutationResult<
+        Awaited<ReturnType<typeof createManualSale>>,
+        TError,
+        {data: BodyType<ManualSaleInput>},
+        TContext
+      > => {
+      return useMutation(getCreateManualSaleMutationOptions(options));
+    }
+
+export const getVoidManualSaleUrl = (id: number,) => {
+
+
+
+
+  return `/api/manual-sales/${id}/void`
+}
+
+/**
+ * @summary Void a manual sales entry without deleting its audit record
+ */
+export const voidManualSale = async (id: number, options?: RequestInit): Promise<ManualSale> => {
+
+  return customFetch<ManualSale>(getVoidManualSaleUrl(id),
+  {
+    ...options,
+    method: 'POST'
+
+
+  }
+);}
+
+
+
+
+
+export const getVoidManualSaleMutationOptions = <TError = ErrorType<unknown>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof voidManualSale>>, TError,{id: number}, TContext>, request?: SecondParameter<typeof customFetch>}
+): UseMutationOptions<Awaited<ReturnType<typeof voidManualSale>>, TError,{id: number}, TContext> => {
+
+const mutationKey = ['voidManualSale'];
+const {mutation: mutationOptions, request: requestOptions} = options ?
+      options.mutation && 'mutationKey' in options.mutation && options.mutation.mutationKey ?
+      options
+      : {...options, mutation: {...options.mutation, mutationKey}}
+      : {mutation: { mutationKey, }, request: undefined};
+
+
+
+
+      const mutationFn: MutationFunction<Awaited<ReturnType<typeof voidManualSale>>, {id: number}> = (props) => {
+          const {id} = props ?? {};
+
+          return  voidManualSale(id,requestOptions)
+        }
+
+
+
+
+
+
+  return  { mutationFn, ...mutationOptions }}
+
+    export type VoidManualSaleMutationResult = NonNullable<Awaited<ReturnType<typeof voidManualSale>>>
+
+    export type VoidManualSaleMutationError = ErrorType<unknown>
+
+    /**
+ * @summary Void a manual sales entry without deleting its audit record
+ */
+export const useVoidManualSale = <TError = ErrorType<unknown>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof voidManualSale>>, TError,{id: number}, TContext>, request?: SecondParameter<typeof customFetch>}
+ ): UseMutationResult<
+        Awaited<ReturnType<typeof voidManualSale>>,
+        TError,
+        {id: number},
+        TContext
+      > => {
+      return useMutation(getVoidManualSaleMutationOptions(options));
+    }
+
 export const getGetOrderUrl = (id: number,) => {
 
 
@@ -1862,6 +2164,83 @@ export const useRequestDeliveryOtp = <TError = ErrorType<unknown>,
       > => {
       return useMutation(getRequestDeliveryOtpMutationOptions(options));
     }
+
+export const getGetCustomerDeliveryCodeUrl = (id: number,) => {
+
+
+
+
+  return `/api/orders/${id}/delivery-code`
+}
+
+/**
+ * @summary Get an active delivery code in the signed-in customer's app
+ */
+export const getCustomerDeliveryCode = async (id: number, options?: RequestInit): Promise<CustomerDeliveryCode> => {
+
+  return customFetch<CustomerDeliveryCode>(getGetCustomerDeliveryCodeUrl(id),
+  {
+    ...options,
+    method: 'GET'
+
+
+  }
+);}
+
+
+
+
+
+export const getGetCustomerDeliveryCodeQueryKey = (id: number,) => {
+    return [
+    `/api/orders/${id}/delivery-code`
+    ] as const;
+    }
+
+
+export const getGetCustomerDeliveryCodeQueryOptions = <TData = Awaited<ReturnType<typeof getCustomerDeliveryCode>>, TError = ErrorType<unknown>>(id: number, options?: { query?:UseQueryOptions<Awaited<ReturnType<typeof getCustomerDeliveryCode>>, TError, TData>, request?: SecondParameter<typeof customFetch>}
+) => {
+
+const {query: queryOptions, request: requestOptions} = options ?? {};
+
+  const queryKey =  queryOptions?.queryKey ?? getGetCustomerDeliveryCodeQueryKey(id);
+
+
+
+    const queryFn: QueryFunction<Awaited<ReturnType<typeof getCustomerDeliveryCode>>> = ({ signal }) => getCustomerDeliveryCode(id, { signal, ...requestOptions });
+
+
+
+
+
+   return  { queryKey, queryFn, enabled: id !== null && id !== undefined, ...queryOptions} as UseQueryOptions<Awaited<ReturnType<typeof getCustomerDeliveryCode>>, TError, TData> & { queryKey: QueryKey }
+}
+
+export type GetCustomerDeliveryCodeQueryResult = NonNullable<Awaited<ReturnType<typeof getCustomerDeliveryCode>>>
+export type GetCustomerDeliveryCodeQueryError = ErrorType<unknown>
+
+
+/**
+ * @summary Get an active delivery code in the signed-in customer's app
+ */
+
+export function useGetCustomerDeliveryCode<TData = Awaited<ReturnType<typeof getCustomerDeliveryCode>>, TError = ErrorType<unknown>>(
+ id: number, options?: { query?:UseQueryOptions<Awaited<ReturnType<typeof getCustomerDeliveryCode>>, TError, TData>, request?: SecondParameter<typeof customFetch>}
+
+ ):  UseQueryResult<TData, TError> & { queryKey: QueryKey } {
+
+  const queryOptions = getGetCustomerDeliveryCodeQueryOptions(id,options)
+
+  const query = useQuery(queryOptions) as  UseQueryResult<TData, TError> & { queryKey: QueryKey };
+
+  return withQueryKey(query, queryOptions.queryKey);
+}
+
+
+
+
+
+
 
 export const getVerifyDeliveryOtpUrl = (id: number,) => {
 

@@ -383,9 +383,14 @@ export const UpdateTimeslotResponse = zod.object({
 /**
  * @summary List orders (customer sees own, admin sees all)
  */
+export const listOrdersQuerySearchMax = 100;
+
+
+
 export const ListOrdersQueryParams = zod.object({
-  "status": zod.coerce.string().optional(),
+  "status": zod.enum(['pending', 'confirmed', 'assigned', 'out_for_delivery', 'delivered', 'cancelled', 'rejected']).optional(),
   "date": zod.coerce.date().optional(),
+  "search": zod.coerce.string().max(listOrdersQuerySearchMax).optional(),
   "executiveId": zod.coerce.number().nullish()
 })
 
@@ -394,6 +399,7 @@ export const ListOrdersResponseItem = zod.object({
   "customerId": zod.number(),
   "customerName": zod.string(),
   "customerPhone": zod.string(),
+  "orderSource": zod.enum(['customer', 'admin']),
   "timeslotId": zod.number(),
   "timeslotLabel": zod.string(),
   "deliveryDate": zod.coerce.date(),
@@ -459,6 +465,7 @@ export const CreateOrderResponse = zod.object({
   "customerId": zod.number(),
   "customerName": zod.string(),
   "customerPhone": zod.string(),
+  "orderSource": zod.enum(['customer', 'admin']),
   "timeslotId": zod.number(),
   "timeslotLabel": zod.string(),
   "deliveryDate": zod.coerce.date(),
@@ -493,6 +500,169 @@ export const CreateOrderResponse = zod.object({
 
 
 /**
+ * @summary Create an order for a customer from the admin portal
+ */
+export const createAdminOrderBodyCustomerNameMin = 2;
+export const createAdminOrderBodyCustomerNameMax = 160;
+
+export const createAdminOrderBodyCustomerEmailMax = 254;
+
+
+export const createAdminOrderBodyCustomerEmailRegExp = new RegExp('^[^\\s@]+@[^\\s@]+\\.[^\\s@]+$');
+export const createAdminOrderBodyMobileNumberMin = 10;
+export const createAdminOrderBodyMobileNumberMax = 16;
+
+export const createAdminOrderBodyDeliveryAddressMin = 5;
+export const createAdminOrderBodyDeliveryAddressMax = 1000;
+
+export const createAdminOrderBodyLatitudeMin = -90;
+export const createAdminOrderBodyLatitudeMax = 90;
+
+export const createAdminOrderBodyLongitudeMin = -180;
+export const createAdminOrderBodyLongitudeMax = 180;
+
+export const createAdminOrderBodyNotesMax = 1000;
+
+
+
+
+
+export const CreateAdminOrderBody = zod.object({
+  "customerName": zod.string().min(createAdminOrderBodyCustomerNameMin).max(createAdminOrderBodyCustomerNameMax),
+  "customerEmail": zod.string().max(createAdminOrderBodyCustomerEmailMax).regex(createAdminOrderBodyCustomerEmailRegExp),
+  "mobileNumber": zod.string().min(createAdminOrderBodyMobileNumberMin).max(createAdminOrderBodyMobileNumberMax),
+  "timeslotId": zod.number(),
+  "deliveryDate": zod.coerce.date(),
+  "deliveryAddress": zod.string().min(createAdminOrderBodyDeliveryAddressMin).max(createAdminOrderBodyDeliveryAddressMax),
+  "latitude": zod.number().min(createAdminOrderBodyLatitudeMin).max(createAdminOrderBodyLatitudeMax),
+  "longitude": zod.number().min(createAdminOrderBodyLongitudeMin).max(createAdminOrderBodyLongitudeMax),
+  "paymentMethod": zod.enum(['cod', 'online']),
+  "notes": zod.string().max(createAdminOrderBodyNotesMax).optional(),
+  "items": zod.array(zod.object({
+  "productId": zod.number(),
+  "weightKg": zod.number(),
+  "packOptionId": zod.string(),
+  "quantity": zod.number().min(1)
+})).min(1)
+})
+
+export const CreateAdminOrderResponse = zod.object({
+  "id": zod.number(),
+  "customerId": zod.number(),
+  "customerName": zod.string(),
+  "customerPhone": zod.string(),
+  "orderSource": zod.enum(['customer', 'admin']),
+  "timeslotId": zod.number(),
+  "timeslotLabel": zod.string(),
+  "deliveryDate": zod.coerce.date(),
+  "deliveryAddress": zod.string(),
+  "latitude": zod.number(),
+  "longitude": zod.number(),
+  "distanceKm": zod.number(),
+  "deliveryCharge": zod.number(),
+  "subtotal": zod.number(),
+  "total": zod.number(),
+  "paymentMethod": zod.enum(['cod', 'online']),
+  "paymentStatus": zod.enum(['pending', 'paid']),
+  "status": zod.enum(['pending', 'confirmed', 'assigned', 'out_for_delivery', 'delivered', 'cancelled', 'rejected']),
+  "executiveId": zod.number().nullable(),
+  "executiveName": zod.string().nullable(),
+  "executivePhone": zod.string().nullable(),
+  "cashCollected": zod.boolean(),
+  "items": zod.array(zod.object({
+  "id": zod.number(),
+  "productId": zod.number(),
+  "productName": zod.string(),
+  "weightKg": zod.number(),
+  "pricePerKg": zod.number(),
+  "packOptionId": zod.string().nullish(),
+  "packLabel": zod.string().nullish(),
+  "unitPrice": zod.number().nullish(),
+  "total": zod.number()
+})),
+  "notes": zod.string().nullish(),
+  "createdAt": zod.coerce.date()
+})
+
+
+/**
+ * @summary List manual sales entries (admin)
+ */
+export const ListManualSalesQueryParams = zod.object({
+  "date": zod.coerce.date().optional()
+})
+
+export const ListManualSalesResponseItem = zod.object({
+  "id": zod.number(),
+  "customerName": zod.string(),
+  "customerPhone": zod.string().nullable(),
+  "amount": zod.number(),
+  "saleDate": zod.coerce.date(),
+  "paymentMethod": zod.enum(['cash', 'upi', 'card', 'bank_transfer', 'other']),
+  "notes": zod.string().nullable(),
+  "voidedAt": zod.coerce.date().nullable(),
+  "createdAt": zod.coerce.date()
+})
+export const ListManualSalesResponse = zod.array(ListManualSalesResponseItem)
+
+
+/**
+ * @summary Record an internal manual sale (admin)
+ */
+export const createManualSaleBodyCustomerNameMax = 160;
+
+export const createManualSaleBodyCustomerPhoneMax = 16;
+
+export const createManualSaleBodyAmountExclusiveMin = 0;
+export const createManualSaleBodyAmountMax = 10000000;
+
+export const createManualSaleBodyNotesMax = 1000;
+
+
+
+export const CreateManualSaleBody = zod.object({
+  "customerName": zod.string().min(1).max(createManualSaleBodyCustomerNameMax),
+  "customerPhone": zod.string().max(createManualSaleBodyCustomerPhoneMax).optional(),
+  "amount": zod.number().gt(createManualSaleBodyAmountExclusiveMin).max(createManualSaleBodyAmountMax),
+  "saleDate": zod.coerce.date(),
+  "paymentMethod": zod.enum(['cash', 'upi', 'card', 'bank_transfer', 'other']),
+  "notes": zod.string().max(createManualSaleBodyNotesMax).optional()
+})
+
+export const CreateManualSaleResponse = zod.object({
+  "id": zod.number(),
+  "customerName": zod.string(),
+  "customerPhone": zod.string().nullable(),
+  "amount": zod.number(),
+  "saleDate": zod.coerce.date(),
+  "paymentMethod": zod.enum(['cash', 'upi', 'card', 'bank_transfer', 'other']),
+  "notes": zod.string().nullable(),
+  "voidedAt": zod.coerce.date().nullable(),
+  "createdAt": zod.coerce.date()
+})
+
+
+/**
+ * @summary Void a manual sales entry without deleting its audit record
+ */
+export const VoidManualSaleParams = zod.object({
+  "id": zod.coerce.number()
+})
+
+export const VoidManualSaleResponse = zod.object({
+  "id": zod.number(),
+  "customerName": zod.string(),
+  "customerPhone": zod.string().nullable(),
+  "amount": zod.number(),
+  "saleDate": zod.coerce.date(),
+  "paymentMethod": zod.enum(['cash', 'upi', 'card', 'bank_transfer', 'other']),
+  "notes": zod.string().nullable(),
+  "voidedAt": zod.coerce.date().nullable(),
+  "createdAt": zod.coerce.date()
+})
+
+
+/**
  * @summary Get order by ID
  */
 export const GetOrderParams = zod.object({
@@ -504,6 +674,7 @@ export const GetOrderResponse = zod.object({
   "customerId": zod.number(),
   "customerName": zod.string(),
   "customerPhone": zod.string(),
+  "orderSource": zod.enum(['customer', 'admin']),
   "timeslotId": zod.number(),
   "timeslotLabel": zod.string(),
   "deliveryDate": zod.coerce.date(),
@@ -553,6 +724,7 @@ export const AssignOrderResponse = zod.object({
   "customerId": zod.number(),
   "customerName": zod.string(),
   "customerPhone": zod.string(),
+  "orderSource": zod.enum(['customer', 'admin']),
   "timeslotId": zod.number(),
   "timeslotLabel": zod.string(),
   "deliveryDate": zod.coerce.date(),
@@ -602,6 +774,7 @@ export const UpdateOrderStatusResponse = zod.object({
   "customerId": zod.number(),
   "customerName": zod.string(),
   "customerPhone": zod.string(),
+  "orderSource": zod.enum(['customer', 'admin']),
   "timeslotId": zod.number(),
   "timeslotLabel": zod.string(),
   "deliveryDate": zod.coerce.date(),
@@ -751,6 +924,7 @@ export const CancelOrderResponse = zod.object({
   "customerId": zod.number(),
   "customerName": zod.string(),
   "customerPhone": zod.string(),
+  "orderSource": zod.enum(['customer', 'admin']),
   "timeslotId": zod.number(),
   "timeslotLabel": zod.string(),
   "deliveryDate": zod.coerce.date(),
@@ -798,6 +972,19 @@ export const RequestDeliveryOtpResponse = zod.object({
 
 
 /**
+ * @summary Get an active delivery code in the signed-in customer's app
+ */
+export const GetCustomerDeliveryCodeParams = zod.object({
+  "id": zod.coerce.number()
+})
+
+export const GetCustomerDeliveryCodeResponse = zod.object({
+  "code": zod.string().nullable(),
+  "expiresAt": zod.coerce.date().nullable()
+})
+
+
+/**
  * @summary Verify delivery code and complete delivery (assigned executive)
  */
 export const VerifyDeliveryOtpParams = zod.object({
@@ -817,6 +1004,7 @@ export const VerifyDeliveryOtpResponse = zod.object({
   "customerId": zod.number(),
   "customerName": zod.string(),
   "customerPhone": zod.string(),
+  "orderSource": zod.enum(['customer', 'admin']),
   "timeslotId": zod.number(),
   "timeslotLabel": zod.string(),
   "deliveryDate": zod.coerce.date(),
@@ -862,6 +1050,7 @@ export const MarkCashCollectedResponse = zod.object({
   "customerId": zod.number(),
   "customerName": zod.string(),
   "customerPhone": zod.string(),
+  "orderSource": zod.enum(['customer', 'admin']),
   "timeslotId": zod.number(),
   "timeslotLabel": zod.string(),
   "deliveryDate": zod.coerce.date(),
@@ -965,6 +1154,7 @@ export const ListDeliveriesForExecutiveResponseItem = zod.object({
   "customerId": zod.number(),
   "customerName": zod.string(),
   "customerPhone": zod.string(),
+  "orderSource": zod.enum(['customer', 'admin']),
   "timeslotId": zod.number(),
   "timeslotLabel": zod.string(),
   "deliveryDate": zod.coerce.date(),
@@ -1011,6 +1201,7 @@ export const GetMyDeliveriesResponseItem = zod.object({
   "customerId": zod.number(),
   "customerName": zod.string(),
   "customerPhone": zod.string(),
+  "orderSource": zod.enum(['customer', 'admin']),
   "timeslotId": zod.number(),
   "timeslotLabel": zod.string(),
   "deliveryDate": zod.coerce.date(),
@@ -1065,6 +1256,7 @@ export const GetMyAssignmentOffersResponseItem = zod.object({
   "customerId": zod.number(),
   "customerName": zod.string(),
   "customerPhone": zod.string(),
+  "orderSource": zod.enum(['customer', 'admin']),
   "timeslotId": zod.number(),
   "timeslotLabel": zod.string(),
   "deliveryDate": zod.coerce.date(),
@@ -1219,6 +1411,8 @@ export const GetDailyReportResponse = zod.object({
   "cancelledOrders": zod.number(),
   "rejectedOrders": zod.number(),
   "totalRevenue": zod.number(),
+  "manualSalesRevenue": zod.number(),
+  "manualSalesCount": zod.number(),
   "codRevenue": zod.number(),
   "onlineRevenue": zod.number(),
   "totalDeliveryCharges": zod.number(),
@@ -1240,6 +1434,10 @@ export const GetOrderSummaryResponse = zod.object({
   "totalOrders": zod.number(),
   "totalRevenue": zod.number(),
   "totalCustomers": zod.number(),
+  "customersWithOrders": zod.number(),
+  "manualSalesRevenue": zod.number(),
+  "todayManualSalesRevenue": zod.number(),
+  "weekManualSalesRevenue": zod.number(),
   "pendingOrders": zod.number(),
   "todayOrders": zod.number(),
   "todayRevenue": zod.number(),

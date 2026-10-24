@@ -1,5 +1,5 @@
 import assert from "node:assert/strict";
-import { createHmac, randomUUID } from "node:crypto";
+import { randomUUID } from "node:crypto";
 import { createRequire } from "node:module";
 import { test } from "node:test";
 import jwt from "jsonwebtoken";
@@ -35,6 +35,9 @@ test("order workflow accepts only valid role-owned transitions and records match
   let adminIds = [];
   let productId;
   let timeslotId;
+  let adminCreatedOrderId;
+  let adminCreatedCustomerId;
+  let manualSaleId;
   let notificationFailureOrderId;
   let notificationFailureTriggerInstalled = false;
   let offerRaceTriggerInstalled = false;
@@ -149,6 +152,128 @@ test("order workflow accepts only valid role-owned transitions and records match
         items: [{ productId, weightKg: 1, packOptionId: "test-pack", quantity: 1 }],
       });
     }
+
+    const customerOrderForbidden = await request(
+      "customer",
+      "POST",
+      "/admin/orders",
+      {},
+    );
+    assert.equal(customerOrderForbidden.status, 403);
+    const summaryBeforeAdminOrder = await request(
+      "admin",
+      "GET",
+      "/reports/summary",
+    );
+    assert.equal(summaryBeforeAdminOrder.status, 200);
+
+    const adminCreatedOrder = await request("admin", "POST", "/admin/orders", {
+      customerName: `Admin-created customer ${fixtureKey}`,
+      customerEmail: `admin-created-${fixtureKey}@example.invalid`,
+      mobileNumber: "919876543211",
+      timeslotId,
+      deliveryDate: "2030-01-15",
+      deliveryAddress: "22 Lake View Road, Vijayawada",
+      latitude: 16.5193,
+      longitude: 80.6212,
+      paymentMethod: "cod",
+      items: [{ productId, weightKg: 1, packOptionId: "test-pack", quantity: 2 }],
+    });
+    assert.equal(adminCreatedOrder.status, 201, JSON.stringify(adminCreatedOrder.body));
+    assert.equal(adminCreatedOrder.body.orderSource, "admin");
+    assert.equal(adminCreatedOrder.body.customerName, `Admin-created customer ${fixtureKey}`);
+    adminCreatedOrderId = adminCreatedOrder.body.id;
+    adminCreatedCustomerId = adminCreatedOrder.body.customerId;
+    const summaryAfterAdminOrder = await request(
+      "admin",
+      "GET",
+      "/reports/summary",
+    );
+    assert.ok(
+      summaryAfterAdminOrder.body.totalCustomers >=
+        summaryBeforeAdminOrder.body.totalCustomers + 1,
+    );
+    assert.ok(
+      summaryAfterAdminOrder.body.customersWithOrders >=
+        summaryBeforeAdminOrder.body.customersWithOrders + 1,
+    );
+
+    const filteredAdminOrder = await request(
+      "admin",
+      "GET",
+      `/orders?date=2030-01-15&status=pending&search=${adminCreatedOrderId}`,
+    );
+    assert.equal(filteredAdminOrder.status, 200);
+    assert.equal(filteredAdminOrder.body.length, 1);
+    assert.equal(filteredAdminOrder.body[0].id, adminCreatedOrderId);
+
+    const reportBeforeSale = await request(
+      "admin",
+      "GET",
+      "/reports/daily?date=2030-01-15",
+    );
+    assert.equal(reportBeforeSale.status, 200);
+    const manualSale = await request("admin", "POST", "/manual-sales", {
+      customerName: `Unregistered sale ${fixtureKey}`,
+      customerPhone: "919876543212",
+      amount: 325,
+      saleDate: "2030-01-15",
+      paymentMethod: "cash",
+      notes: "integration test",
+    });
+    assert.equal(manualSale.status, 201, JSON.stringify(manualSale.body));
+    manualSaleId = manualSale.body.id;
+    assert.equal(manualSale.body.customerName, `Unregistered sale ${fixtureKey}`);
+    const summaryWithManualSale = await request(
+      "admin",
+      "GET",
+      "/reports/summary",
+    );
+    assert.ok(
+      summaryWithManualSale.body.manualSalesRevenue >=
+        325,
+    );
+
+    const listedManualSales = await request(
+      "admin",
+      "GET",
+      "/manual-sales?date=2030-01-15",
+    );
+    assert.equal(listedManualSales.status, 200);
+    assert.ok(listedManualSales.body.some((sale) => sale.id === manualSaleId));
+    const reportWithSale = await request(
+      "admin",
+      "GET",
+      "/reports/daily?date=2030-01-15",
+    );
+    assert.equal(
+      reportWithSale.body.manualSalesRevenue,
+      reportBeforeSale.body.manualSalesRevenue + 325,
+    );
+
+    const saleForbidden = await request(
+      "customer",
+      "POST",
+      "/manual-sales",
+      {},
+    );
+    assert.equal(saleForbidden.status, 403);
+    const voidSale = await request(
+      "admin",
+      "POST",
+      `/manual-sales/${manualSaleId}/void`,
+    );
+    assert.equal(voidSale.status, 200);
+    assert.ok(voidSale.body.voidedAt);
+    const reportAfterVoid = await request(
+      "admin",
+      "GET",
+      "/reports/daily?date=2030-01-15",
+    );
+    assert.equal(
+      reportAfterVoid.body.manualSalesRevenue,
+      reportBeforeSale.body.manualSalesRevenue,
+    );
 
     async function history(orderId) {
       const result = await database.query(
@@ -564,17 +689,41 @@ test("order workflow accepts only valid role-owned transitions and records match
     );
     assert.equal(unauthorizedOtpRequest.status, 403);
 
-    const deliveryCode = "123456";
-    const deliveryCodeHash = createHmac("sha256", process.env.SESSION_SECRET)
-      .update(`delivery:${orderId}:${userIds.executiveB}:${deliveryCode}`)
-      .digest("hex");
-    const otpInsert = await database.query(
-      `INSERT INTO order_delivery_otps (order_id, executive_id, code_hash, expires_at)
-       VALUES ($1, $2, $3, now() + interval '10 minutes')
-       RETURNING id`,
-      [orderId, userIds.executiveB, deliveryCodeHash],
+    const requestedDeliveryCode = await request(
+      "executiveB",
+      "POST",
+      `/orders/${orderId}/delivery-otp`,
     );
-    const otpId = otpInsert.rows[0].id;
+    assert.equal(
+      requestedDeliveryCode.status,
+      200,
+      JSON.stringify(requestedDeliveryCode.body),
+    );
+    const customerDeliveryCode = await request(
+      "customer",
+      "GET",
+      `/orders/${orderId}/delivery-code`,
+    );
+    assert.equal(customerDeliveryCode.status, 200);
+    assert.match(customerDeliveryCode.body.code, /^\d{6}$/);
+    assert.ok(customerDeliveryCode.body.expiresAt);
+    const adminCannotReadDeliveryCode = await request(
+      "admin",
+      "GET",
+      `/orders/${orderId}/delivery-code`,
+    );
+    assert.equal(adminCannotReadDeliveryCode.status, 403);
+    const otherCustomerCannotReadDeliveryCode = await request(
+      "otherCustomer",
+      "GET",
+      `/orders/${orderId}/delivery-code`,
+    );
+    assert.equal(otherCustomerCannotReadDeliveryCode.status, 404);
+    expectedNotifications = [
+      ...expectedNotifications,
+      { userId: userIds.customer, type: "delivery_code_ready" },
+    ];
+    const deliveryCode = customerDeliveryCode.body.code;
     const wrongDeliveryCode = await request(
       "executiveB",
       "POST",
@@ -614,8 +763,11 @@ test("order workflow accepts only valid role-owned transitions and records match
     ];
     const storedOtp = await database.query(
       `SELECT attempt_count AS "attemptCount", consumed_at AS "consumedAt"
-       FROM order_delivery_otps WHERE id = $1`,
-      [otpId],
+       FROM order_delivery_otps
+       WHERE order_id = $1
+       ORDER BY created_at DESC
+       LIMIT 1`,
+      [orderId],
     );
     assert.equal(storedOtp.rows[0].attemptCount, 1);
     assert.ok(storedOtp.rows[0].consumedAt);
@@ -1033,9 +1185,14 @@ test("order workflow accepts only valid role-owned transitions and records match
       await database.query(`DROP FUNCTION IF EXISTS "${offerRaceFunction}"()`);
     }
     if (Object.keys(userIds).length > 0) {
+      if (manualSaleId) {
+        await database.query("DELETE FROM manual_sales WHERE id = $1", [
+          manualSaleId,
+        ]);
+      }
       const orders = await database.query(
         "SELECT id FROM orders WHERE customer_id = ANY($1::int[])",
-        [[userIds.customer, userIds.otherCustomer].filter(Boolean)],
+        [[userIds.customer, userIds.otherCustomer, adminCreatedCustomerId].filter(Boolean)],
       );
       for (const order of orders.rows) {
         await database.query("DELETE FROM order_items WHERE order_id = $1", [
@@ -1044,10 +1201,15 @@ test("order workflow accepts only valid role-owned transitions and records match
       }
       await database.query(
         "DELETE FROM orders WHERE customer_id = ANY($1::int[])",
-        [[userIds.customer, userIds.otherCustomer].filter(Boolean)],
+        [[userIds.customer, userIds.otherCustomer, adminCreatedCustomerId].filter(Boolean)],
       );
+      if (adminCreatedOrderId) {
+        await database.query("DELETE FROM orders WHERE id = $1", [
+          adminCreatedOrderId,
+        ]);
+      }
       await database.query("DELETE FROM users WHERE id = ANY($1::int[])", [
-        Object.values(userIds),
+        [...Object.values(userIds), adminCreatedCustomerId].filter(Boolean),
       ]);
     }
     if (productId)

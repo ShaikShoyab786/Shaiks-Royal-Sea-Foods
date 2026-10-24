@@ -69,6 +69,9 @@ export default function AdminReportsPage() {
                     <span className="bg-secondary/50 px-2 py-1 rounded text-muted-foreground flex gap-1 items-center">
                       <IndianRupee className="h-3 w-3" /> COD: ₹{report.codRevenue}
                     </span>
+                    <span className="bg-secondary/50 px-2 py-1 rounded text-muted-foreground">
+                      Manual sales: ₹{report.manualSalesRevenue} ({report.manualSalesCount})
+                    </span>
                   </div>
                 </CardContent>
               </Card>

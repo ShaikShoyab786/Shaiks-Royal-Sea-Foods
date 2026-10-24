@@ -1,6 +1,6 @@
 import { usePageContent } from '@/lib/pageContent';
 import { PageImageBanner } from '@/components/PageImageBanner';
-import React, { useState } from 'react';
+import { useState } from 'react';
 import { AdminLayout } from '@/components/AdminLayout';
 import { useRequireAuth } from '@/hooks/useAuthGuard';
 import { UserRole, useListOrders, OrderStatus } from '@workspace/api-client-react';
@@ -10,18 +10,21 @@ import { Card, CardContent } from '@/components/ui/card';
 import { Input } from '@/components/ui/input';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
 import { Badge } from '@/components/ui/badge';
-import { Eye, Search, Filter } from 'lucide-react';
+import { Eye, Search, Filter, Plus, RotateCcw } from 'lucide-react';
 import { Button } from '@/components/ui/button';
+import { AdminCreateOrderDialog } from '@/components/admin/AdminCreateOrderDialog';
 
 export default function AdminOrdersPage() {
   const t = usePageContent();
   useRequireAuth([UserRole.admin]);
-  const [dateFilter, setDateFilter] = useState<string>(format(new Date(), 'yyyy-MM-dd'));
+  const [dateFilter, setDateFilter] = useState<string>('');
   const [statusFilter, setStatusFilter] = useState<string>('all');
+  const [search, setSearch] = useState('');
   
-  const { data: orders, isLoading } = useListOrders({
-    date: dateFilter,
+  const { data: orders, isLoading, isError, refetch } = useListOrders({
+    date: dateFilter || undefined,
     status: statusFilter === 'all' ? undefined : statusFilter as any,
+    search: search.trim() || undefined,
   });
 
   const getStatusColor = (status: string) => {
@@ -40,21 +43,36 @@ export default function AdminOrdersPage() {
   return (
     <AdminLayout>
       <div className="p-8 flex-1 flex flex-col h-screen overflow-hidden">
-        <div className="flex justify-between items-center mb-6 shrink-0">
+        <div className="flex flex-col gap-4 sm:flex-row sm:justify-between sm:items-end mb-6 shrink-0">
           <div>
             <PageImageBanner src={t('adminOrdersImage')} label="Order operations" />
             <h1 className="font-serif text-3xl font-bold">{t('adminOrdersTitle')}</h1>
-            <p className="text-muted-foreground mt-1">{t('adminOrdersSubtitle')}</p>
+            <p className="text-muted-foreground mt-1">{t('adminOrdersSubtitle')} · all delivery dates</p>
           </div>
+          <AdminCreateOrderDialog />
         </div>
 
         <Card className="bg-card border-border/50 mb-6 shrink-0">
           <CardContent className="p-4 flex flex-wrap gap-4 items-end">
-            <div className="space-y-1.5 flex-1 min-w-[200px]">
+            <div className="space-y-1.5 flex-1 min-w-[220px]">
+              <label htmlFor="order-search" className="text-xs uppercase tracking-wider text-muted-foreground font-medium flex items-center gap-2">
+                <Search className="h-3 w-3" /> Search orders
+              </label>
+              <Input
+                id="order-search"
+                data-testid="admin-order-search"
+                placeholder="Order ID, customer name or phone"
+                value={search}
+                onChange={(event) => setSearch(event.target.value)}
+                className="bg-background/50"
+              />
+            </div>
+            <div className="space-y-1.5 flex-1 min-w-[180px]">
               <label className="text-xs uppercase tracking-wider text-muted-foreground font-medium flex items-center gap-2">
                 <Filter className="h-3 w-3" /> Filter by Date
               </label>
               <Input 
+                data-testid="admin-order-date-filter"
                 type="date" 
                 value={dateFilter} 
                 onChange={(e) => setDateFilter(e.target.value)} 
@@ -62,10 +80,10 @@ export default function AdminOrdersPage() {
               />
             </div>
             
-            <div className="space-y-1.5 flex-1 min-w-[200px]">
+            <div className="space-y-1.5 flex-1 min-w-[180px]">
               <label className="text-xs uppercase tracking-wider text-muted-foreground font-medium">Status</label>
               <Select value={statusFilter} onValueChange={setStatusFilter}>
-                <SelectTrigger className="bg-background/50">
+                <SelectTrigger data-testid="admin-order-status-filter" className="bg-background/50">
                   <SelectValue placeholder="All Statuses" />
                 </SelectTrigger>
                 <SelectContent>
@@ -79,10 +97,11 @@ export default function AdminOrdersPage() {
               </Select>
             </div>
             
-            <Button variant="outline" onClick={() => {
-              setDateFilter(format(new Date(), 'yyyy-MM-dd'));
+            <Button variant="outline" data-testid="admin-order-reset-filters" onClick={() => {
+              setDateFilter('');
               setStatusFilter('all');
-            }}>Reset</Button>
+              setSearch('');
+            }}><RotateCcw className="h-4 w-4 mr-2" /> Reset</Button>
           </CardContent>
         </Card>
 
@@ -102,15 +121,29 @@ export default function AdminOrdersPage() {
               </thead>
               <tbody className="divide-y divide-border/50">
                 {isLoading ? (
-                  <tr><td colSpan={7} className="px-6 py-8 text-center text-muted-foreground">Loading...</td></tr>
-                ) : orders?.length === 0 ? (
-                  <tr><td colSpan={7} className="px-6 py-8 text-center text-muted-foreground">No orders found for selected filters.</td></tr>
+                  <tr><td colSpan={7} className="px-6 py-8"><div className="mx-auto max-w-xs space-y-3" aria-label="Loading orders">{[1,2,3].map((row) => <div key={row} className="h-4 animate-pulse rounded bg-secondary/70" />)}</div></td></tr>
+                ) : isError ? (
+                  <tr><td colSpan={7} className="px-6 py-10 text-center">
+                    <p className="font-medium">Orders could not be loaded.</p>
+                    <Button variant="outline" size="sm" className="mt-3" onClick={() => refetch()} data-testid="admin-orders-retry">Retry</Button>
+                  </td></tr>
+                ) : !orders?.length ? (
+                  <tr><td colSpan={7} className="px-6 py-12 text-center">
+                    <div className="mx-auto flex max-w-sm flex-col items-center gap-2">
+                      <div className="rounded-full bg-secondary p-3"><Plus className="h-5 w-5 text-muted-foreground" /></div>
+                      <p className="font-semibold">No matching orders</p>
+                      <p className="text-sm text-muted-foreground">Try a broader search or create a delivery order for a customer.</p>
+                    </div>
+                  </td></tr>
                 ) : (
                   orders?.map((order) => (
-                    <tr key={order.id} className="hover:bg-secondary/20 transition-colors">
+                    <tr key={order.id} data-testid={`admin-order-row-${order.id}`} className="hover:bg-secondary/20 transition-colors">
                       <td className="px-6 py-4 font-medium text-primary">#{order.id}</td>
                       <td className="px-6 py-4">
-                        <p className="font-bold text-foreground">{order.customerName}</p>
+                        <div className="flex flex-wrap items-center gap-2">
+                          <p className="font-bold text-foreground">{order.customerName}</p>
+                          {order.orderSource === 'admin' && <Badge variant="outline" className="border-primary/30 text-primary">Phone order</Badge>}
+                        </div>
                         <p className="text-xs text-muted-foreground">{order.customerPhone}</p>
                       </td>
                       <td className="px-6 py-4">
@@ -127,10 +160,8 @@ export default function AdminOrdersPage() {
                         </Badge>
                       </td>
                       <td className="px-6 py-4 text-right">
-                        <Link href={`/admin/orders/${order.id}`}>
-                          <Button variant="ghost" size="sm" className="hover:bg-primary/10 hover:text-primary">
-                            <Eye className="h-4 w-4 mr-2" /> View
-                          </Button>
+                        <Link href={`/admin/orders/${order.id}`} data-testid={`admin-order-view-${order.id}`} className="inline-flex h-9 items-center rounded-md px-3 text-sm font-medium hover:bg-primary/10 hover:text-primary">
+                          <Eye className="h-4 w-4 mr-2" /> View
                         </Link>
                       </td>
                     </tr>

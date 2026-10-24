@@ -15,6 +15,8 @@ export interface DailyReport {
   cancelledOrders: number;
   rejectedOrders: number;
   totalRevenue: number;
+  manualSalesRevenue: number;
+  manualSalesCount: number;
   codRevenue: number;
   onlineRevenue: number;
   totalDeliveryCharges: number;

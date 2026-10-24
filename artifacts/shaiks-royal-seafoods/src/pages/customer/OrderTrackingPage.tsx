@@ -1,9 +1,8 @@
 import { usePageContent } from '@/lib/pageContent';
 import { PageImageBanner } from '@/components/PageImageBanner';
-import React from 'react';
 import { Navbar } from '@/components/Navbar';
 import { useRequireAuth } from '@/hooks/useAuthGuard';
-import { useGetOrder, useListOrderStatusHistory, getListOrderStatusHistoryQueryKey } from '@workspace/api-client-react';
+import { UserRole, useGetOrder, useListOrderStatusHistory, getListOrderStatusHistoryQueryKey, useGetCustomerDeliveryCode, getGetCustomerDeliveryCodeQueryKey } from '@workspace/api-client-react';
 import { useParams, Link } from 'wouter';
 import { format } from 'date-fns';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
@@ -21,6 +20,14 @@ export default function OrderTrackingPage() {
   });
   const { data: statusHistory } = useListOrderStatusHistory(Number(id), {
     query: { queryKey: getListOrderStatusHistoryQueryKey(Number(id)), enabled: !!id, refetchInterval: 15_000 },
+  });
+  const isCustomer = user?.role === UserRole.customer;
+  const deliveryCodeQuery = useGetCustomerDeliveryCode(Number(id), {
+    query: {
+      enabled: !!id && isCustomer && order?.status === 'out_for_delivery',
+      queryKey: getGetCustomerDeliveryCodeQueryKey(Number(id)),
+      refetchInterval: order?.status === 'out_for_delivery' && isCustomer ? 8_000 : false,
+    },
   });
 
   const getStatusColor = (status: string) => {
@@ -151,6 +158,28 @@ export default function OrderTrackingPage() {
                           </div>
                         )
                       })}
+                    </div>
+                  </div>
+                )}
+                {!isCancelled && order.status === 'out_for_delivery' && isCustomer && (
+                  <div data-testid="customer-delivery-code-panel" className="mt-8 rounded-xl border border-primary/30 bg-primary/5 p-5">
+                    <div className="flex items-start gap-3">
+                      <div className="rounded-lg bg-primary/10 p-2 text-primary"><Truck className="h-5 w-5" /></div>
+                      <div className="min-w-0 flex-1">
+                        <h3 className="font-semibold">Delivery confirmation code</h3>
+                        <p className="mt-1 text-sm text-muted-foreground">Show this code to your delivery executive when your order arrives.</p>
+                        {deliveryCodeQuery.isLoading ? (
+                          <div className="mt-4 h-12 max-w-xs animate-pulse rounded-lg bg-secondary/70" aria-label="Checking for delivery code" />
+                        ) : deliveryCodeQuery.isError ? (
+                          <p role="alert" className="mt-3 text-sm text-destructive">The code could not be checked. This page will keep checking while the order is out for delivery.</p>
+                        ) : deliveryCodeQuery.data?.code ? (
+                          <p data-testid="customer-delivery-code" className="mt-4 inline-flex rounded-lg border border-primary/25 bg-background px-5 py-3 font-mono text-2xl font-bold tracking-[0.35em] text-primary">
+                            {deliveryCodeQuery.data.code}
+                          </p>
+                        ) : (
+                          <p className="mt-3 text-sm text-muted-foreground">Your code will appear here after the executive requests it.</p>
+                        )}
+                      </div>
                     </div>
                   </div>
                 )}

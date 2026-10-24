@@ -1,4 +1,7 @@
-import React, { useState } from 'react';
+import { useState } from 'react';
+import { useForm } from 'react-hook-form';
+import { zodResolver } from '@hookform/resolvers/zod';
+import { z } from 'zod';
 import { usePageContent } from '@/lib/pageContent';
 import { PageImageBanner } from '@/components/PageImageBanner';
 import { useRequireAuth } from '@/hooks/useAuthGuard';
@@ -17,9 +20,11 @@ import { toast } from 'sonner';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 import { Button } from '@/components/ui/button';
 import { Badge } from '@/components/ui/badge';
-import { Separator } from '@/components/ui/separator';
 import { Checkbox } from '@/components/ui/checkbox';
+import { Form, FormControl, FormField, FormItem, FormMessage } from '@/components/ui/form';
 import { ArrowLeft, MapPin, Phone, IndianRupee, Navigation, CheckCircle2, Box, MailCheck } from 'lucide-react';
+
+const deliveryCodeSchema = z.object({ code: z.string().regex(/^\d{6}$/, 'Enter the six-digit code shown in the customer’s app') });
 
 export default function ExecutiveOrderDetailPage() {
   const t = usePageContent();
@@ -29,6 +34,10 @@ export default function ExecutiveOrderDetailPage() {
   const queryClient = useQueryClient();
   const [otpRequested, setOtpRequested] = useState(false);
   const [cashReceived, setCashReceived] = useState(false);
+  const verificationForm = useForm<z.infer<typeof deliveryCodeSchema>>({
+    resolver: zodResolver(deliveryCodeSchema),
+    defaultValues: { code: '' },
+  });
   
   const { data: order, isLoading } = useGetOrder(orderId, {
     query: { enabled: !!orderId, queryKey: ['getOrder', orderId] }
@@ -57,29 +66,23 @@ export default function ExecutiveOrderDetailPage() {
     requestDeliveryOtpMutation.mutate(
       { id: orderId },
       {
-        onSuccess: (result) => {
+        onSuccess: () => {
           setOtpRequested(true);
-          toast.success(result.message);
+          toast.success('Delivery code is now available in the customer’s app.');
         },
         onError: (err: any) => toast.error(err?.data?.error || err?.error || 'Could not send the delivery code'),
       },
     );
   };
 
-  const handleVerifyDelivery = (event: React.FormEvent<HTMLFormElement>) => {
-    event.preventDefault();
-    const form = event.currentTarget;
-    const code = String(new FormData(form).get('deliveryCode') ?? '').trim();
-    if (!/^\d{6}$/.test(code)) {
-      toast.error('Enter the six-digit code from the customer email');
-      return;
-    }
+  const handleVerifyDelivery = (values: z.infer<typeof deliveryCodeSchema>) => {
+    const code = values.code.trim();
     verifyDeliveryOtpMutation.mutate(
       { id: orderId, data: { code, cashReceived } },
       {
         onSuccess: (updated) => {
           toast.success('Delivery verified and completed');
-          form.reset();
+          verificationForm.reset();
           setCashReceived(false);
           queryClient.setQueryData(['getOrder', orderId], updated);
           void queryClient.invalidateQueries();
@@ -146,7 +149,7 @@ export default function ExecutiveOrderDetailPage() {
                 <p className="text-xs uppercase tracking-wider text-muted-foreground mb-1">Customer</p>
                 <h2 className="text-xl font-bold">{order.customerName}</h2>
               </div>
-              <Button size="icon" variant="outline" className="rounded-full border-primary/50 text-primary bg-primary/5" onClick={() => window.open(`tel:${order.customerPhone}`)}>
+              <Button data-testid="executive-call-customer" size="icon" variant="outline" className="rounded-full border-primary/50 text-primary bg-primary/5" onClick={() => window.open(`tel:${order.customerPhone}`)}>
                 <Phone className="h-5 w-5" />
               </Button>
             </div>
@@ -157,7 +160,7 @@ export default function ExecutiveOrderDetailPage() {
                 <p className="text-sm leading-relaxed z-10 relative">{order.deliveryAddress}</p>
               </div>
               
-              <Button className="w-full mt-4 bg-background border border-border text-foreground hover:bg-secondary/50 shadow-sm" onClick={openMaps}>
+              <Button data-testid="executive-open-directions" className="w-full mt-4 bg-background border border-border text-foreground hover:bg-secondary/50 shadow-sm" onClick={openMaps}>
                 <Navigation className="h-4 w-4 mr-2 text-blue-400" /> Get Directions · {order.distanceKm} km from hub
               </Button>
             </div>
@@ -218,7 +221,8 @@ export default function ExecutiveOrderDetailPage() {
       {!isDelivered && (
         <div className="fixed bottom-0 left-0 right-0 p-4 bg-background/80 backdrop-blur-xl border-t border-border/50 z-20">
           {order.status === 'assigned' && (
-            <Button 
+              <Button
+                data-testid="executive-start-trip"
               size="lg" 
               className="w-full h-14 rounded-xl text-lg shadow-[0_0_20px_rgba(212,175,55,0.2)]" 
               onClick={() => handleUpdateStatus('out_for_delivery')}
@@ -230,33 +234,47 @@ export default function ExecutiveOrderDetailPage() {
           {order.status === 'out_for_delivery' && (
             <div className="mx-auto max-w-xl space-y-3">
               {!otpRequested ? (
-                <Button
-                  size="lg"
-                  className="w-full h-14 rounded-xl text-lg bg-green-600 hover:bg-green-700 text-white"
-                  onClick={requestDeliveryOtp}
-                  disabled={requestDeliveryOtpMutation.isPending}
-                >
-                  <MailCheck className="mr-2 h-5 w-5" />
-                  {requestDeliveryOtpMutation.isPending ? 'Sending code…' : 'Email delivery code to customer'}
-                </Button>
+                <div className="space-y-3">
+                  <div className="rounded-xl border border-primary/20 bg-primary/5 px-4 py-3 text-center text-sm text-muted-foreground">
+                    Requesting makes the delivery code available in the customer’s app. It is not emailed.
+                  </div>
+                  <Button
+                    data-testid="executive-request-delivery-code"
+                    size="lg"
+                    className="w-full h-14 rounded-xl text-lg bg-green-600 hover:bg-green-700 text-white"
+                    onClick={requestDeliveryOtp}
+                    disabled={requestDeliveryOtpMutation.isPending}
+                  >
+                    <MailCheck className="mr-2 h-5 w-5" />
+                    {requestDeliveryOtpMutation.isPending ? 'Requesting code…' : 'Request customer app code'}
+                  </Button>
+                </div>
               ) : (
-                <form onSubmit={handleVerifyDelivery} className="space-y-3 rounded-xl border border-border bg-card p-4">
+                <Form {...verificationForm}>
+                  <form onSubmit={verificationForm.handleSubmit(handleVerifyDelivery)} className="space-y-3 rounded-xl border border-border bg-card p-4">
                   <div>
                     <p className="font-semibold">Verify customer delivery code</p>
-                    <p className="text-sm text-muted-foreground">A 6-digit code was sent to the customer’s account email. Enter it after handing over the order.</p>
+                    <p className="text-sm text-muted-foreground">Ask the customer to open their order in the app and share the 6-digit code after handover.</p>
                   </div>
-                  <input
-                    name="deliveryCode"
-                    type="text"
-                    inputMode="numeric"
-                    autoComplete="one-time-code"
-                    pattern="[0-9]{6}"
-                    maxLength={6}
-                    required
-                    aria-label="Six-digit delivery confirmation code"
-                    placeholder="Enter 6-digit code"
-                    className="h-12 w-full rounded-md border border-input bg-background px-4 text-center font-mono text-xl tracking-[0.4em]"
-                  />
+                  <FormField control={verificationForm.control} name="code" render={({ field }) => (
+                    <FormItem>
+                      <FormControl>
+                        <input
+                          {...field}
+                          data-testid="executive-delivery-code-input"
+                          type="text"
+                          inputMode="numeric"
+                          autoComplete="one-time-code"
+                          pattern="[0-9]{6}"
+                          maxLength={6}
+                          aria-label="Six-digit delivery confirmation code"
+                          placeholder="Enter 6-digit code"
+                          className="h-12 w-full rounded-md border border-input bg-background px-4 text-center font-mono text-xl tracking-[0.4em]"
+                        />
+                      </FormControl>
+                      <FormMessage />
+                    </FormItem>
+                  )} />
                   {isCOD && (
                     <label className="flex items-start gap-3 text-sm">
                       <Checkbox checked={cashReceived} onCheckedChange={(checked) => setCashReceived(checked === true)} />
@@ -265,6 +283,7 @@ export default function ExecutiveOrderDetailPage() {
                   )}
                   <div className="flex gap-2">
                     <Button
+                      data-testid="executive-verify-delivery-code"
                       type="submit"
                       className="min-h-11 flex-1 bg-green-600 text-white hover:bg-green-700"
                       disabled={verifyDeliveryOtpMutation.isPending || (isCOD && !cashReceived)}
@@ -272,6 +291,7 @@ export default function ExecutiveOrderDetailPage() {
                       {verifyDeliveryOtpMutation.isPending ? 'Verifying…' : 'Verify code & complete delivery'}
                     </Button>
                     <Button
+                      data-testid="executive-resend-delivery-code"
                       type="button"
                       variant="outline"
                       onClick={requestDeliveryOtp}
@@ -280,7 +300,8 @@ export default function ExecutiveOrderDetailPage() {
                       Resend
                     </Button>
                   </div>
-                </form>
+                  </form>
+                </Form>
               )}
             </div>
           )}

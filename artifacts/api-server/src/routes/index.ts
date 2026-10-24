@@ -6,6 +6,7 @@ import timeslotsRouter from "./timeslots";
 import ordersRouter from "./orders";
 import executivesRouter from "./executives";
 import reportsRouter from "./reports";
+import manualSalesRouter from "./manualSales";
 import uploadRouter from "./upload";
 import { createContentRouter } from "./content";
 import { createNotificationsRouter } from "./notifications";
@@ -22,6 +23,7 @@ export function createRoutes(storage?: MediaStorageService) {
   router.use(ordersRouter);
   router.use(executivesRouter);
   router.use(reportsRouter);
+  router.use(manualSalesRouter);
   router.use(createStorageRouter(storage));
   router.use(uploadRouter);
   router.use(createContentRouter(storage));

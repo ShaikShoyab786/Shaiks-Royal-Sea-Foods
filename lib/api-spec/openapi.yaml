@@ -315,11 +315,17 @@ paths:
           in: query
           schema:
             type: string
+            enum: [pending, confirmed, assigned, out_for_delivery, delivered, cancelled, rejected]
         - name: date
           in: query
           schema:
             type: string
             format: date
+        - name: search
+          in: query
+          schema:
+            type: string
+            maxLength: 100
         - name: executiveId
           in: query
           schema:
@@ -356,6 +362,88 @@ paths:
             application/json:
               schema:
                 $ref: "#/components/schemas/ErrorResponse"
+
+  /admin/orders:
+    post:
+      operationId: createAdminOrder
+      tags: [orders]
+      summary: Create an order for a customer from the admin portal
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/AdminOrderInput"
+      responses:
+        "201":
+          description: Order created
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Order"
+        "400":
+          description: Validation error
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+
+  /manual-sales:
+    get:
+      operationId: listManualSales
+      tags: [reports]
+      summary: List manual sales entries (admin)
+      parameters:
+        - name: date
+          in: query
+          schema:
+            type: string
+            format: date
+      responses:
+        "200":
+          description: Manual sales
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: "#/components/schemas/ManualSale"
+    post:
+      operationId: createManualSale
+      tags: [reports]
+      summary: Record an internal manual sale (admin)
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/ManualSaleInput"
+      responses:
+        "201":
+          description: Manual sale recorded
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ManualSale"
+
+  /manual-sales/{id}/void:
+    post:
+      operationId: voidManualSale
+      tags: [reports]
+      summary: Void a manual sales entry without deleting its audit record
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: integer
+      responses:
+        "200":
+          description: Entry voided
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ManualSale"
 
   /orders/{id}:
     get:
@@ -565,11 +653,30 @@ paths:
             type: integer
       responses:
         "200":
-          description: Delivery code sent
+          description: Delivery code made available in the customer app
           content:
             application/json:
               schema:
                 $ref: "#/components/schemas/DeliveryOtpResponse"
+
+  /orders/{id}/delivery-code:
+    get:
+      operationId: getCustomerDeliveryCode
+      tags: [orders]
+      summary: Get an active delivery code in the signed-in customer's app
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: integer
+      responses:
+        "200":
+          description: Current delivery code, if one has been requested
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/CustomerDeliveryCode"
 
   /orders/{id}/verify-delivery:
     post:
@@ -1283,6 +1390,9 @@ components:
           type: string
         customerPhone:
           type: string
+        orderSource:
+          type: string
+          enum: [customer, admin]
         timeslotId:
           type: integer
         timeslotLabel:
@@ -1335,6 +1445,7 @@ components:
         - customerId
         - customerName
         - customerPhone
+        - orderSource
         - timeslotId
         - timeslotLabel
         - deliveryDate
@@ -1391,6 +1502,126 @@ components:
         - longitude
         - paymentMethod
         - items
+
+    AdminOrderInput:
+      type: object
+      properties:
+        customerName:
+          type: string
+          minLength: 2
+          maxLength: 160
+        customerEmail:
+          type: string
+          pattern: '^[^\s@]+@[^\s@]+\.[^\s@]+$'
+          maxLength: 254
+        mobileNumber:
+          type: string
+          minLength: 10
+          maxLength: 16
+        timeslotId:
+          type: integer
+        deliveryDate:
+          type: string
+          format: date
+        deliveryAddress:
+          type: string
+          minLength: 5
+          maxLength: 1000
+        latitude:
+          type: number
+          minimum: -90
+          maximum: 90
+        longitude:
+          type: number
+          minimum: -180
+          maximum: 180
+        paymentMethod:
+          type: string
+          enum: [cod, online]
+        notes:
+          type: string
+          maxLength: 1000
+        items:
+          type: array
+          minItems: 1
+          items:
+            $ref: "#/components/schemas/OrderItemInput"
+      required:
+        - customerName
+        - customerEmail
+        - mobileNumber
+        - timeslotId
+        - deliveryDate
+        - deliveryAddress
+        - latitude
+        - longitude
+        - paymentMethod
+        - items
+
+    ManualSale:
+      type: object
+      properties:
+        id:
+          type: integer
+        customerName:
+          type: string
+        customerPhone:
+          type: ["string", "null"]
+        amount:
+          type: number
+        saleDate:
+          type: string
+          format: date
+        paymentMethod:
+          type: string
+          enum: [cash, upi, card, bank_transfer, other]
+        notes:
+          type: ["string", "null"]
+        voidedAt:
+          type: ["string", "null"]
+          format: date-time
+        createdAt:
+          type: string
+          format: date-time
+      required:
+        - id
+        - customerName
+        - customerPhone
+        - amount
+        - saleDate
+        - paymentMethod
+        - notes
+        - voidedAt
+        - createdAt
+
+    ManualSaleInput:
+      type: object
+      properties:
+        customerName:
+          type: string
+          minLength: 1
+          maxLength: 160
+        customerPhone:
+          type: string
+          maxLength: 16
+        amount:
+          type: number
+          exclusiveMinimum: 0
+          maximum: 10000000
+        saleDate:
+          type: string
+          format: date
+        paymentMethod:
+          type: string
+          enum: [cash, upi, card, bank_transfer, other]
+        notes:
+          type: string
+          maxLength: 1000
+      required:
+        - customerName
+        - amount
+        - saleDate
+        - paymentMethod
 
     OrderItemInput:
       type: object
@@ -1505,6 +1736,18 @@ components:
       required:
         - message
         - expiresIn
+
+    CustomerDeliveryCode:
+      type: object
+      properties:
+        code:
+          type: ["string", "null"]
+        expiresAt:
+          type: ["string", "null"]
+          format: date-time
+      required:
+        - code
+        - expiresAt
 
     DeliveryOtpVerifyInput:
       type: object
@@ -1719,6 +1962,10 @@ components:
           type: integer
         totalRevenue:
           type: number
+        manualSalesRevenue:
+          type: number
+        manualSalesCount:
+          type: integer
         codRevenue:
           type: number
         onlineRevenue:
@@ -1741,6 +1988,8 @@ components:
         - cancelledOrders
         - rejectedOrders
         - totalRevenue
+        - manualSalesRevenue
+        - manualSalesCount
         - codRevenue
         - onlineRevenue
         - totalDeliveryCharges
@@ -1774,6 +2023,14 @@ components:
           type: number
         totalCustomers:
           type: integer
+        customersWithOrders:
+          type: integer
+        manualSalesRevenue:
+          type: number
+        todayManualSalesRevenue:
+          type: number
+        weekManualSalesRevenue:
+          type: number
         pendingOrders:
           type: integer
         todayOrders:
@@ -1788,6 +2045,10 @@ components:
         - totalOrders
         - totalRevenue
         - totalCustomers
+        - customersWithOrders
+        - manualSalesRevenue
+        - todayManualSalesRevenue
+        - weekManualSalesRevenue
         - pendingOrders
         - todayOrders
         - todayRevenue

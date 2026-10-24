@@ -221,6 +221,14 @@ export interface OrderItem {
   total: number;
 }
 
+export type OrderOrderSource = typeof OrderOrderSource[keyof typeof OrderOrderSource];
+
+
+export const OrderOrderSource = {
+  customer: 'customer',
+  admin: 'admin',
+} as const;
+
 export type OrderPaymentMethod = typeof OrderPaymentMethod[keyof typeof OrderPaymentMethod];
 
 
@@ -255,6 +263,7 @@ export interface Order {
   customerId: number;
   customerName: string;
   customerPhone: string;
+  orderSource: OrderOrderSource;
   timeslotId: number;
   timeslotLabel: string;
   deliveryDate: string;
@@ -311,6 +320,110 @@ export interface OrderInput {
   paymentMethod: OrderInputPaymentMethod;
   notes?: string;
   items: OrderItemInput[];
+}
+
+export type AdminOrderInputPaymentMethod = typeof AdminOrderInputPaymentMethod[keyof typeof AdminOrderInputPaymentMethod];
+
+
+export const AdminOrderInputPaymentMethod = {
+  cod: 'cod',
+  online: 'online',
+} as const;
+
+export interface AdminOrderInput {
+  /**
+     * @minLength 2
+     * @maxLength 160
+     */
+  customerName: string;
+  /**
+     * @maxLength 254
+     * @pattern ^[^\s@]+@[^\s@]+\.[^\s@]+$
+     */
+  customerEmail: string;
+  /**
+     * @minLength 10
+     * @maxLength 16
+     */
+  mobileNumber: string;
+  timeslotId: number;
+  deliveryDate: string;
+  /**
+     * @minLength 5
+     * @maxLength 1000
+     */
+  deliveryAddress: string;
+  /**
+     * @minimum -90
+     * @maximum 90
+     */
+  latitude: number;
+  /**
+     * @minimum -180
+     * @maximum 180
+     */
+  longitude: number;
+  paymentMethod: AdminOrderInputPaymentMethod;
+  /** @maxLength 1000 */
+  notes?: string;
+  /** @minItems 1 */
+  items: OrderItemInput[];
+}
+
+export type ManualSalePaymentMethod = typeof ManualSalePaymentMethod[keyof typeof ManualSalePaymentMethod];
+
+
+export const ManualSalePaymentMethod = {
+  cash: 'cash',
+  upi: 'upi',
+  card: 'card',
+  bank_transfer: 'bank_transfer',
+  other: 'other',
+} as const;
+
+export interface ManualSale {
+  id: number;
+  customerName: string;
+  /** @nullable */
+  customerPhone: string | null;
+  amount: number;
+  saleDate: string;
+  paymentMethod: ManualSalePaymentMethod;
+  /** @nullable */
+  notes: string | null;
+  /** @nullable */
+  voidedAt: string | null;
+  createdAt: string;
+}
+
+export type ManualSaleInputPaymentMethod = typeof ManualSaleInputPaymentMethod[keyof typeof ManualSaleInputPaymentMethod];
+
+
+export const ManualSaleInputPaymentMethod = {
+  cash: 'cash',
+  upi: 'upi',
+  card: 'card',
+  bank_transfer: 'bank_transfer',
+  other: 'other',
+} as const;
+
+export interface ManualSaleInput {
+  /**
+     * @minLength 1
+     * @maxLength 160
+     */
+  customerName: string;
+  /** @maxLength 16 */
+  customerPhone?: string;
+  /**
+     * @maximum 10000000
+     * @exclusiveMinimum 0
+     */
+  amount: number;
+  saleDate: string;
+  paymentMethod: ManualSaleInputPaymentMethod;
+  /** @maxLength 1000 */
+  notes?: string;
 }
 
 export interface OrderAssign {
@@ -406,6 +519,13 @@ export interface CancelOrderInput {
 export interface DeliveryOtpResponse {
   message: string;
   expiresIn: number;
+}
+
+export interface CustomerDeliveryCode {
+  /** @nullable */
+  code: string | null;
+  /** @nullable */
+  expiresAt: string | null;
 }
 
 export interface DeliveryOtpVerifyInput {
@@ -551,6 +671,8 @@ export interface DailyReport {
   cancelledOrders: number;
   rejectedOrders: number;
   totalRevenue: number;
+  manualSalesRevenue: number;
+  manualSalesCount: number;
   codRevenue: number;
   onlineRevenue: number;
   totalDeliveryCharges: number;
@@ -563,6 +685,10 @@ export interface OrderSummary {
   totalOrders: number;
   totalRevenue: number;
   totalCustomers: number;
+  customersWithOrders: number;
+  manualSalesRevenue: number;
+  todayManualSalesRevenue: number;
+  weekManualSalesRevenue: number;
   pendingOrders: number;
   todayOrders: number;
   todayRevenue: number;
@@ -571,12 +697,33 @@ export interface OrderSummary {
 }
 
 export type ListOrdersParams = {
-status?: string;
+status?: ListOrdersStatus;
 date?: string;
+/**
+ * @maxLength 100
+ */
+search?: string;
 /**
  * @nullable
  */
 executiveId?: number | null;
+};
+
+export type ListOrdersStatus = typeof ListOrdersStatus[keyof typeof ListOrdersStatus];
+
+
+export const ListOrdersStatus = {
+  pending: 'pending',
+  confirmed: 'confirmed',
+  assigned: 'assigned',
+  out_for_delivery: 'out_for_delivery',
+  delivered: 'delivered',
+  cancelled: 'cancelled',
+  rejected: 'rejected',
+} as const;
+
+export type ListManualSalesParams = {
+date?: string;
 };
 
 export type GetMyDeliveriesParams = {

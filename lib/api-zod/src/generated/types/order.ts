@@ -6,6 +6,7 @@
  * OpenAPI spec version: 0.1.0
  */
 import type { OrderItem } from './orderItem';
+import type { OrderOrderSource } from './orderOrderSource';
 import type { OrderPaymentMethod } from './orderPaymentMethod';
 import type { OrderPaymentStatus } from './orderPaymentStatus';
 import type { OrderStatus } from './orderStatus';
@@ -15,6 +16,7 @@ export interface Order {
   customerId: number;
   customerName: string;
   customerPhone: string;
+  orderSource: OrderOrderSource;
   timeslotId: number;
   timeslotLabel: string;
   deliveryDate: Date;

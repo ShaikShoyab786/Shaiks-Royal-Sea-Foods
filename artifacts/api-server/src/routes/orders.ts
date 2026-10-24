@@ -1,6 +1,14 @@
 import { Router, type IRouter } from "express";
-import { createHmac, randomInt, timingSafeEqual } from "node:crypto";
-import { eq, and, sql, desc, inArray, isNull, gte } from "drizzle-orm";
+import {
+  createCipheriv,
+  createDecipheriv,
+  createHash,
+  createHmac,
+  randomBytes,
+  randomInt,
+  timingSafeEqual,
+} from "node:crypto";
+import { eq, and, or, sql, desc, inArray, isNull, gte } from "drizzle-orm";
 import {
   db,
   ordersTable,
@@ -10,6 +18,7 @@ import {
   orderAssignmentOffersTable,
   orderStatusHistoryTable,
   orderDeliveryOtpsTable,
+  timeslotsTable,
 } from "@workspace/db";
 import { requireAuth, requireRole } from "../middlewares/auth";
 import {
@@ -23,6 +32,8 @@ import {
   ListOrdersResponse,
   CreateOrderBody,
   CreateOrderResponse,
+  CreateAdminOrderBody,
+  CreateAdminOrderResponse,
   GetOrderParams,
   GetOrderResponse,
   AssignOrderParams,
@@ -35,6 +46,8 @@ import {
   MarkCashCollectedParams,
   RequestDeliveryOtpParams,
   RequestDeliveryOtpResponse,
+  GetCustomerDeliveryCodeParams,
+  GetCustomerDeliveryCodeResponse,
   VerifyDeliveryOtpParams,
   VerifyDeliveryOtpBody,
   VerifyDeliveryOtpResponse,
@@ -51,7 +64,6 @@ import {
   GetMyAssignmentOffersResponse,
 } from "@workspace/api-zod";
 import { buildOrderResponse } from "./orderUtils";
-import { EmailDeliveryError, sendDeliveryOtpEmail } from "../lib/emailOtp";
 import {
   deliverPushNotifications,
   notifyUsers,
@@ -63,6 +75,16 @@ const DELIVERY_OTP_EXPIRY_SECONDS = 10 * 60;
 const DELIVERY_OTP_RESEND_SECONDS = 60;
 const DELIVERY_OTP_HOURLY_LIMIT = 5;
 const DELIVERY_OTP_MAX_ATTEMPTS = 5;
+
+class AdminOrderInputError extends Error {
+  constructor(
+    message: string,
+    public readonly statusCode = 400,
+  ) {
+    super(message);
+    this.name = "AdminOrderInputError";
+  }
+}
 
 const ADMIN_REJECTION_REASONS: Record<string, string> = {
   product_unavailable:
@@ -182,6 +204,40 @@ function deliveryOtpMatches(
   return expected.length === actual.length && timingSafeEqual(expected, actual);
 }
 
+function deliveryOtpEncryptionKey(): Buffer {
+  const secret = process.env.SESSION_SECRET;
+  if (!secret) throw new Error("SESSION_SECRET is required to protect delivery codes");
+  return createHash("sha256").update(`delivery-display:${secret}`).digest();
+}
+
+function encryptDeliveryOtp(code: string): string {
+  const iv = randomBytes(12);
+  const cipher = createCipheriv("aes-256-gcm", deliveryOtpEncryptionKey(), iv);
+  const encrypted = Buffer.concat([cipher.update(code, "utf8"), cipher.final()]);
+  return [
+    iv.toString("base64url"),
+    cipher.getAuthTag().toString("base64url"),
+    encrypted.toString("base64url"),
+  ].join(".");
+}
+
+function decryptDeliveryOtp(ciphertext: string): string {
+  const [ivText, tagText, encryptedText] = ciphertext.split(".");
+  if (!ivText || !tagText || !encryptedText) {
+    throw new Error("Invalid encrypted delivery code");
+  }
+  const decipher = createDecipheriv(
+    "aes-256-gcm",
+    deliveryOtpEncryptionKey(),
+    Buffer.from(ivText, "base64url"),
+  );
+  decipher.setAuthTag(Buffer.from(tagText, "base64url"));
+  return Buffer.concat([
+    decipher.update(Buffer.from(encryptedText, "base64url")),
+    decipher.final(),
+  ]).toString("utf8");
+}
+
 function getRejectionReason(
   reason: string | undefined,
   customReason: string | undefined,
@@ -197,6 +253,10 @@ function getRejectionReason(
 // GET /orders
 router.get("/orders", requireAuth, async (req, res): Promise<void> => {
   const queryParams = ListOrdersQueryParams.safeParse(req.query);
+  if (!queryParams.success) {
+    res.status(400).json({ error: queryParams.error.message });
+    return;
+  }
   const filters: any[] = [];
 
   if (req.user!.role === "customer") {
@@ -206,20 +266,32 @@ router.get("/orders", requireAuth, async (req, res): Promise<void> => {
     filters.push(eq(ordersTable.executiveId, req.user!.userId));
   }
 
-  if (queryParams.success) {
-    if (queryParams.data.status) {
-      filters.push(sql`${ordersTable.status} = ${queryParams.data.status}`);
-    }
-    if (queryParams.data.date) {
-      const dateStr =
-        queryParams.data.date instanceof Date
-          ? queryParams.data.date.toISOString().slice(0, 10)
-          : String(queryParams.data.date);
-      filters.push(sql`${ordersTable.deliveryDate} = ${dateStr}`);
-    }
-    if (queryParams.data.executiveId) {
-      filters.push(eq(ordersTable.executiveId, queryParams.data.executiveId));
-    }
+  if (queryParams.data.status) {
+    filters.push(eq(ordersTable.status, queryParams.data.status));
+  }
+  if (queryParams.data.date) {
+    const dateStr =
+      queryParams.data.date instanceof Date
+        ? queryParams.data.date.toISOString().slice(0, 10)
+        : String(queryParams.data.date);
+    filters.push(eq(ordersTable.deliveryDate, dateStr));
+  }
+  if (queryParams.data.executiveId) {
+    filters.push(eq(ordersTable.executiveId, queryParams.data.executiveId));
+  }
+  const search = queryParams.data.search?.trim();
+  if (search) {
+    const pattern = `%${search}%`;
+    filters.push(or(
+      sql`${ordersTable.id}::text = ${search}`,
+      sql`${ordersTable.deliveryPhone} ilike ${pattern}`,
+      sql`${ordersTable.customerNameSnapshot} ilike ${pattern}`,
+      sql`exists (
+        select 1 from users as searched_customer
+        where searched_customer.id = ${ordersTable.customerId}
+          and searched_customer.name ilike ${pattern}
+      )`,
+    )!);
   }
 
   const rows = await db
@@ -377,6 +449,228 @@ router.post(
 
     const orderData = await buildOrderResponse(order.id);
     res.status(201).json(CreateOrderResponse.parse(orderData));
+  },
+);
+
+// POST /admin/orders (admin-created phone/email orders)
+router.post(
+  "/admin/orders",
+  requireAuth,
+  requireRole("admin"),
+  async (req, res): Promise<void> => {
+    const parsed = CreateAdminOrderBody.safeParse(req.body);
+    if (!parsed.success) {
+      res.status(400).json({ error: parsed.error.message });
+      return;
+    }
+
+    const input = parsed.data;
+    const customerName = input.customerName.trim();
+    const customerEmail = input.customerEmail.trim().toLowerCase();
+    const deliveryPhone = normalizeIndianPhone(input.mobileNumber);
+    if (!customerName) {
+      res.status(400).json({ error: "Enter the customer's name" });
+      return;
+    }
+    if (!deliveryPhone) {
+      res.status(400).json({ error: "Enter a valid Indian mobile number" });
+      return;
+    }
+    if (
+      !Number.isFinite(input.latitude) ||
+      input.latitude < -90 ||
+      input.latitude > 90 ||
+      !Number.isFinite(input.longitude) ||
+      input.longitude < -180 ||
+      input.longitude > 180
+    ) {
+      res.status(400).json({ error: "Confirm a valid delivery location on the map" });
+      return;
+    }
+
+    const deliveryDate = input.deliveryDate instanceof Date
+      ? input.deliveryDate.toISOString().slice(0, 10)
+      : String(input.deliveryDate);
+    const distanceKm = haversineKm(HUB_LAT, HUB_LNG, input.latitude, input.longitude);
+    const deliveryCharge = calcDeliveryCharge(distanceKm);
+    const nameParts = customerName.split(/\s+/);
+    const firstName = nameParts[0] ?? customerName;
+    const lastName = nameParts.slice(1).join(" ") || null;
+
+    try {
+      const { order, notificationRows } = await db.transaction(async (tx) => {
+        const [existingCustomer] = await tx
+          .select()
+          .from(usersTable)
+          .where(eq(usersTable.email, customerEmail))
+          .limit(1);
+
+        if (existingCustomer && existingCustomer.role !== "customer") {
+          throw new AdminOrderInputError(
+            "That email belongs to a different portal. Use the customer's own account email.",
+            409,
+          );
+        }
+        if (existingCustomer && existingCustomer.isActive !== "true") {
+          throw new AdminOrderInputError(
+            "That customer account is inactive. Reactivate it before creating an order.",
+            409,
+          );
+        }
+
+        const [phoneOwner] = await tx
+          .select({ id: usersTable.id })
+          .from(usersTable)
+          .where(eq(usersTable.phone, deliveryPhone))
+          .limit(1);
+        if (phoneOwner && phoneOwner.id !== existingCustomer?.id) {
+          throw new AdminOrderInputError(
+            "That phone number is linked to another account. Use the email registered to that customer.",
+            409,
+          );
+        }
+
+        let customerId: number;
+        if (existingCustomer) {
+          customerId = existingCustomer.id;
+          if (!existingCustomer.phone) {
+            await tx
+              .update(usersTable)
+              .set({ phone: deliveryPhone })
+              .where(eq(usersTable.id, existingCustomer.id));
+          }
+        } else {
+          const [newCustomer] = await tx
+            .insert(usersTable)
+            .values({
+              email: customerEmail,
+              phone: deliveryPhone,
+              name: customerName,
+              firstName,
+              lastName,
+              defaultAddress: input.deliveryAddress,
+              defaultLatitude: input.latitude,
+              defaultLongitude: input.longitude,
+              role: "customer",
+            })
+            .returning({ id: usersTable.id });
+          customerId = newCustomer.id;
+        }
+
+        const [slot] = await tx
+          .select()
+          .from(timeslotsTable)
+          .where(eq(timeslotsTable.id, input.timeslotId))
+          .limit(1);
+        if (!slot || !slot.isActive) {
+          throw new AdminOrderInputError("Choose an active delivery time slot");
+        }
+
+        let subtotal = 0;
+        const itemsWithPrices = [];
+        for (const item of input.items) {
+          const [product] = await tx
+            .select()
+            .from(productsTable)
+            .where(eq(productsTable.id, item.productId))
+            .limit(1);
+          if (!product || product.archivedAt || !product.inStock) {
+            throw new AdminOrderInputError(
+              `Product ${item.productId} is unavailable`,
+              409,
+            );
+          }
+          const pack = product.packOptions.find((option) => option.id === item.packOptionId);
+          if (!pack) {
+            throw new AdminOrderInputError(
+              `Pack option ${item.packOptionId} is unavailable`,
+              409,
+            );
+          }
+          const weightKg = (pack.weightGrams / 1000) * item.quantity;
+          const total = pack.price * item.quantity;
+          subtotal += total;
+          itemsWithPrices.push({
+            productId: item.productId,
+            weightKg,
+            pricePerKg: total / weightKg,
+            packOptionId: pack.id,
+            packLabel: item.quantity > 1 ? `${pack.label} × ${item.quantity}` : pack.label,
+            unitPrice: pack.price,
+            total,
+          });
+        }
+
+        const [order] = await tx
+          .insert(ordersTable)
+          .values({
+            customerId,
+            customerNameSnapshot: customerName,
+            orderSource: "admin",
+            timeslotId: input.timeslotId,
+            deliveryDate,
+            deliveryPhone,
+            deliveryAddress: input.deliveryAddress.trim(),
+            latitude: input.latitude,
+            longitude: input.longitude,
+            distanceKm,
+            deliveryCharge,
+            subtotal,
+            total: subtotal + deliveryCharge,
+            paymentMethod: input.paymentMethod,
+            paymentStatus: input.paymentMethod === "online" ? "paid" : "pending",
+            status: "pending",
+            notes: input.notes?.trim() || null,
+          })
+          .returning();
+
+        await tx
+          .insert(orderItemsTable)
+          .values(itemsWithPrices.map((item) => ({ orderId: order.id, ...item })));
+        await recordStatusChange(
+          tx,
+          order.id,
+          null,
+          "pending",
+          req.user!.userId,
+          "Order created by admin from a phone order",
+        );
+
+        const admins = await tx
+          .select({ id: usersTable.id })
+          .from(usersTable)
+          .where(eq(usersTable.role, "admin"));
+        const notificationRows = await persistNotifications(
+          tx,
+          [...admins.map((admin) => admin.id), customerId],
+          {
+            orderId: order.id,
+            type: "order_placed",
+            title: "New phone order received",
+            body: `Order #${order.id} is waiting for confirmation.`,
+            url: `/admin/orders/${order.id}`,
+            data: { orderId: order.id, source: "admin" },
+          },
+        );
+        return { order, notificationRows };
+      });
+
+      await deliverPushNotifications(notificationRows);
+      const orderData = await buildOrderResponse(order.id);
+      res.status(201).json(CreateAdminOrderResponse.parse(orderData));
+    } catch (error) {
+      if (error instanceof AdminOrderInputError) {
+        res.status(error.statusCode).json({ error: error.message });
+        return;
+      }
+      if (error instanceof Error && error.message.includes("users_phone_unique")) {
+        res.status(409).json({
+          error: "That phone number is already linked to another account.",
+        });
+        return;
+      }
+      throw error;
+    }
   },
 );
 
@@ -1116,18 +1410,6 @@ router.post(
       });
       return;
     }
-    const [customer] = await db
-      .select({ email: usersTable.email })
-      .from(usersTable)
-      .where(eq(usersTable.id, order.customerId))
-      .limit(1);
-    if (!customer?.email) {
-      res.status(409).json({
-        error: "This customer account has no email address for delivery verification",
-      });
-      return;
-    }
-
     const now = new Date();
     const recentCodes = await db
       .select({
@@ -1182,6 +1464,7 @@ router.post(
             orderId: order.id,
             executiveId: req.user!.userId,
             codeHash: deliveryOtpHash(order.id, req.user!.userId, code),
+            codeCiphertext: encryptDeliveryOtp(code),
             expiresAt: new Date(
               now.getTime() + DELIVERY_OTP_EXPIRY_SECONDS * 1000,
             ),
@@ -1198,25 +1481,99 @@ router.post(
     }
 
     try {
-      await sendDeliveryOtpEmail(customer.email, code, order.id);
-    } catch (error) {
-      await db
-        .update(orderDeliveryOtpsTable)
-        .set({ invalidatedAt: new Date() })
-        .where(eq(orderDeliveryOtpsTable.id, otpRecord.id));
-      req.log.error({ err: error, orderId: order.id }, "Delivery code email failed");
-      res.status(error instanceof EmailDeliveryError ? 503 : 500).json({
-        error: "Could not send the delivery code email. Please try again.",
+      const notificationRows = await persistNotifications(db, [order.customerId], {
+        orderId: order.id,
+        type: "delivery_code_ready",
+        title: "Your delivery code is ready",
+        body: `Open order #${order.id} in the customer app to view your code.`,
+        url: `/orders/${order.id}`,
+        data: { orderId: order.id },
       });
-      return;
+      await deliverPushNotifications(notificationRows);
+    } catch (error) {
+      req.log.warn(
+        { err: error, orderId: order.id },
+        "Could not notify the customer that their in-app delivery code is ready",
+      );
     }
 
     res.json(
       RequestDeliveryOtpResponse.parse({
-        message: "Delivery confirmation code sent to the customer's email",
+        message: "Delivery code is available in the customer's app",
         expiresIn: DELIVERY_OTP_EXPIRY_SECONDS,
       }),
     );
+  },
+);
+
+// GET /orders/:id/delivery-code (authenticated customer)
+router.get(
+  "/orders/:id/delivery-code",
+  requireAuth,
+  requireRole("customer"),
+  async (req, res): Promise<void> => {
+    const params = GetCustomerDeliveryCodeParams.safeParse(req.params);
+    if (!params.success) {
+      res.status(400).json({ error: params.error.message });
+      return;
+    }
+
+    const [order] = await db
+      .select({
+        id: ordersTable.id,
+        customerId: ordersTable.customerId,
+        status: ordersTable.status,
+      })
+      .from(ordersTable)
+      .where(eq(ordersTable.id, params.data.id))
+      .limit(1);
+    if (!order || order.customerId !== req.user!.userId) {
+      res.status(404).json({ error: "Order not found" });
+      return;
+    }
+
+    if (order.status !== "out_for_delivery") {
+      res.json(GetCustomerDeliveryCodeResponse.parse({ code: null, expiresAt: null }));
+      return;
+    }
+
+    const now = new Date();
+    const [activeOtp] = await db
+      .select({
+        codeCiphertext: orderDeliveryOtpsTable.codeCiphertext,
+        expiresAt: orderDeliveryOtpsTable.expiresAt,
+      })
+      .from(orderDeliveryOtpsTable)
+      .where(
+        and(
+          eq(orderDeliveryOtpsTable.orderId, order.id),
+          isNull(orderDeliveryOtpsTable.consumedAt),
+          isNull(orderDeliveryOtpsTable.invalidatedAt),
+          gte(orderDeliveryOtpsTable.expiresAt, now),
+        ),
+      )
+      .orderBy(desc(orderDeliveryOtpsTable.createdAt))
+      .limit(1);
+
+    if (!activeOtp?.codeCiphertext) {
+      res.json(GetCustomerDeliveryCodeResponse.parse({ code: null, expiresAt: null }));
+      return;
+    }
+
+    try {
+      res.json(
+        GetCustomerDeliveryCodeResponse.parse({
+          code: decryptDeliveryOtp(activeOtp.codeCiphertext),
+          expiresAt: activeOtp.expiresAt,
+        }),
+      );
+    } catch (error) {
+      req.log.error(
+        { err: error, orderId: order.id },
+        "Could not decrypt active customer delivery code",
+      );
+      res.status(500).json({ error: "Could not load the delivery code" });
+    }
   },
 );
 

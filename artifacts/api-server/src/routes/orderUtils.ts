@@ -41,8 +41,9 @@ export async function buildOrderResponse(orderId: number) {
   return {
     id: order.id,
     customerId: order.customerId,
-    customerName: customer?.name ?? "",
+    customerName: order.customerNameSnapshot ?? customer?.name ?? "",
     customerPhone: order.deliveryPhone || customer?.phone || "",
+    orderSource: order.orderSource,
     timeslotId: order.timeslotId,
     timeslotLabel: slot?.label ?? "",
     deliveryDate: order.deliveryDate,

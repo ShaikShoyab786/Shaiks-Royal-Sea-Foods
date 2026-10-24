@@ -5,10 +5,13 @@ import { timeslotsTable } from "./timeslots";
 export const orderStatusEnum = pgEnum("order_status", ["pending", "confirmed", "assigned", "out_for_delivery", "delivered", "cancelled", "rejected"]);
 export const paymentMethodEnum = pgEnum("payment_method", ["cod", "online"]);
 export const paymentStatusEnum = pgEnum("payment_status", ["pending", "paid"]);
+export const orderSourceEnum = pgEnum("order_source", ["customer", "admin"]);
 
 export const ordersTable = pgTable("orders", {
   id: serial("id").primaryKey(),
   customerId: integer("customer_id").notNull().references(() => usersTable.id),
+  customerNameSnapshot: text("customer_name_snapshot"),
+  orderSource: orderSourceEnum("order_source").notNull().default("customer"),
   executiveId: integer("executive_id").references(() => usersTable.id),
   timeslotId: integer("timeslot_id").notNull().references(() => timeslotsTable.id),
   deliveryDate: text("delivery_date").notNull(),
