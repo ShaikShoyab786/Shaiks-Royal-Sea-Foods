@@ -13,6 +13,7 @@ export interface DailyReport {
   deliveredOrders: number;
   pendingOrders: number;
   cancelledOrders: number;
+  rejectedOrders: number;
   totalRevenue: number;
   codRevenue: number;
   onlineRevenue: number;

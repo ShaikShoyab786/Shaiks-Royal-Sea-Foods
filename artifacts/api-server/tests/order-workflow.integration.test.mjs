@@ -734,6 +734,12 @@ test("order workflow accepts only valid role-owned transitions and records match
       rejectedOrderInitialHistory,
       rejectedOrderInitialNotifications,
     );
+    const reportBeforeRejection = await request(
+      "admin",
+      "GET",
+      "/reports/daily?date=2030-01-15",
+    );
+    assert.equal(reportBeforeRejection.status, 200);
     const adminRejection = await request(
       "admin",
       "PATCH",
@@ -742,6 +748,20 @@ test("order workflow accepts only valid role-owned transitions and records match
     );
     assert.equal(adminRejection.status, 200, JSON.stringify(adminRejection.body));
     assert.equal(adminRejection.body.status, "rejected");
+    const reportAfterRejection = await request(
+      "admin",
+      "GET",
+      "/reports/daily?date=2030-01-15",
+    );
+    assert.equal(reportAfterRejection.status, 200);
+    assert.equal(
+      reportAfterRejection.body.rejectedOrders,
+      reportBeforeRejection.body.rejectedOrders + 1,
+    );
+    assert.equal(
+      reportAfterRejection.body.cancelledOrders,
+      reportBeforeRejection.body.cancelledOrders,
+    );
     const rejectionHistory = await history(rejectedOrderId);
     const rejectionNote = await database.query(
       `SELECT note FROM order_status_history
@@ -910,6 +930,12 @@ test("order workflow accepts only valid role-owned transitions and records match
       initialCancelHistory,
       initialCancelNotifications,
     );
+    const reportBeforeCancellation = await request(
+      "admin",
+      "GET",
+      "/reports/daily?date=2030-01-15",
+    );
+    assert.equal(reportBeforeCancellation.status, 200);
 
     const otherCustomerCancel = await request(
       "otherCustomer",
@@ -930,6 +956,20 @@ test("order workflow accepts only valid role-owned transitions and records match
     );
     assert.equal(cancellation.status, 200, JSON.stringify(cancellation.body));
     assert.equal(cancellation.body.status, "cancelled");
+    const reportAfterCancellation = await request(
+      "admin",
+      "GET",
+      "/reports/daily?date=2030-01-15",
+    );
+    assert.equal(reportAfterCancellation.status, 200);
+    assert.equal(
+      reportAfterCancellation.body.cancelledOrders,
+      reportBeforeCancellation.body.cancelledOrders + 1,
+    );
+    assert.equal(
+      reportAfterCancellation.body.rejectedOrders,
+      reportBeforeCancellation.body.rejectedOrders,
+    );
     assert.deepEqual(await history(cancelledOrderId), [
       ...initialCancelHistory,
       {

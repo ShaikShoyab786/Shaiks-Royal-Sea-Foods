@@ -385,7 +385,7 @@ export const UpdateTimeslotResponse = zod.object({
  */
 export const ListOrdersQueryParams = zod.object({
   "status": zod.coerce.string().optional(),
-  "date": zod.date().optional(),
+  "date": zod.coerce.date().optional(),
   "executiveId": zod.coerce.number().nullish()
 })
 
@@ -1003,7 +1003,7 @@ export const ListDeliveriesForExecutiveResponse = zod.array(ListDeliveriesForExe
  * @summary Get current executive's deliveries for today
  */
 export const GetMyDeliveriesQueryParams = zod.object({
-  "date": zod.date().optional()
+  "date": zod.coerce.date().optional()
 })
 
 export const GetMyDeliveriesResponseItem = zod.object({
@@ -1208,7 +1208,7 @@ export const DeletePushSubscriptionResponse = zod.void()
  * @summary Get daily sales and order report (admin)
  */
 export const GetDailyReportQueryParams = zod.object({
-  "date": zod.date().optional()
+  "date": zod.coerce.date().optional()
 })
 
 export const GetDailyReportResponse = zod.object({
@@ -1217,6 +1217,7 @@ export const GetDailyReportResponse = zod.object({
   "deliveredOrders": zod.number(),
   "pendingOrders": zod.number(),
   "cancelledOrders": zod.number(),
+  "rejectedOrders": zod.number(),
   "totalRevenue": zod.number(),
   "codRevenue": zod.number(),
   "onlineRevenue": zod.number(),

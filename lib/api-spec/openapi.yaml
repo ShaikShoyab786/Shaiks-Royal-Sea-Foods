@@ -1715,6 +1715,8 @@ components:
           type: integer
         cancelledOrders:
           type: integer
+        rejectedOrders:
+          type: integer
         totalRevenue:
           type: number
         codRevenue:
@@ -1737,6 +1739,7 @@ components:
         - deliveredOrders
         - pendingOrders
         - cancelledOrders
+        - rejectedOrders
         - totalRevenue
         - codRevenue
         - onlineRevenue

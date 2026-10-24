@@ -31,6 +31,9 @@ Customer and field-executive login uses verified email OTP through SendGrid whil
 
 ## Key Decisions
 - `deliveryDate` is `zod.coerce.date()` in generated schema — must convert to `YYYY-MM-DD` string before DB insert in orders route
+- Date-only report query parameters are coerced to JavaScript `Date`; normalize them to `YYYY-MM-DD` before comparing with text delivery dates.
+- **Why:** Date-only values compared as JavaScript timestamps do not match the app's text-formatted delivery dates.
+- **How to apply:** When adding date-filtered reporting or queries, verify generated query coercion and normalize the value at the database boundary.
 - Drizzle `sql` template strings must use camelCase TypeScript property names (e.g. `ordersTable.paymentMethod`, NOT `ordersTable.payment_method`)
 - Delivery fee: ₹10 per kilometre from the Sri Keerthi Function Hall pin in Kanuru; no free-distance band.
 - **Why:** The user selected this hub and rate for Shaik's Royal Sea Foods.

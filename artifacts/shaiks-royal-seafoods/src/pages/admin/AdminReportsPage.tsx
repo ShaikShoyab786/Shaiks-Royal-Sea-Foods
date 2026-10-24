@@ -60,7 +60,7 @@ export default function AdminReportsPage() {
           <div className="space-y-8">
             
             {/* KPI Cards */}
-            <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-6">
+            <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-5 gap-6">
               <Card className="bg-card border-primary/20 border-t-4 border-t-primary shadow-[0_0_15px_rgba(212,175,55,0.05)]">
                 <CardContent className="p-6">
                   <p className="text-xs uppercase tracking-wider text-muted-foreground mb-1">Total Revenue</p>
@@ -91,9 +91,16 @@ export default function AdminReportsPage() {
               </Card>
               <Card className="bg-card border-border/50 border-t-4 border-t-destructive">
                 <CardContent className="p-6">
-                  <p className="text-xs uppercase tracking-wider text-muted-foreground mb-1">Cancellations</p>
+                  <p className="text-xs uppercase tracking-wider text-muted-foreground mb-1">Customer cancellations</p>
                   <h3 className="text-3xl font-bold font-serif text-destructive">{report.cancelledOrders}</h3>
-                  <p className="text-xs text-muted-foreground mt-4">Orders cancelled today</p>
+                  <p className="text-xs text-muted-foreground mt-4">Cancelled by customers</p>
+                </CardContent>
+              </Card>
+              <Card className="bg-card border-border/50 border-t-4 border-t-amber-500">
+                <CardContent className="p-6">
+                  <p className="text-xs uppercase tracking-wider text-muted-foreground mb-1">Store rejections</p>
+                  <h3 className="text-3xl font-bold font-serif text-amber-500">{report.rejectedOrders}</h3>
+                  <p className="text-xs text-muted-foreground mt-4">Orders the store could not accept</p>
                 </CardContent>
               </Card>
             </div>
