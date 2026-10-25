@@ -35,11 +35,15 @@ export default function ProductsPage() {
     const pack = packFor(product);
     addItem(product, pack, 1);
     showCartToast({ productName: `${product.name} (${pack.label})`, navigate });
-    if (soundEnabledFromStorage()) void playConfiguredSound('cart_added', token, user?.role ?? null);
+    playCartAddedSound();
   };
   const handleIncrement = (product: any) => {
     const pack = packFor(product);
     updateQuantity(product.id, pack.id, getQuantity(product.id, pack.id) + 1);
+    playCartAddedSound();
+  };
+  const playCartAddedSound = () => {
+    if (soundEnabledFromStorage()) void playConfiguredSound('cart_added', token, user?.role ?? null);
   };
   const handleDecrement = (product: any) => {
     const pack = packFor(product);
@@ -107,7 +111,7 @@ export default function ProductsPage() {
             transform: heroIn ? 'translateY(0)' : 'translateY(22px)',
           }}
         >
-          <h1 className="font-serif text-4xl md:text-5xl lg:text-6xl font-bold drop-shadow-2xl mb-4">
+          <h1 className="mb-4 max-w-full px-2 font-serif text-3xl font-bold drop-shadow-2xl sm:text-4xl md:text-5xl lg:text-6xl">
             {t('productsTitle')}
           </h1>
 
@@ -129,7 +133,7 @@ export default function ProductsPage() {
           <p className="mt-1 text-sm text-muted-foreground">{t('productsSectionSubtitle')}</p>
         </div>
         {isLoading ? (
-          <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-5">
+          <div className="grid grid-cols-2 gap-3 sm:gap-5 md:grid-cols-2 lg:grid-cols-3">
             {[1, 2, 3].map(i => (
               <Card key={i} className="bg-card border-border/50 overflow-hidden">
                 <Skeleton className="h-52 w-full rounded-none" />
@@ -151,16 +155,14 @@ export default function ProductsPage() {
             <p className="text-muted-foreground">Check back soon for fresh catch.</p>
           </div>
         ) : (
-          <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-5">
+          <div className="grid grid-cols-2 gap-3 sm:gap-5 md:grid-cols-2 lg:grid-cols-3">
             {products?.filter(p => p.inStock).map(product => (
               <Card
                 key={product.id}
-                className="bg-card border-primary/20 overflow-hidden flex flex-col group
-                  hover:border-primary/55 transition-all duration-300
-                  shadow-lg hover:shadow-[0_10px_36px_rgba(212,175,55,0.16)] hover:-translate-y-1"
+                className="group flex flex-col overflow-hidden border-primary/20 bg-card shadow-lg transition-all duration-300 hover:border-primary/55 sm:hover:-translate-y-1 sm:hover:shadow-[0_10px_36px_rgba(212,175,55,0.16)]"
               >
                 {/* Product image */}
-                <div className="relative aspect-[4/3] overflow-hidden bg-background">
+                <div className="relative aspect-square overflow-hidden bg-background sm:aspect-[4/3]">
                   {product.imageUrl ? (
                     <img
                       src={product.imageUrl}
@@ -170,11 +172,11 @@ export default function ProductsPage() {
                     />
                   ) : (
                     <div className="w-full h-full flex items-center justify-center bg-secondary/50">
-                      <ShoppingBag className="h-14 w-14 text-muted-foreground/30" />
+                      <ShoppingBag className="h-10 w-10 text-muted-foreground/30 sm:h-14 sm:w-14" />
                     </div>
                   )}
-                  <div className="absolute top-3 left-3">
-                    <span className="bg-background/80 backdrop-blur-md border border-primary/30 text-primary text-[10px] font-bold px-2.5 py-1 rounded-full uppercase tracking-wider">
+                  <div className="absolute left-2 top-2 sm:left-3 sm:top-3">
+                    <span className="rounded-full border border-primary/30 bg-background/80 px-2 py-1 text-[9px] font-bold uppercase tracking-wider text-primary backdrop-blur-md sm:px-2.5 sm:text-[10px]">
                       {product.category}
                     </span>
                   </div>
@@ -182,18 +184,18 @@ export default function ProductsPage() {
                 </div>
 
                 {/* Card content */}
-                <CardContent className="p-4 flex-1 flex flex-col">
-                  <h3 className="font-serif text-xl font-bold text-foreground leading-tight mb-2">
+                <CardContent className="flex flex-1 flex-col p-3 sm:p-4">
+                  <h3 className="mb-1 line-clamp-2 min-h-9 font-serif text-sm font-bold leading-tight text-foreground sm:mb-2 sm:min-h-0 sm:text-xl">
                     {product.name}
                   </h3>
-                  <p className="text-muted-foreground text-xs leading-relaxed mb-3 flex-1 line-clamp-2">
+                  <p className="mb-2 line-clamp-2 flex-1 text-[10px] leading-relaxed text-muted-foreground sm:mb-3 sm:text-xs">
                     {product.description}
                   </p>
-                  <div className="flex items-center gap-2 text-xs text-muted-foreground px-2.5 py-2 bg-background/50 rounded-lg border border-border/50">
-                    <Info className="h-3.5 w-3.5 text-primary shrink-0" />
+                  <div className="flex items-center gap-1.5 rounded-lg border border-border/50 bg-background/50 px-2 py-1.5 text-[9px] text-muted-foreground sm:gap-2 sm:px-2.5 sm:py-2 sm:text-xs">
+                    <Info className="h-3 w-3 shrink-0 text-primary sm:h-3.5 sm:w-3.5" />
                     <span>Net weight after cleaning</span>
                   </div>
-                  <div className="flex flex-wrap gap-1.5 mt-3" role="radiogroup" aria-label="Pack size">
+                  <div className="mt-2 flex flex-wrap gap-1 sm:mt-3 sm:gap-1.5" role="radiogroup" aria-label="Pack size">
                     {getPacks(product).map(pk => {
                       const on = packFor(product).id === pk.id;
                       return (
@@ -204,7 +206,7 @@ export default function ProductsPage() {
                           aria-checked={on}
                           data-testid={`button-pack-${product.id}-${pk.id}`}
                           onClick={() => setSelected(s => ({ ...s, [product.id]: pk.id }))}
-                          className={`px-3 py-1.5 rounded-full text-xs font-semibold border transition-all duration-200 active:scale-95 ${on ? 'bg-primary text-primary-foreground border-primary shadow-md shadow-primary/20' : 'border-primary/30 text-muted-foreground hover:border-primary/60 hover:text-primary'}`}
+                          className={`rounded-full border px-2 py-1 text-[10px] font-semibold transition-all duration-200 active:scale-95 sm:px-3 sm:py-1.5 sm:text-xs ${on ? 'border-primary bg-primary text-primary-foreground shadow-md shadow-primary/20' : 'border-primary/30 text-muted-foreground hover:border-primary/60 hover:text-primary'}`}
                         >
                           {pk.label}
                         </button>
@@ -214,27 +216,31 @@ export default function ProductsPage() {
                 </CardContent>
 
                 {/* Footer */}
-                <CardFooter className="p-4 pt-0 flex justify-between items-center border-t border-border/50 mt-auto bg-card">
-                  <div>
-                    <p className="text-[10px] text-muted-foreground mb-0.5 uppercase tracking-wider">{packFor(product).label}</p>
-                    <p className="font-serif text-2xl font-bold text-primary">₹{packFor(product).price}</p>
+                <CardFooter className="mt-auto flex flex-col items-stretch gap-2 border-t border-border/50 bg-card p-3 pt-2 sm:flex-row sm:items-center sm:justify-between sm:p-4 sm:pt-0">
+                  <div className="flex items-baseline justify-between gap-2 sm:block">
+                    <p className="mb-0.5 text-[9px] uppercase tracking-wider text-muted-foreground sm:text-[10px]">{packFor(product).label}</p>
+                    <p className="font-serif text-xl font-bold text-primary sm:text-2xl">₹{packFor(product).price}</p>
                   </div>
 
                   {getQuantity(product.id, packFor(product).id) > 0 ? (
-                    <div className="flex items-center gap-2 bg-background border border-primary/30 rounded-full p-0.5">
+                    <div className="flex items-center justify-between gap-2 self-center rounded-full border border-primary/30 bg-background p-0.5 sm:self-auto">
                       <Button
                         variant="ghost" size="icon"
-                        className="h-7 w-7 rounded-full text-foreground hover:text-primary hover:bg-primary/10 transition-colors duration-150"
+                        data-testid={`button-decrement-${product.id}`}
+                        aria-label={`Remove one ${product.name}`}
+                        className="h-8 w-8 rounded-full text-foreground transition-colors duration-150 hover:bg-primary/10 hover:text-primary sm:h-7 sm:w-7"
                         onClick={() => handleDecrement(product)}
                       >
                         <Minus className="h-3.5 w-3.5" />
                       </Button>
-                      <span className="w-5 text-center font-bold font-mono text-sm">
+                      <span className="w-5 text-center font-mono text-sm font-bold" data-testid={`text-quantity-${product.id}`}>
                         {getQuantity(product.id, packFor(product).id)}
                       </span>
                       <Button
                         variant="ghost" size="icon"
-                        className="h-7 w-7 rounded-full text-foreground hover:text-primary hover:bg-primary/10 transition-colors duration-150"
+                        data-testid={`button-increment-${product.id}`}
+                        aria-label={`Add one ${product.name}`}
+                        className="h-8 w-8 rounded-full text-foreground transition-colors duration-150 hover:bg-primary/10 hover:text-primary sm:h-7 sm:w-7"
                         onClick={() => handleIncrement(product)}
                       >
                         <Plus className="h-3.5 w-3.5" />
@@ -242,8 +248,8 @@ export default function ProductsPage() {
                     </div>
                   ) : (
                     <Button
-                      className="rounded-full px-5 h-9 text-sm shadow-md shadow-primary/20
-                        hover:shadow-primary/40 hover:scale-[1.04] active:scale-[0.97] transition-all duration-200"
+                      data-testid={`button-add-to-cart-${product.id}`}
+                      className="h-9 w-full rounded-full px-3 text-xs shadow-md shadow-primary/20 transition-all duration-200 hover:scale-[1.02] hover:shadow-primary/40 active:scale-[0.97] sm:w-auto sm:px-5 sm:text-sm"
                       onClick={() => handleAdd(product)}
                     >
                       Add to Cart

@@ -28,10 +28,10 @@ export default function AdminDashboard() {
 
   return (
     <AdminLayout>
-      <div className="p-8">
+      <div className="p-4 sm:p-6 lg:p-8">
         <PageImageBanner src={t('adminDashboardImage')} label="Operations overview" />
-        <h1 className="font-serif text-3xl font-bold mb-2">{t('adminDashboardTitle')}</h1>
-        <p className="text-muted-foreground mb-8">{t('adminDashboardSubtitle')}</p>
+        <h1 className="mb-2 font-serif text-2xl font-bold sm:text-3xl">{t('adminDashboardTitle')}</h1>
+        <p className="mb-6 text-sm text-muted-foreground sm:mb-8 sm:text-base">{t('adminDashboardSubtitle')}</p>
 
         {summaryError && (
           <div className="mb-5 flex flex-wrap items-center justify-between gap-3 rounded-lg border border-destructive/25 bg-destructive/5 p-4 text-sm">

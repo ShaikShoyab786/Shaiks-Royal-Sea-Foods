@@ -42,7 +42,7 @@ export default function AdminOrdersPage() {
 
   return (
     <AdminLayout>
-      <div className="p-8 flex-1 flex flex-col h-screen overflow-hidden">
+      <div className="flex min-h-screen flex-1 flex-col p-4 sm:p-6 lg:h-screen lg:min-h-0 lg:overflow-hidden lg:p-8">
         <div className="flex flex-col gap-4 sm:flex-row sm:justify-between sm:items-end mb-6 shrink-0">
           <div>
             <PageImageBanner src={t('adminOrdersImage')} label="Order operations" />
