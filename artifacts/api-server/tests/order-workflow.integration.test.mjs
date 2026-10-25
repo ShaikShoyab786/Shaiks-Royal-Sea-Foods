@@ -577,6 +577,19 @@ test("order workflow accepts only valid role-owned transitions and records match
     assert.equal(packedOrder.body.executivePhone, "919876543210");
     assert.equal(packedOrder.body.deliveryCodeRequested, true);
 
+    const activeOrderOnDifferentDashboardDate = await request(
+      "executiveB",
+      "GET",
+      "/executives/me/deliveries?date=2000-01-01",
+    );
+    assert.equal(activeOrderOnDifferentDashboardDate.status, 200);
+    assert.ok(
+      activeOrderOnDifferentDashboardDate.body.some(
+        (delivery) => delivery.id === orderId && delivery.status === "assigned",
+      ),
+      "accepted active orders must remain visible even when the dashboard's selected date differs",
+    );
+
     const tripStarted = await request(
       "executiveB",
       "PATCH",

@@ -2,9 +2,9 @@ import { usePageContent } from '@/lib/pageContent';
 import { PageImageBanner } from '@/components/PageImageBanner';
 import React from 'react';
 import { useRequireAuth } from '@/hooks/useAuthGuard';
-import { UserRole, useGetMyDeliveries, useGetMyAssignmentOffers, useRespondToAssignmentOffer, getGetMyAssignmentOffersQueryKey } from '@workspace/api-client-react';
+import { UserRole, useGetMyDeliveries, useGetMyAssignmentOffers, useRespondToAssignmentOffer, getGetMyAssignmentOffersQueryKey, getGetMyDeliveriesQueryKey } from '@workspace/api-client-react';
 import { User as UserIcon2 } from 'lucide-react';
-import { format } from 'date-fns';
+import { format, parseISO } from 'date-fns';
 import { Link } from 'wouter';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 import { Badge } from '@/components/ui/badge';
@@ -33,11 +33,16 @@ export default function ExecutiveDashboard() {
   const [declineDialog, setDeclineDialog] = React.useState<{ orderId: number; offerId: number } | null>(null);
   const [declineReason, setDeclineReason] = React.useState('');
   const [declineCustomReason, setDeclineCustomReason] = React.useState('');
-  
-  // Use the specific executive hook
-  const { data: deliveries, isLoading } = useGetMyDeliveries({ 
-    date: format(new Date(), 'yyyy-MM-dd'),
-  });
+  const dashboardDate = format(new Date(), 'yyyy-MM-dd');
+  const deliveriesQueryKey = getGetMyDeliveriesQueryKey({ date: dashboardDate });
+  const { data: deliveries, isLoading } = useGetMyDeliveries(
+    { date: dashboardDate },
+    { query: {
+      queryKey: deliveriesQueryKey,
+      refetchInterval: 10_000,
+      refetchOnWindowFocus: true,
+    } },
+  );
   const { data: assignmentOffers, isLoading: loadingOffers } = useGetMyAssignmentOffers({
     query: { queryKey: getGetMyAssignmentOffersQueryKey(), refetchInterval: 12_000 },
   });
@@ -65,7 +70,8 @@ export default function ExecutiveDashboard() {
       {
         onSuccess: () => {
           toast.success(response === 'accept' ? 'Accepted. The order is packed; start the trip when you are ready to leave.' : 'Offer rejected. The admin has been notified.');
-          void queryClient.invalidateQueries();
+          void queryClient.invalidateQueries({ queryKey: deliveriesQueryKey });
+          void queryClient.invalidateQueries({ queryKey: getGetMyAssignmentOffersQueryKey() });
           if (response === 'reject') setDeclineDialog(null);
         },
         onError: (error: any) => toast.error(error?.error || 'Could not respond to this delivery offer'),
@@ -216,7 +222,7 @@ export default function ExecutiveDashboard() {
                         </Button>
                       </div>
                     ) : (
-                      <p className="text-sm text-muted-foreground">Accepted. The order is packed and out for delivery.</p>
+                      <p className="text-sm text-muted-foreground">Accepted. The order is packed; start the trip separately when you are ready to leave.</p>
                     )}
                   </CardContent>
                 </Card>
@@ -248,6 +254,9 @@ export default function ExecutiveDashboard() {
                     <CardHeader className="p-4 border-b border-border/50 bg-secondary/10 flex flex-row items-start justify-between space-y-0">
                       <div>
                         <CardTitle className="text-base font-bold text-foreground">Order #{delivery.id}</CardTitle>
+                        <p className="text-xs text-muted-foreground mt-1">
+                          {format(parseISO(delivery.deliveryDate), 'MMM d')} · {delivery.timeslotLabel}
+                        </p>
                         <p className="text-xs font-medium text-primary mt-1">Collect: ₹{delivery.paymentMethod === 'cod' ? delivery.total : '0 (Paid)'}</p>
                       </div>
                       <Badge variant="outline" className={`uppercase text-[10px] ${delivery.status === 'out_for_delivery' ? 'bg-orange-500/20 text-orange-500 border-orange-500/30' : 'bg-indigo-500/20 text-indigo-500 border-indigo-500/30'}`}>

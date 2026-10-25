@@ -1224,10 +1224,10 @@ export const ListDeliveriesForExecutiveResponse = zod.array(ListDeliveriesForExe
 
 
 /**
- * @summary Get current executive's deliveries for today
+ * @summary Get active deliveries and completed deliveries for the requested date
  */
 export const GetMyDeliveriesQueryParams = zod.object({
-  "date": zod.coerce.date().optional()
+  "date": zod.coerce.date().optional().describe('Date to include completed deliveries for; assigned and out-for-delivery orders are always included.')
 })
 
 export const GetMyDeliveriesResponseItem = zod.object({

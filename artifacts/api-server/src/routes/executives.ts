@@ -141,7 +141,16 @@ router.get("/executives/me/deliveries", requireAuth, requireRole("executive"), a
   const rows = await db
     .select()
     .from(ordersTable)
-    .where(sql`${ordersTable.executiveId} = ${req.user!.userId} AND ${ordersTable.deliveryDate} = ${date}`)
+    .where(
+      sql`${ordersTable.executiveId} = ${req.user!.userId}
+        AND (
+          ${ordersTable.status} IN ('assigned', 'out_for_delivery')
+          OR (
+            ${ordersTable.deliveryDate} = ${date}
+            AND ${ordersTable.status} = 'delivered'
+          )
+        )`,
+    )
     .orderBy(ordersTable.id);
 
   const orders = await Promise.all(rows.map((r) => buildOrderResponse(r.id)));

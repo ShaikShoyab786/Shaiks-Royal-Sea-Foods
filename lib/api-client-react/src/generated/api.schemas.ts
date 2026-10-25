@@ -738,6 +738,9 @@ date?: string;
 };
 
 export type GetMyDeliveriesParams = {
+/**
+ * Date to include completed deliveries for; assigned and out-for-delivery orders are always included.
+ */
 date?: string;
 };
 

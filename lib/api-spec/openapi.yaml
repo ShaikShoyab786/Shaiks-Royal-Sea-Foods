@@ -813,10 +813,11 @@ paths:
     get:
       operationId: getMyDeliveries
       tags: [executives]
-      summary: Get current executive's deliveries for today
+      summary: Get active deliveries and completed deliveries for the requested date
       parameters:
         - name: date
           in: query
+          description: Date to include completed deliveries for; assigned and out-for-delivery orders are always included.
           schema:
             type: string
             format: date
