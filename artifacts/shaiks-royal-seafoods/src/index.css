@@ -149,6 +149,47 @@
 .hero-brand-badge { color: var(--theme-accent-text, #654b12); background: rgba(248,247,242,.94); border-color: var(--theme-accent, #D4A437); }
 .hero-brand-badge svg { color: var(--theme-accent-text, #654b12); fill: var(--theme-accent-text, #654b12); }
 .hero-gold-line { color: var(--theme-accent-text, #916b16); }
+.home-hero-image-overlay {
+  background: linear-gradient(
+    90deg,
+    hsl(var(--background) / .76) 0%,
+    hsl(var(--background) / .60) 24%,
+    hsl(var(--background) / .24) 44%,
+    transparent 63%
+  );
+}
+.products-hero-image-overlay {
+  background: linear-gradient(
+    90deg,
+    hsl(var(--background) / .98) 0%,
+    hsl(var(--background) / .96) 18%,
+    hsl(var(--background) / .80) 32%,
+    hsl(var(--background) / .38) 47%,
+    hsl(var(--background) / .08) 59%,
+    transparent 68%
+  );
+}
+@media (max-width: 639px) {
+  .home-hero-image-overlay {
+    background: linear-gradient(
+      90deg,
+      hsl(var(--background) / .78) 0%,
+      hsl(var(--background) / .60) 48%,
+      hsl(var(--background) / .32) 80%,
+      hsl(var(--background) / .16) 100%
+    );
+  }
+  .products-hero-image-overlay {
+    background: linear-gradient(
+      90deg,
+      hsl(var(--background) / .98) 0%,
+      hsl(var(--background) / .98) 25%,
+      hsl(var(--background) / .86) 52%,
+      hsl(var(--background) / .50) 75%,
+      hsl(var(--background) / .24) 100%
+    );
+  }
+}
 .quick-action-icon { color: hsl(var(--primary-foreground)); background: hsl(var(--primary)); border: 1px solid hsl(var(--accent) / .55); }
 .quick-action-icon svg { color: hsl(var(--primary-foreground)); }
 .quick-action-link:hover .quick-action-icon { background: hsl(var(--secondary)); }

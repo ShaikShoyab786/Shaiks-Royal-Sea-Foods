@@ -42,8 +42,7 @@ export default function LandingPage() {
             alt="Premium Seafood"
             className="w-full h-full object-cover object-center"
           />
-          <div className="absolute inset-0 bg-gradient-to-r from-background via-background/88 to-background/25" />
-          <div className="absolute inset-0 bg-gradient-to-t from-background via-transparent to-transparent" />
+          <div className="home-hero-image-overlay absolute inset-0" />
         </div>
 
         {/* Hero content — tighter vertical padding, content pushed up */}

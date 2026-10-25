@@ -6,3 +6,4 @@
 - [Admin-managed content and product options](admin-managed-content.md) — admin editing scope, custom pack sizes, and role-based sound management requirements
 - [App Storage sidecar auth](app-storage-sidecar.md) — use Replit’s sidecar signer and direct browser PUTs; default Google SDK credentials are unavailable in this app runtime
 - [Executive cash summary](executive-cash-accounting.md) — cash-to-submit is verified COD receipts; actual handovers are not tracked yet
+- [Hero image composition](hero-image-composition.md) — Shop Premium’s photo includes baked-in left-side text; fade that zone without washing out seafood on the right

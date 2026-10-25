@@ -88,7 +88,7 @@ export default function ProductsPage() {
         />
 
         {/* Fade the image's built-in label area while preserving the uploaded image. */}
-        <div className="absolute inset-0 bg-gradient-to-r from-background via-background/95 to-background/20 pointer-events-none" />
+        <div className="products-hero-image-overlay pointer-events-none absolute inset-0" />
 
         {/* Floating gold glow orbs */}
         <div className="absolute inset-0 overflow-hidden pointer-events-none" aria-hidden>
