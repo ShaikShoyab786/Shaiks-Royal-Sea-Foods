@@ -409,8 +409,8 @@ export default function AdminSettingsPage() {
           <div className="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-3 gap-3" data-testid="settings-directory">
             {[
               { id: 'site_identity', label: 'Site Identity', note: 'Logo, favicon and shared theme settings', icon: ImageLucide },
-              { id: 'home', label: 'Home Page', note: 'Hero, Royal Standard, journey & event content', icon: Home },
-              { id: 'products', label: 'Products', note: 'Catalog copy and page hero', icon: ShoppingBag },
+              { id: 'home', label: 'Home Page', note: 'Hero, sections, event CTA & Shop Premium image', icon: Home },
+              { id: 'products', label: 'Products', note: 'Product catalog and page copy', icon: ShoppingBag },
               { id: 'cart', label: 'Cart', note: 'Cart page content', icon: ShoppingCart },
               { id: 'checkout', label: 'Checkout', note: 'Checkout page content', icon: CreditCard },
               { id: 'account', label: 'Account', note: 'Customer profile page', icon: UserRound },
@@ -548,7 +548,7 @@ export default function AdminSettingsPage() {
             </div>
             <div className="relative w-full aspect-[21/9] rounded-xl overflow-hidden border border-border/50 bg-secondary/20">
               <img key={heroPreview} src={heroPreview} alt="Current hero" data-testid="preview-content-homeHeroImage" className="w-full h-full object-cover" />
-              <div className="absolute inset-0 bg-gradient-to-r from-background/70 to-transparent pointer-events-none" />
+              <div className="home-hero-image-overlay pointer-events-none absolute inset-0" />
               <div className="absolute bottom-3 left-3">
                 <span className="text-xs bg-background/80 backdrop-blur px-2 py-1 rounded-md text-muted-foreground">
                   Current hero image
@@ -676,7 +676,7 @@ export default function AdminSettingsPage() {
               <Label className="text-xs text-muted-foreground mb-2 block">Background Image</Label>
               <div className="relative w-full aspect-[16/7] rounded-xl overflow-hidden border border-border/50 bg-secondary/20 mb-3">
                 <img src={ctaForm.backgroundImage} alt="Event CTA background" className="w-full h-full object-cover" />
-                <div className="absolute inset-0 bg-gradient-to-r from-background/70 to-transparent pointer-events-none" />
+                <div className="home-hero-image-overlay pointer-events-none absolute inset-0" />
               </div>
               <Button variant="outline" className="gap-2 border-primary/30 text-primary hover:bg-primary/10"
                 disabled={ctaImgUploading} onClick={() => { const i = document.createElement('input'); i.type='file'; i.accept='image/*'; i.onchange=(e:any) => handleCtaImageUpload(e.target.files[0]); i.click(); }}>
@@ -708,25 +708,19 @@ export default function AdminSettingsPage() {
             </Button>
           </div>
         </SectionCard>
-          </>
-        )}
 
-        {activeView === 'products' && (
-          <>
-          <PageTextSettings groups={['Products']} />
-        {/* ── Products Hero ── */}
         <SectionCard
           icon={ImageLucide}
-          title="Products Page Hero"
-          description="Cinematic background image shown at the top of the products page."
+          title="Shop Premium Hero Image"
+          description="Change the background image shown at the top of the Shop Premium page."
         >
           <div className="space-y-4 pt-2">
             <div className="relative w-full aspect-[21/9] rounded-xl overflow-hidden border border-border/50 bg-secondary/20">
-              <img src={phBg} alt="Products hero" className="w-full h-full object-cover" />
-              <div className="absolute inset-0 bg-gradient-to-b from-background/45 via-background/25 to-background/80 pointer-events-none" />
+              <img src={phBg} alt="Shop Premium page hero" className="w-full h-full object-cover" />
+              <div className="products-hero-image-overlay pointer-events-none absolute inset-0" />
               <div className="absolute bottom-3 left-3">
                 <span className="text-xs bg-background/80 backdrop-blur px-2 py-1 rounded-md text-muted-foreground">
-                  Current products hero
+                  Current Shop Premium image
                 </span>
               </div>
             </div>
@@ -736,20 +730,29 @@ export default function AdminSettingsPage() {
                 className="gap-2 border-primary/30 text-primary hover:bg-primary/10"
                 disabled={phImgUploading}
                 onClick={() => {
-                  const i = document.createElement('input');
-                  i.type = 'file';
-                  i.accept = 'image/jpeg,image/jpg,image/png,image/webp';
-                  i.onchange = (e: any) => handlePhImageUpload(e.target.files[0]);
-                  i.click();
+                  const input = document.createElement('input');
+                  input.type = 'file';
+                  input.accept = 'image/jpeg,image/jpg,image/png,image/webp';
+                  input.onchange = (event: any) => {
+                    const file = event.target.files?.[0] as File | undefined;
+                    if (file) void handlePhImageUpload(file);
+                  };
+                  input.click();
                 }}
               >
                 {phImgUploading ? <Loader2 className="h-4 w-4 animate-spin" /> : <Upload className="h-4 w-4" />}
-                {phImgUploading ? 'Uploading…' : 'Upload Products Hero'}
+                {phImgUploading ? 'Uploading…' : 'Upload Shop Premium Image'}
               </Button>
               <p className="text-xs text-muted-foreground">JPG, PNG, WebP · Max 10 MB</p>
             </div>
           </div>
         </SectionCard>
+          </>
+        )}
+
+        {activeView === 'products' && (
+          <>
+          <PageTextSettings groups={['Products']} />
           </>
         )}
 

@@ -214,9 +214,8 @@ export default function LandingPage() {
           aria-hidden
           className="absolute inset-0 w-full h-full object-cover"
         />
-        {/* Left-to-right gradient overlay — keeps text readable, reveals image on right */}
-        <div className="absolute inset-0 bg-gradient-to-r from-background/96 via-background/82 to-background/35 pointer-events-none" />
-        <div className="absolute inset-0 bg-gradient-to-t from-background/60 via-transparent to-transparent pointer-events-none" />
+        {/* Match the homepage hero's directional fade: readable copy on the left, visible image on the right. */}
+        <div className="home-hero-image-overlay pointer-events-none absolute inset-0" />
 
         {/* Animated content */}
         <div
