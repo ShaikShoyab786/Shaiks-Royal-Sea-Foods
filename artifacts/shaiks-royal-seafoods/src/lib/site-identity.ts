@@ -7,6 +7,14 @@ export type SiteIdentity = {
   faviconSourceUrl?: string;
 };
 
+export type FooterBackgroundSettings = {
+  backgroundImage: string;
+};
+
+export const DEFAULT_FOOTER_BACKGROUND_SETTINGS: FooterBackgroundSettings = {
+  backgroundImage: '',
+};
+
 export const DEFAULT_SITE_IDENTITY: SiteIdentity = {
   logoUrl: '/brand-logo-circle.png',
   faviconUrl: '/brand-favicon-circle.png?v=1',

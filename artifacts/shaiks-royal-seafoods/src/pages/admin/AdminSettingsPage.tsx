@@ -18,7 +18,12 @@ import { SoundSettings } from '@/components/admin/SoundSettings';
 import { BrandAssetCropper } from '@/components/admin/BrandAssetCropper';
 import { PageTextSettings } from '@/components/admin/PageTextSettings';
 import { ThemeSettingsPanel } from '@/components/admin/ThemeSettingsPanel';
-import { DEFAULT_SITE_IDENTITY, type SiteIdentity } from '@/lib/site-identity';
+import {
+  DEFAULT_FOOTER_BACKGROUND_SETTINGS,
+  DEFAULT_SITE_IDENTITY,
+  type FooterBackgroundSettings,
+  type SiteIdentity,
+} from '@/lib/site-identity';
 import { Card, CardContent, CardHeader, CardTitle, CardDescription } from '@/components/ui/card';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
@@ -133,6 +138,12 @@ export default function AdminSettingsPage() {
   const [identityCrop, setIdentityCrop] = useState<{ kind: 'logo' | 'favicon'; file: File } | null>(null);
   const logoInputRef = useRef<HTMLInputElement>(null);
   const faviconInputRef = useRef<HTMLInputElement>(null);
+  const { data: footerBackgroundData, isLoading: footerBackgroundLoading } = useGetContent<FooterBackgroundSettings>('footer_background');
+  const updateFooterBackground = useUpdateContent<FooterBackgroundSettings>('footer_background');
+  const [footerBackgroundDraft, setFooterBackgroundDraft] = useState(DEFAULT_FOOTER_BACKGROUND_SETTINGS.backgroundImage);
+  const [footerBackgroundUploading, setFooterBackgroundUploading] = useState(false);
+  const [footerBackgroundSaving, setFooterBackgroundSaving] = useState(false);
+  const footerBackgroundInputRef = useRef<HTMLInputElement>(null);
 
   useEffect(() => {
     setIdentityDraft({
@@ -205,6 +216,53 @@ export default function AdminSettingsPage() {
     ...(identityData?.logoSourceUrl ? { logoSourceUrl: identityData.logoSourceUrl } : {}),
     ...(identityData?.faviconSourceUrl ? { faviconSourceUrl: identityData.faviconSourceUrl } : {}),
   });
+
+  useEffect(() => {
+    if (!footerBackgroundData) return;
+    setFooterBackgroundDraft(footerBackgroundData?.backgroundImage || DEFAULT_FOOTER_BACKGROUND_SETTINGS.backgroundImage);
+  }, [footerBackgroundData]);
+
+  const handleFooterBackgroundUpload = async (file?: File) => {
+    if (!file) return;
+    if (!['image/jpeg', 'image/png', 'image/webp'].includes(file.type)) {
+      toast.error('Choose a JPG, PNG, or WebP image.');
+      return;
+    }
+    if (!file.size || file.size > 10 * 1024 * 1024) {
+      toast.error('Image must be 10 MB or smaller.');
+      return;
+    }
+
+    setFooterBackgroundUploading(true);
+    try {
+      const url = await uploadAppImage(file, token || '');
+      setFooterBackgroundDraft(url);
+      toast.success('Footer image uploaded. Save to apply it.');
+    } catch (error: any) {
+      toast.error(error?.message || 'Image upload failed. The saved footer image is unchanged.');
+    } finally {
+      setFooterBackgroundUploading(false);
+    }
+  };
+
+  const saveFooterBackground = async () => {
+    setFooterBackgroundSaving(true);
+    try {
+      await updateFooterBackground.mutateAsync({
+        value: { backgroundImage: footerBackgroundDraft },
+        token: token || '',
+      });
+      toast.success(footerBackgroundDraft ? 'Footer background saved.' : 'Footer restored to its default background.');
+    } catch (error: any) {
+      toast.error(error?.message || 'Could not save the footer background.');
+    } finally {
+      setFooterBackgroundSaving(false);
+    }
+  };
+
+  const cancelFooterBackground = () => {
+    setFooterBackgroundDraft(footerBackgroundData?.backgroundImage || DEFAULT_FOOTER_BACKGROUND_SETTINGS.backgroundImage);
+  };
 
   // ── Hero banner state ──
   const [heroUploading, setHeroUploading] = useState(false);
@@ -379,6 +437,9 @@ export default function AdminSettingsPage() {
     }
   };
 
+  const savedFooterBackground = footerBackgroundData?.backgroundImage || '';
+  const footerBackgroundHasChanges = footerBackgroundDraft !== savedFooterBackground;
+
   return (
     <AdminLayout>
       <div className="p-4 sm:p-6 lg:p-8 max-w-5xl">
@@ -408,7 +469,7 @@ export default function AdminSettingsPage() {
         {!activeView && (
           <div className="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-3 gap-3" data-testid="settings-directory">
             {[
-              { id: 'site_identity', label: 'Site Identity', note: 'Logo, favicon and shared theme settings', icon: ImageLucide },
+              { id: 'site_identity', label: 'Site Identity', note: 'Logo, favicon, footer background and shared theme', icon: ImageLucide },
               { id: 'home', label: 'Home Page', note: 'Hero, sections, event CTA & Shop Premium image', icon: Home },
               { id: 'products', label: 'Products', note: 'Product catalog and page copy', icon: ShoppingBag },
               { id: 'cart', label: 'Cart', note: 'Cart page content', icon: ShoppingCart },
@@ -507,6 +568,94 @@ export default function AdminSettingsPage() {
                 onSave={files => void handleCroppedIdentityUpload(identityCrop.kind, identityCrop.file, files)}
               />
             )}
+            <SectionCard
+              icon={ImageLucide}
+              title="Footer Background"
+              description="Upload a background image for the public website footer."
+              defaultOpen
+            >
+              <div className="space-y-5">
+                <div className="grid gap-4 sm:grid-cols-2">
+                  {[
+                    { title: 'Saved footer background', image: savedFooterBackground, emptyLabel: 'Default light background' },
+                    { title: 'Pending preview', image: footerBackgroundDraft, emptyLabel: 'Default light background' },
+                  ].map(preview => (
+                    <div key={preview.title} className="min-w-0 rounded-xl border border-border/60 bg-background/60 p-3">
+                      <p className="mb-2 text-xs font-medium text-muted-foreground">{preview.title}</p>
+                      <div className="relative h-32 overflow-hidden rounded-lg border border-border/50 bg-background">
+                        {preview.image ? (
+                          <img src={preview.image} alt={preview.title} className="h-full w-full object-cover" />
+                        ) : (
+                          <div className="flex h-full items-center justify-center text-xs text-muted-foreground">
+                            {preview.emptyLabel}
+                          </div>
+                        )}
+                      </div>
+                    </div>
+                  ))}
+                </div>
+
+                <input
+                  ref={footerBackgroundInputRef}
+                  type="file"
+                  accept="image/jpeg,image/png,image/webp"
+                  className="hidden"
+                  data-testid="input-footer-background"
+                  onChange={event => {
+                    const file = event.target.files?.[0];
+                    event.currentTarget.value = '';
+                    if (file) void handleFooterBackgroundUpload(file);
+                  }}
+                />
+                <div className="flex flex-wrap items-center gap-3">
+                  <Button
+                    type="button"
+                    variant="outline"
+                    className="gap-2"
+                    disabled={footerBackgroundLoading || footerBackgroundUploading || footerBackgroundSaving}
+                    onClick={() => footerBackgroundInputRef.current?.click()}
+                    data-testid="button-upload-footer-background"
+                  >
+                    {footerBackgroundUploading ? <Loader2 className="h-4 w-4 animate-spin" /> : <Upload className="h-4 w-4" />}
+                    {footerBackgroundUploading ? 'Uploading…' : 'Upload Footer Background'}
+                  </Button>
+                  <span className="text-xs text-muted-foreground">JPG, PNG, WebP · Max 10 MB</span>
+                  {footerBackgroundDraft && (
+                    <Button
+                      type="button"
+                      variant="ghost"
+                      className="text-muted-foreground"
+                      disabled={footerBackgroundLoading || footerBackgroundUploading || footerBackgroundSaving}
+                      onClick={() => setFooterBackgroundDraft('')}
+                    >
+                      Restore default
+                    </Button>
+                  )}
+                </div>
+
+                <div className="flex flex-wrap justify-end gap-2 border-t border-border/60 pt-4">
+                  <Button
+                    type="button"
+                    variant="outline"
+                    onClick={cancelFooterBackground}
+                    disabled={!footerBackgroundHasChanges || footerBackgroundLoading || footerBackgroundUploading || footerBackgroundSaving}
+                    data-testid="button-cancel-footer-background"
+                  >
+                    Cancel
+                  </Button>
+                  <Button
+                    type="button"
+                    onClick={() => void saveFooterBackground()}
+                    disabled={!footerBackgroundHasChanges || footerBackgroundLoading || footerBackgroundUploading || footerBackgroundSaving}
+                    className="gap-2"
+                    data-testid="button-save-footer-background"
+                  >
+                    {footerBackgroundSaving ? <Loader2 className="h-4 w-4 animate-spin" /> : <CheckCircle className="h-4 w-4" />}
+                    {footerBackgroundSaving ? 'Saving…' : 'Save Footer Background'}
+                  </Button>
+                </div>
+              </div>
+            </SectionCard>
             <SectionCard icon={Palette} title="Shared Theme" description="Preview and manage the existing portal palette." defaultOpen>
               <ThemeSettingsPanel />
             </SectionCard>

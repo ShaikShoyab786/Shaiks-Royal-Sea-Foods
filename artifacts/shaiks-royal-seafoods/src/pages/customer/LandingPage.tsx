@@ -8,13 +8,14 @@ import { Badge } from '@/components/ui/badge';
 import { useListProducts, useGetContent, type EventCta } from '@workspace/api-client-react';
 import { RoyalStandardSection } from '@/components/RoyalStandardSection';
 import { JourneySection } from '@/components/JourneySection';
-import { useSiteIdentity } from '@/lib/site-identity';
+import { useSiteIdentity, type FooterBackgroundSettings } from '@/lib/site-identity';
 
 export default function LandingPage() {
   const t = usePageContent();
   const siteIdentity = useSiteIdentity();
   const { data: products } = useListProducts();
   const { data: eventCta } = useGetContent<EventCta>('event_cta');
+  const { data: footerBackground } = useGetContent<FooterBackgroundSettings>('footer_background');
   const ctaRef = useRef<HTMLElement>(null);
   const [ctaVisible, setCtaVisible] = useState(false);
 
@@ -306,8 +307,17 @@ export default function LandingPage() {
       </section>
 
       {/* ── FOOTER ── */}
-      <footer className="bg-background border-t border-border/50 py-10">
-        <div className="container mx-auto px-4 sm:px-6 lg:px-8 flex flex-col md:flex-row justify-between items-center gap-6">
+      <footer className="relative isolate overflow-hidden bg-background border-t border-border/50 py-10">
+        {footerBackground?.backgroundImage && (
+          <img
+            src={footerBackground.backgroundImage}
+            alt=""
+            aria-hidden="true"
+            loading="lazy"
+            className="pointer-events-none absolute inset-0 h-full w-full object-cover object-center"
+          />
+        )}
+        <div className="relative z-10 container mx-auto px-4 sm:px-6 lg:px-8 flex flex-col md:flex-row justify-between items-center gap-6">
           <div className="flex items-center gap-3 opacity-80">
             <div className="h-8 w-8 rounded-full border border-primary/50 overflow-hidden p-0.5">
               <img src={siteIdentity.logoUrl} alt="Shaik's Royal Sea Foods" className="h-full w-full object-contain rounded-full" />

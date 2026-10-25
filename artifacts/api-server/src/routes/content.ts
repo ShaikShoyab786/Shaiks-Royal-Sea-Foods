@@ -150,6 +150,9 @@ const SEED_DATA: Record<string, unknown> = {
     logoUrl: "/brand-logo-circle.png",
     faviconUrl: "/brand-favicon-circle.png?v=1",
   },
+  footer_background: {
+    backgroundImage: "",
+  },
   theme_settings: DEFAULT_THEME_SETTINGS,
 };
 
