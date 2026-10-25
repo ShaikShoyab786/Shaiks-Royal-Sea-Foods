@@ -72,9 +72,7 @@ import {
 } from "../lib/notifications";
 
 const router: IRouter = Router();
-const DELIVERY_OTP_EXPIRY_SECONDS = 10 * 60;
-const DELIVERY_OTP_RESEND_SECONDS = 60;
-const DELIVERY_OTP_HOURLY_LIMIT = 5;
+const DELIVERY_OTP_EXPIRY_GRACE_MS = 24 * 60 * 60 * 1000;
 const DELIVERY_OTP_MAX_ATTEMPTS = 5;
 
 class AdminOrderInputError extends Error {
@@ -184,9 +182,20 @@ function normalizeIndianPhone(value: string): string | null {
 
 function deliveryOtpHash(
   orderId: number,
-  executiveId: number,
   code: string,
 ): string {
+  const secret = process.env.SESSION_SECRET;
+  if (!secret) throw new Error("SESSION_SECRET is required to protect delivery codes");
+  return createHmac("sha256", secret)
+    .update(`delivery:${orderId}:${code}`)
+    .digest("hex");
+}
+
+function legacyDeliveryOtpHash(
+  orderId: number,
+  executiveId: number,
+  code: string,
+): boolean {
   const secret = process.env.SESSION_SECRET;
   if (!secret) throw new Error("SESSION_SECRET is required to protect delivery codes");
   return createHmac("sha256", secret)
@@ -194,15 +203,70 @@ function deliveryOtpHash(
     .digest("hex");
 }
 
-function deliveryOtpMatches(
-  orderId: number,
-  executiveId: number,
-  code: string,
-  storedHash: string,
-): boolean {
+function hashMatches(actualHash: string, storedHash: string): boolean {
   const expected = Buffer.from(storedHash, "hex");
-  const actual = Buffer.from(deliveryOtpHash(orderId, executiveId, code), "hex");
+  const actual = Buffer.from(actualHash, "hex");
   return expected.length === actual.length && timingSafeEqual(expected, actual);
+}
+
+function deliveryOtpExpiry(deliveryDate: string): Date {
+  const deliveryDayEnd = new Date(`${deliveryDate}T23:59:59+05:30`);
+  if (Number.isNaN(deliveryDayEnd.getTime())) {
+    throw new Error("Cannot create a delivery code for an invalid delivery date");
+  }
+  return new Date(deliveryDayEnd.getTime() + DELIVERY_OTP_EXPIRY_GRACE_MS);
+}
+
+async function createDeliveryOtp(
+  executor: Pick<typeof db, "insert">,
+  orderId: number,
+  deliveryDate: string,
+  executiveId: number | null = null,
+): Promise<void> {
+  const code = String(randomInt(0, 1_000_000)).padStart(6, "0");
+  await executor.insert(orderDeliveryOtpsTable).values({
+    orderId,
+    executiveId,
+    codeHash: deliveryOtpHash(orderId, code),
+    codeCiphertext: encryptDeliveryOtp(code),
+    expiresAt: deliveryOtpExpiry(deliveryDate),
+  });
+}
+
+async function ensureActiveDeliveryOtp(
+  executor: Pick<typeof db, "select" | "update" | "insert">,
+  orderId: number,
+  deliveryDate: string,
+  executiveId: number,
+): Promise<void> {
+  const now = new Date();
+  const [activeOtp] = await executor
+    .select({ id: orderDeliveryOtpsTable.id, expiresAt: orderDeliveryOtpsTable.expiresAt })
+    .from(orderDeliveryOtpsTable)
+    .where(
+      and(
+        eq(orderDeliveryOtpsTable.orderId, orderId),
+        isNull(orderDeliveryOtpsTable.consumedAt),
+        isNull(orderDeliveryOtpsTable.invalidatedAt),
+      ),
+    )
+    .orderBy(desc(orderDeliveryOtpsTable.createdAt))
+    .limit(1);
+
+  if (activeOtp && activeOtp.expiresAt > now) {
+    await executor
+      .update(orderDeliveryOtpsTable)
+      .set({ executiveId })
+      .where(eq(orderDeliveryOtpsTable.id, activeOtp.id));
+    return;
+  }
+  if (activeOtp) {
+    await executor
+      .update(orderDeliveryOtpsTable)
+      .set({ invalidatedAt: now })
+      .where(eq(orderDeliveryOtpsTable.id, activeOtp.id));
+  }
+  await createDeliveryOtp(executor, orderId, deliveryDate, executiveId);
 }
 
 function deliveryOtpEncryptionKey(): Buffer {
@@ -413,6 +477,7 @@ router.post(
         })
         .returning();
 
+      await createDeliveryOtp(tx, order.id, deliveryDate);
       await tx
         .insert(orderItemsTable)
         .values(
@@ -631,6 +696,7 @@ router.post(
           })
           .returning();
 
+        await createDeliveryOtp(tx, order.id, deliveryDate);
         await tx
           .insert(orderItemsTable)
           .values(itemsWithPrices.map((item) => ({ orderId: order.id, ...item })));
@@ -681,7 +747,7 @@ router.post(
   },
 );
 
-// GET /admin/orders/:id/delivery-code (admin-assisted verification for phone-only orders)
+// GET /admin/orders/:id/delivery-code (admin-only view for admin-created orders)
 router.get(
   "/admin/orders/:id/delivery-code",
   requireAuth,
@@ -702,12 +768,12 @@ router.get(
       .from(ordersTable)
       .where(eq(ordersTable.id, params.data.id))
       .limit(1);
-    if (!order || order.orderSource !== "admin" || order.customerId !== null) {
-      res.status(404).json({ error: "Phone-only delivery order not found" });
+    if (!order || order.orderSource !== "admin") {
+      res.status(404).json({ error: "Admin-created delivery order not found" });
       return;
     }
     res.setHeader("Cache-Control", "no-store");
-    if (order.status !== "out_for_delivery") {
+    if (order.status === "delivered" || order.status === "cancelled" || order.status === "rejected") {
       res.json(
         GetAdminManualOrderDeliveryCodeResponse.parse({
           code: null,
@@ -1061,7 +1127,7 @@ router.patch(
             .update(ordersTable)
             .set({
               executiveId: req.user!.userId,
-              status: "out_for_delivery",
+              status: "assigned",
             })
             .where(
               and(
@@ -1075,22 +1141,28 @@ router.patch(
             throw new Error("ASSIGNMENT_OFFER_CONFLICT");
           }
 
+          await ensureActiveDeliveryOtp(
+            tx,
+            order.id,
+            order.deliveryDate,
+            req.user!.userId,
+          );
           await recordStatusChange(
             tx,
             order.id,
             "confirmed",
-            "out_for_delivery",
+            "assigned",
             req.user!.userId,
-            `${executive?.name ?? "Delivery executive"} accepted the invitation; packed and out for delivery`,
+            `${executive?.name ?? "Delivery executive"} accepted the delivery invitation; trip not started`,
           );
           const customerRows = await persistNotifications(
             tx,
             order.customerId === null ? [] : [order.customerId],
             {
               orderId: order.id,
-              type: "out_for_delivery",
-              title: "Packed and out for delivery",
-              body: `Your order is packed and on its way with ${executive?.name ?? "your delivery executive"}.`,
+              type: "order_packed",
+              title: "Order packed",
+              body: `Your order is packed. ${executive?.name ?? "A delivery executive"} accepted the delivery and will start the trip soon.`,
               url: `/orders/${order.id}`,
               data: { orderId: order.id },
             },
@@ -1105,8 +1177,8 @@ router.patch(
             {
               orderId: order.id,
               type: "assignment_accepted",
-              title: "Executive accepted — out for delivery",
-              body: `${executive?.name ?? "A delivery executive"} accepted order #${order.id}. It is now packed and out for delivery.`,
+              title: "Executive accepted the order",
+              body: `${executive?.name ?? "A delivery executive"} accepted order #${order.id}. It is packed; the trip has not started.`,
               url: `/admin/orders/${order.id}`,
               data: {
                 orderId: order.id,
@@ -1271,7 +1343,7 @@ router.patch(
         currentOrder.status === "assigned" &&
         nextStatus === "out_for_delivery"
       ) {
-        transitionNote = "Delivery person started the delivery";
+        transitionNote = "Delivery executive started the trip";
       } else {
         res.status(409).json({
           error:
@@ -1309,6 +1381,18 @@ router.patch(
         .returning({ id: ordersTable.id });
       if (!updatedOrder) return null;
 
+      if (
+        req.user!.role === "executive" &&
+        currentOrder.status === "assigned" &&
+        nextStatus === "out_for_delivery"
+      ) {
+        await ensureActiveDeliveryOtp(
+          tx,
+          currentOrder.id,
+          currentOrder.deliveryDate,
+          req.user!.userId,
+        );
+      }
       await recordStatusChange(
         tx,
         currentOrder.id,
@@ -1317,12 +1401,36 @@ router.patch(
         req.user!.userId,
         transitionNote,
       );
-      return persistNotifications(tx, currentOrder.customerId === null ? [] : [currentOrder.customerId], {
+      const customerRows = await persistNotifications(tx, currentOrder.customerId === null ? [] : [currentOrder.customerId], {
         orderId: currentOrder.id,
         ...notification,
         url: `/orders/${currentOrder.id}`,
         data: { orderId: currentOrder.id },
       });
+      if (
+        req.user!.role === "executive" &&
+        currentOrder.status === "assigned" &&
+        nextStatus === "out_for_delivery"
+      ) {
+        const admins = await tx
+          .select({ id: usersTable.id })
+          .from(usersTable)
+          .where(eq(usersTable.role, "admin"));
+        const adminRows = await persistNotifications(
+          tx,
+          admins.map((admin) => admin.id),
+          {
+            orderId: currentOrder.id,
+            type: "trip_started",
+            title: "Executive started the trip",
+            body: `The delivery executive started the trip for order #${currentOrder.id} (${currentOrder.customerNameSnapshot ?? currentOrder.deliveryPhone}).`,
+            url: `/admin/orders/${currentOrder.id}`,
+            data: { orderId: currentOrder.id, executiveId: req.user!.userId },
+          },
+        );
+        return [...customerRows, ...adminRows];
+      }
+      return customerRows;
     });
     if (!notificationRows) {
       res.status(409).json({ error: "This order has already changed" });
@@ -1629,7 +1737,11 @@ router.get(
     }
     res.setHeader("Cache-Control", "no-store");
 
-    if (order.status !== "out_for_delivery") {
+    if (
+      order.status === "delivered" ||
+      order.status === "cancelled" ||
+      order.status === "rejected"
+    ) {
       res.json(GetCustomerDeliveryCodeResponse.parse({ code: null, expiresAt: null }));
       return;
     }
