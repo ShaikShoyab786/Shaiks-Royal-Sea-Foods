@@ -18,7 +18,7 @@ export interface AdminOrderInput {
      * @maxLength 254
      * @pattern ^[^\s@]+@[^\s@]+\.[^\s@]+$
      */
-  customerEmail: string;
+  customerEmail?: string;
   /**
      * @minLength 10
      * @maxLength 16

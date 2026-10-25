@@ -13,6 +13,8 @@ import {
   useListOrderAssignmentOffers,
   getListOrderAssignmentOffersQueryKey,
   useCancelOrder,
+  useGetAdminManualOrderDeliveryCode,
+  getGetAdminManualOrderDeliveryCodeQueryKey,
   OrderStatusUpdateStatus
 } from '@workspace/api-client-react';
 import { useQueryClient } from '@tanstack/react-query';
@@ -49,7 +51,15 @@ export default function AdminOrderDetailPage() {
   const [customReason, setCustomReason] = useState('');
   
   const { data: order, isLoading } = useGetOrder(orderId, {
-    query: { enabled: !!orderId, queryKey: ['getOrder', orderId] }
+    query: { enabled: !!orderId, queryKey: ['getOrder', orderId], refetchInterval: 5000 }
+  });
+  const isPhoneOnlyOrder = order?.orderSource === 'admin' && order.customerId === null;
+  const { data: deliveryCode } = useGetAdminManualOrderDeliveryCode(orderId, {
+    query: {
+      queryKey: getGetAdminManualOrderDeliveryCodeQueryKey(orderId),
+      enabled: Boolean(orderId && isPhoneOnlyOrder && order?.status === 'out_for_delivery'),
+      refetchInterval: 5000,
+    },
   });
   
   const { data: executives } = useListExecutives();
@@ -214,6 +224,48 @@ export default function AdminOrderDetailPage() {
                 </div>
               </CardContent>
             </Card>
+
+            {isPhoneOnlyOrder && order.status === 'out_for_delivery' && (
+              <Card className="border-primary/30 bg-card">
+                <CardHeader className="border-b border-border/50 bg-primary/5 pb-4">
+                  <CardTitle className="font-serif text-lg flex items-center gap-2">
+                    <CheckCircle2 className="h-5 w-5 text-primary" /> Phone-order delivery code
+                  </CardTitle>
+                </CardHeader>
+                <CardContent className="space-y-3 p-5">
+                  <p className="text-sm text-muted-foreground">
+                    When the executive reaches this customer, the code requested for <strong>Order #{order.id}</strong> appears here. Relay it to the customer—not directly to the executive—so the customer can tell the code to them.
+                  </p>
+                  {!deliveryCode?.code && !deliveryCode?.verified ? (
+                    <div className="rounded-lg border border-border bg-secondary/20 p-3 text-sm text-muted-foreground">
+                      Waiting for the assigned executive to request the code at the door.
+                    </div>
+                  ) : deliveryCode?.verified ? (
+                    <div className="rounded-lg border border-green-500/30 bg-green-500/5 p-3">
+                      <p className="font-semibold text-green-500">Customer code verified</p>
+                      <p className="mt-1 text-sm text-muted-foreground">
+                        The executive can now collect COD payment and confirm delivery.
+                      </p>
+                    </div>
+                  ) : (
+                    <div className="rounded-lg border border-primary/30 bg-primary/5 p-4 text-center">
+                      <p className="text-xs uppercase tracking-wider text-muted-foreground">Share with customer for Order #{order.id}</p>
+                      <p data-testid="admin-phone-order-delivery-code" className="my-2 font-mono text-4xl font-bold tracking-[0.35em] text-primary">
+                        {deliveryCode?.code}
+                      </p>
+                      {deliveryCode?.expiresAt && (
+                        <p className="text-xs text-muted-foreground">
+                          Expires {format(new Date(deliveryCode.expiresAt), 'hh:mm a')}
+                        </p>
+                      )}
+                      <p className="mt-3 text-xs text-muted-foreground">
+                        Customer: {order.customerName} · {order.customerPhone}
+                      </p>
+                    </div>
+                  )}
+                </CardContent>
+              </Card>
+            )}
 
             <Card className="bg-card border-border/50">
               <CardHeader className="border-b border-border/50 pb-4">

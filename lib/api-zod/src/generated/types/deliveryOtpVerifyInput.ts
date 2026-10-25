@@ -8,6 +8,6 @@
 
 export interface DeliveryOtpVerifyInput {
   /** @pattern ^[0-9]{6}$ */
-  code: string;
+  code?: string;
   cashReceived: boolean;
 }

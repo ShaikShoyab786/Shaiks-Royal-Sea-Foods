@@ -48,6 +48,7 @@ import {
   RequestDeliveryOtpResponse,
   GetCustomerDeliveryCodeParams,
   GetCustomerDeliveryCodeResponse,
+  GetAdminManualOrderDeliveryCodeResponse,
   VerifyDeliveryOtpParams,
   VerifyDeliveryOtpBody,
   VerifyDeliveryOtpResponse,
@@ -466,7 +467,7 @@ router.post(
 
     const input = parsed.data;
     const customerName = input.customerName.trim();
-    const customerEmail = input.customerEmail.trim().toLowerCase();
+    const customerEmail = input.customerEmail?.trim().toLowerCase() ?? "";
     const deliveryPhone = normalizeIndianPhone(input.mobileNumber);
     if (!customerName) {
       res.status(400).json({ error: "Enter the customer's name" });
@@ -499,39 +500,45 @@ router.post(
 
     try {
       const { order, notificationRows } = await db.transaction(async (tx) => {
-        const [existingCustomer] = await tx
-          .select()
-          .from(usersTable)
-          .where(eq(usersTable.email, customerEmail))
-          .limit(1);
+        const [existingCustomer] = customerEmail
+          ? await tx
+              .select()
+              .from(usersTable)
+              .where(eq(usersTable.email, customerEmail))
+              .limit(1)
+          : [];
 
-        if (existingCustomer && existingCustomer.role !== "customer") {
+        if (customerEmail && existingCustomer && existingCustomer.role !== "customer") {
           throw new AdminOrderInputError(
             "That email belongs to a different portal. Use the customer's own account email.",
             409,
           );
         }
-        if (existingCustomer && existingCustomer.isActive !== "true") {
+        if (customerEmail && existingCustomer && existingCustomer.isActive !== "true") {
           throw new AdminOrderInputError(
             "That customer account is inactive. Reactivate it before creating an order.",
             409,
           );
         }
 
-        const [phoneOwner] = await tx
-          .select({ id: usersTable.id })
-          .from(usersTable)
-          .where(eq(usersTable.phone, deliveryPhone))
-          .limit(1);
-        if (phoneOwner && phoneOwner.id !== existingCustomer?.id) {
+        const [phoneOwner] = customerEmail
+          ? await tx
+              .select({ id: usersTable.id })
+              .from(usersTable)
+              .where(eq(usersTable.phone, deliveryPhone))
+              .limit(1)
+          : [];
+        if (customerEmail && phoneOwner && phoneOwner.id !== existingCustomer?.id) {
           throw new AdminOrderInputError(
             "That phone number is linked to another account. Use the email registered to that customer.",
             409,
           );
         }
 
-        let customerId: number;
-        if (existingCustomer) {
+        let customerId: number | null = null;
+        if (!customerEmail) {
+          customerId = null;
+        } else if (existingCustomer) {
           customerId = existingCustomer.id;
           if (!existingCustomer.phone) {
             await tx
@@ -642,7 +649,7 @@ router.post(
           .where(eq(usersTable.role, "admin"));
         const notificationRows = await persistNotifications(
           tx,
-          [...admins.map((admin) => admin.id), customerId],
+          [...admins.map((admin) => admin.id), ...(customerId === null ? [] : [customerId])],
           {
             orderId: order.id,
             type: "order_placed",
@@ -670,6 +677,91 @@ router.post(
         return;
       }
       throw error;
+    }
+  },
+);
+
+// GET /admin/orders/:id/delivery-code (admin-assisted verification for phone-only orders)
+router.get(
+  "/admin/orders/:id/delivery-code",
+  requireAuth,
+  requireRole("admin"),
+  async (req, res): Promise<void> => {
+    const params = GetOrderParams.safeParse(req.params);
+    if (!params.success) {
+      res.status(400).json({ error: params.error.message });
+      return;
+    }
+    const [order] = await db
+      .select({
+        id: ordersTable.id,
+        customerId: ordersTable.customerId,
+        orderSource: ordersTable.orderSource,
+        status: ordersTable.status,
+      })
+      .from(ordersTable)
+      .where(eq(ordersTable.id, params.data.id))
+      .limit(1);
+    if (!order || order.orderSource !== "admin" || order.customerId !== null) {
+      res.status(404).json({ error: "Phone-only delivery order not found" });
+      return;
+    }
+    res.setHeader("Cache-Control", "no-store");
+    if (order.status !== "out_for_delivery") {
+      res.json(
+        GetAdminManualOrderDeliveryCodeResponse.parse({
+          code: null,
+          expiresAt: null,
+          verified: false,
+        }),
+      );
+      return;
+    }
+
+    const now = new Date();
+    const [activeOtp] = await db
+      .select({
+        codeCiphertext: orderDeliveryOtpsTable.codeCiphertext,
+        expiresAt: orderDeliveryOtpsTable.expiresAt,
+        verifiedAt: orderDeliveryOtpsTable.verifiedAt,
+      })
+      .from(orderDeliveryOtpsTable)
+      .where(
+        and(
+          eq(orderDeliveryOtpsTable.orderId, order.id),
+          isNull(orderDeliveryOtpsTable.consumedAt),
+          isNull(orderDeliveryOtpsTable.invalidatedAt),
+          gte(orderDeliveryOtpsTable.expiresAt, now),
+        ),
+      )
+      .orderBy(desc(orderDeliveryOtpsTable.createdAt))
+      .limit(1);
+    if (!activeOtp?.codeCiphertext) {
+      res.json(
+        GetAdminManualOrderDeliveryCodeResponse.parse({
+          code: null,
+          expiresAt: null,
+          verified: false,
+        }),
+      );
+      return;
+    }
+    try {
+      res.json(
+        GetAdminManualOrderDeliveryCodeResponse.parse({
+          code: activeOtp.verifiedAt
+            ? null
+            : decryptDeliveryOtp(activeOtp.codeCiphertext),
+          expiresAt: activeOtp.expiresAt,
+          verified: Boolean(activeOtp.verifiedAt),
+        }),
+      );
+    } catch (error) {
+      req.log.error(
+        { err: error, orderId: order.id },
+        "Could not decrypt active admin-assisted delivery code",
+      );
+      res.status(500).json({ error: "Could not load the delivery code" });
     }
   },
 );
@@ -993,7 +1085,7 @@ router.patch(
           );
           const customerRows = await persistNotifications(
             tx,
-            [order.customerId],
+            order.customerId === null ? [] : [order.customerId],
             {
               orderId: order.id,
               type: "out_for_delivery",
@@ -1225,7 +1317,7 @@ router.patch(
         req.user!.userId,
         transitionNote,
       );
-      return persistNotifications(tx, [currentOrder.customerId], {
+      return persistNotifications(tx, currentOrder.customerId === null ? [] : [currentOrder.customerId], {
         orderId: currentOrder.id,
         ...notification,
         url: `/orders/${currentOrder.id}`,
@@ -1339,7 +1431,7 @@ router.patch(
       }
       const customerNotificationRows = await persistNotifications(
         tx,
-        [currentOrder.customerId],
+        currentOrder.customerId === null ? [] : [currentOrder.customerId],
         {
           orderId: currentOrder.id,
           type: "cancelled",
@@ -1480,26 +1572,30 @@ router.post(
       return;
     }
 
-    try {
-      const notificationRows = await persistNotifications(db, [order.customerId], {
-        orderId: order.id,
-        type: "delivery_code_ready",
-        title: "Your delivery code is ready",
-        body: `Open order #${order.id} in the customer app to view your code.`,
-        url: `/orders/${order.id}`,
-        data: { orderId: order.id },
-      });
-      await deliverPushNotifications(notificationRows);
-    } catch (error) {
-      req.log.warn(
-        { err: error, orderId: order.id },
-        "Could not notify the customer that their in-app delivery code is ready",
-      );
+    if (order.customerId !== null) {
+      try {
+        const notificationRows = await persistNotifications(db, [order.customerId], {
+          orderId: order.id,
+          type: "delivery_code_ready",
+          title: "Your delivery code is ready",
+          body: `Open order #${order.id} in the customer app to view your code.`,
+          url: `/orders/${order.id}`,
+          data: { orderId: order.id },
+        });
+        await deliverPushNotifications(notificationRows);
+      } catch (error) {
+        req.log.warn(
+          { err: error, orderId: order.id },
+          "Could not notify the customer that their in-app delivery code is ready",
+        );
+      }
     }
 
     res.json(
       RequestDeliveryOtpResponse.parse({
-        message: "Delivery code is available in the customer's app",
+        message: order.customerId === null
+          ? "Call the admin to coordinate the customer delivery code"
+          : "Delivery code is available in the customer's app",
         expiresIn: DELIVERY_OTP_EXPIRY_SECONDS,
       }),
     );
@@ -1531,6 +1627,7 @@ router.get(
       res.status(404).json({ error: "Order not found" });
       return;
     }
+    res.setHeader("Cache-Control", "no-store");
 
     if (order.status !== "out_for_delivery") {
       res.json(GetCustomerDeliveryCodeResponse.parse({ code: null, expiresAt: null }));
@@ -1542,6 +1639,7 @@ router.get(
       .select({
         codeCiphertext: orderDeliveryOtpsTable.codeCiphertext,
         expiresAt: orderDeliveryOtpsTable.expiresAt,
+        verifiedAt: orderDeliveryOtpsTable.verifiedAt,
       })
       .from(orderDeliveryOtpsTable)
       .where(
@@ -1555,7 +1653,7 @@ router.get(
       .orderBy(desc(orderDeliveryOtpsTable.createdAt))
       .limit(1);
 
-    if (!activeOtp?.codeCiphertext) {
+    if (!activeOtp?.codeCiphertext || activeOtp.verifiedAt) {
       res.json(GetCustomerDeliveryCodeResponse.parse({ code: null, expiresAt: null }));
       return;
     }
@@ -1610,12 +1708,6 @@ router.post(
       res.status(409).json({ error: "This order is not awaiting delivery verification" });
       return;
     }
-    if (order.paymentMethod === "cod" && !parsed.data.cashReceived) {
-      res.status(400).json({
-        error: "Confirm that the cash payment was received before completing delivery",
-      });
-      return;
-    }
     if (order.paymentMethod !== "cod" && parsed.data.cashReceived) {
       res.status(400).json({
         error: "Cash received can only be confirmed for cash-on-delivery orders",
@@ -1637,6 +1729,8 @@ router.post(
       )
       .orderBy(desc(orderDeliveryOtpsTable.createdAt))
       .limit(1);
+    const needsCodeVerification =
+      order.paymentMethod !== "cod" || !parsed.data.cashReceived;
     if (
       !activeOtp ||
       activeOtp.expiresAt <= now ||
@@ -1645,11 +1739,22 @@ router.post(
       res.status(401).json({ error: "Delivery code is invalid or expired" });
       return;
     }
+    if (order.paymentMethod === "cod" && parsed.data.cashReceived && !activeOtp.verifiedAt) {
+      res.status(409).json({
+        error: "Verify the customer code before collecting COD payment",
+      });
+      return;
+    }
+    if (needsCodeVerification && !/^\d{6}$/.test(parsed.data.code ?? "")) {
+      res.status(400).json({ error: "Enter the six-digit customer delivery code" });
+      return;
+    }
     if (
+      needsCodeVerification &&
       !deliveryOtpMatches(
         order.id,
         req.user!.userId,
-        parsed.data.code,
+        parsed.data.code!,
         activeOtp.codeHash,
       )
     ) {
@@ -1668,6 +1773,30 @@ router.post(
       return;
     }
 
+    if (order.paymentMethod === "cod" && !parsed.data.cashReceived) {
+      const [verifiedOtp] = await db
+        .update(orderDeliveryOtpsTable)
+        .set({ verifiedAt: activeOtp.verifiedAt ?? now })
+        .where(
+          and(
+            eq(orderDeliveryOtpsTable.id, activeOtp.id),
+            isNull(orderDeliveryOtpsTable.consumedAt),
+            isNull(orderDeliveryOtpsTable.invalidatedAt),
+            gte(orderDeliveryOtpsTable.expiresAt, now),
+            sql`${orderDeliveryOtpsTable.attemptCount} < ${DELIVERY_OTP_MAX_ATTEMPTS}`,
+          ),
+        )
+        .returning({ id: orderDeliveryOtpsTable.id });
+      if (!verifiedOtp) {
+        res.status(409).json({
+          error: "The code expired before it could be verified. Request a new code.",
+        });
+        return;
+      }
+      const updatedOrder = await buildOrderResponse(order.id);
+      res.json(VerifyDeliveryOtpResponse.parse(updatedOrder));
+      return;
+    }
     let notificationRows:
       | Awaited<ReturnType<typeof persistNotifications>>
       | null = null;
@@ -1720,7 +1849,7 @@ router.post(
             ? "Customer delivery code verified; cash received and delivery completed"
             : "Customer delivery code verified; delivery completed",
         );
-        return persistNotifications(tx, [order.customerId], {
+        return persistNotifications(tx, order.customerId === null ? [] : [order.customerId], {
           orderId: order.id,
           type: "delivered",
           title: "Order delivered",

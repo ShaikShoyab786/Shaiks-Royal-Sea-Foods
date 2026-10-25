@@ -25,10 +25,11 @@ Customer and field-executive login uses verified email OTP through SendGrid whil
 
 ## Order workflow
 - Orders stay pending until admin confirmation; executive acceptance assigns the order and moves it directly to packed/out for delivery. Executive rejection is visible only to admins and leaves the order confirmed for another offer; admin rejection uses a customer-visible reason.
-- Delivery completion requires a separate expiring code requested by the assigned executive and shown only in the authenticated customer’s order page; do not send it by email or include it in push notifications. For COD, cash receipt is confirmed in the same delivery verification; customer login/registration OTP remains email-based.
-- Admin-created delivery orders create or link a customer account by email; never match accounts using phone alone. Orders without an email are revenue-only manual sales, not customer accounts, delivery orders, or executive assignments.
-- **Why:** The user changed delivery verification to an in-app code, keeps email OTP for sign-in, and explicitly separated no-email revenue entries from registered customers and deliveries.
-- **How to apply:** Do not add an admin packed/assigned step or cancel an order when an executive declines. Keep executive route directions starting from their device location while delivery fees remain calculated from the hub.
+- Registered customers receive a delivery code in their signed-in order page. For admin-created phone orders without an account/email, the assigned executive requests a separate expiring code per order at the doorstep; admins see it on that order’s admin detail page and relay it to the customer. The customer tells it to the executive.
+- For COD, the executive must verify the customer’s code before the app allows cash confirmation and delivery completion. Each order is verified independently, including multiple orders for one customer/address. Customer login/registration OTP remains email-based.
+- Admin-created delivery orders may omit email and must not create or link an account by phone alone. Revenue-only manual sales remain separate records without delivery or executive workflow.
+- **Why:** The user needs phone-only customers to complete tracked deliveries without registration while keeping order-specific delivery verification and cash collection auditable.
+- **How to apply:** Keep roles restricted (admin can view phone-only delivery codes; the assigned executive can verify them), and keep unregistered phone orders distinct from revenue-only manual sales. Do not add an admin packed/assigned step or cancel an order when an executive declines. Keep executive route directions starting from their device location while delivery fees remain calculated from the hub.
 
 ## Key Decisions
 - `deliveryDate` is `zod.coerce.date()` in generated schema — must convert to `YYYY-MM-DD` string before DB insert in orders route

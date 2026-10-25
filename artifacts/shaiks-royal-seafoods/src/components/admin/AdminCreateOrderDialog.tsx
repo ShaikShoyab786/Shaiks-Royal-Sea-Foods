@@ -22,7 +22,10 @@ const orderItemSchema = z.object({
 });
 const schema = z.object({
   customerName: z.string().trim().min(2).max(160),
-  customerEmail: z.string().trim().email().max(254),
+  customerEmail: z.string().trim().max(254).refine(
+    (email) => !email || /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email),
+    'Enter a valid email address',
+  ).optional(),
   mobileNumber: z.string().trim().regex(/^\+?[1-9]\d{9,14}$/, 'Enter a valid mobile number'),
   deliveryDate: z.string().min(1, 'Choose a delivery date'),
   timeslotId: z.coerce.number().int().positive('Choose a delivery slot'),
@@ -102,7 +105,7 @@ export function AdminCreateOrderDialog() {
     if (items.some((item) => item === null)) return;
     const data: AdminOrderInput = {
       customerName: values.customerName.trim(),
-      customerEmail: values.customerEmail.trim(),
+      customerEmail: values.customerEmail?.trim() || undefined,
       mobileNumber: values.mobileNumber.trim(),
       timeslotId: Number(values.timeslotId),
       deliveryDate: values.deliveryDate,
@@ -142,7 +145,7 @@ export function AdminCreateOrderDialog() {
       <DialogContent className="max-h-[92dvh] overflow-y-auto border-border bg-card sm:max-w-3xl">
         <DialogHeader>
           <DialogTitle className="font-serif text-2xl">Create a delivery order</DialogTitle>
-          <p className="text-sm text-muted-foreground">Use the customer’s registered email. Sign-in remains their usual email OTP flow; no OTP is requested here.</p>
+          <p className="text-sm text-muted-foreground">Email is optional. Without it, this is a phone-only delivery order and the admin will relay its delivery code at the door.</p>
         </DialogHeader>
         {(productsQuery.isLoading || timeslotsQuery.isLoading) ? (
           <div className="space-y-3 py-5" aria-label="Loading order options">
@@ -166,7 +169,7 @@ export function AdminCreateOrderDialog() {
                   <FormItem><FormLabel>Customer name</FormLabel><FormControl><Input data-testid="admin-order-customer-name" autoComplete="name" {...field} /></FormControl><FormMessage /></FormItem>
                 )} />
                 <FormField control={form.control} name="customerEmail" render={({ field }) => (
-                  <FormItem><FormLabel>Customer email</FormLabel><FormControl><Input data-testid="admin-order-customer-email" type="email" autoComplete="email" {...field} /></FormControl><FormMessage /></FormItem>
+                  <FormItem><FormLabel>Customer email (optional)</FormLabel><FormControl><Input data-testid="admin-order-customer-email" type="email" autoComplete="email" {...field} /></FormControl><FormMessage /></FormItem>
                 )} />
                 <FormField control={form.control} name="mobileNumber" render={({ field }) => (
                   <FormItem><FormLabel>Mobile number</FormLabel><FormControl><Input data-testid="admin-order-mobile" type="tel" autoComplete="tel" placeholder="+91…" {...field} /></FormControl><FormMessage /></FormItem>

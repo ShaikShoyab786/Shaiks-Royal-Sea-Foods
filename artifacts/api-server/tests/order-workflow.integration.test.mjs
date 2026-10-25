@@ -37,6 +37,7 @@ test("order workflow accepts only valid role-owned transitions and records match
   let timeslotId;
   let adminCreatedOrderId;
   let adminCreatedCustomerId;
+  const phoneOnlyOrderIds = [];
   let manualSaleId;
   let notificationFailureOrderId;
   let notificationFailureTriggerInstalled = false;
@@ -728,22 +729,31 @@ test("order workflow accepts only valid role-owned transitions and records match
       "executiveB",
       "POST",
       `/orders/${orderId}/verify-delivery`,
-      { code: "000000", cashReceived: true },
+      { code: deliveryCode === "000000" ? "000001" : "000000", cashReceived: false },
     );
     assert.equal(wrongDeliveryCode.status, 401);
-    const missingCashConfirmation = await request(
+    const verifiedBeforeCash = await request(
       "executiveB",
       "POST",
       `/orders/${orderId}/verify-delivery`,
       { code: deliveryCode, cashReceived: false },
     );
-    assert.equal(missingCashConfirmation.status, 400);
+    assert.equal(verifiedBeforeCash.status, 200, JSON.stringify(verifiedBeforeCash.body));
+    assert.equal(verifiedBeforeCash.body.status, "out_for_delivery");
+    assert.equal(verifiedBeforeCash.body.deliveryCodeVerified, true);
+    const customerCodeAfterVerification = await request(
+      "customer",
+      "GET",
+      `/orders/${orderId}/delivery-code`,
+    );
+    assert.equal(customerCodeAfterVerification.status, 200);
+    assert.equal(customerCodeAfterVerification.body.code, null);
 
     const delivered = await request(
       "executiveB",
       "POST",
       `/orders/${orderId}/verify-delivery`,
-      { code: deliveryCode, cashReceived: true },
+      { cashReceived: true },
     );
     assert.equal(delivered.status, 200, JSON.stringify(delivered.body));
     assert.equal(delivered.body.status, "delivered");
@@ -762,7 +772,7 @@ test("order workflow accepts only valid role-owned transitions and records match
       { userId: userIds.customer, type: "delivered" },
     ];
     const storedOtp = await database.query(
-      `SELECT attempt_count AS "attemptCount", consumed_at AS "consumedAt"
+      `SELECT attempt_count AS "attemptCount", consumed_at AS "consumedAt", verified_at AS "verifiedAt"
        FROM order_delivery_otps
        WHERE order_id = $1
        ORDER BY created_at DESC
@@ -771,12 +781,160 @@ test("order workflow accepts only valid role-owned transitions and records match
     );
     assert.equal(storedOtp.rows[0].attemptCount, 1);
     assert.ok(storedOtp.rows[0].consumedAt);
+    assert.ok(storedOtp.rows[0].verifiedAt);
     assert.deepEqual(await history(orderId), expectedHistory);
     await assertNoWorkflowWrites(
       orderId,
       expectedHistory,
       expectedNotifications,
     );
+
+    async function createPhoneOnlyOrder(label, mobileNumber) {
+      const created = await request("admin", "POST", "/admin/orders", {
+        customerName: label,
+        mobileNumber,
+        timeslotId,
+        deliveryDate: "2030-01-15",
+        deliveryAddress: "22 Lake View Road, Vijayawada",
+        latitude: 16.5193,
+        longitude: 80.6212,
+        paymentMethod: "cod",
+        items: [{ productId, weightKg: 1, packOptionId: "test-pack", quantity: 1 }],
+      });
+      assert.equal(created.status, 201, JSON.stringify(created.body));
+      assert.equal(created.body.customerId, null);
+      assert.equal(created.body.orderSource, "admin");
+      assert.equal(created.body.customerPhone, mobileNumber);
+      phoneOnlyOrderIds.push(created.body.id);
+      return created.body;
+    }
+
+    const phoneOrderOne = await createPhoneOnlyOrder(
+      `Phone-only customer one ${fixtureKey}`,
+      "919876543221",
+    );
+    const phoneOrderTwo = await createPhoneOnlyOrder(
+      `Phone-only customer two ${fixtureKey}`,
+      "919876543222",
+    );
+    const phoneAccounts = await database.query(
+      "SELECT count(*)::int AS count FROM users WHERE phone = ANY($1::text[])",
+      [["919876543221", "919876543222"]],
+    );
+    assert.equal(phoneAccounts.rows[0].count, 0, "phone-only orders must not create customer accounts");
+    const adminCannotReadRegisteredOrderCode = await request(
+      "admin",
+      "GET",
+      `/admin/orders/${orderId}/delivery-code`,
+    );
+    assert.equal(adminCannotReadRegisteredOrderCode.status, 404);
+    const customerCannotReadPhoneOnlyCode = await request(
+      "customer",
+      "GET",
+      `/orders/${phoneOrderOne.id}/delivery-code`,
+    );
+    assert.equal(customerCannotReadPhoneOnlyCode.status, 404);
+
+    for (const phoneOrder of [phoneOrderOne, phoneOrderTwo]) {
+      const confirmedPhoneOrder = await request(
+        "admin",
+        "PATCH",
+        `/orders/${phoneOrder.id}/status`,
+        { status: "confirmed" },
+      );
+      assert.equal(confirmedPhoneOrder.status, 200);
+      const phoneOffer = await request(
+        "admin",
+        "POST",
+        `/orders/${phoneOrder.id}/assignment-offers`,
+        { executiveId: userIds.executiveA },
+      );
+      assert.equal(phoneOffer.status, 201, JSON.stringify(phoneOffer.body));
+      const acceptedPhoneOffer = await request(
+        "executiveA",
+        "PATCH",
+        `/orders/${phoneOrder.id}/assignment-offers/${phoneOffer.body.id}/respond`,
+        { response: "accept" },
+      );
+      assert.equal(acceptedPhoneOffer.status, 200);
+      assert.equal(acceptedPhoneOffer.body.status, "accepted");
+      const assignedPhoneOrder = await request(
+        "executiveA",
+        "GET",
+        `/orders/${phoneOrder.id}`,
+      );
+      assert.equal(assignedPhoneOrder.status, 200);
+      assert.equal(assignedPhoneOrder.body.customerId, null);
+      const requestedPhoneCode = await request(
+        "executiveA",
+        "POST",
+        `/orders/${phoneOrder.id}/delivery-otp`,
+      );
+      assert.equal(requestedPhoneCode.status, 200);
+      assert.match(requestedPhoneCode.body.message, /admin/i);
+    }
+
+    const phoneCodeOne = await request(
+      "admin",
+      "GET",
+      `/admin/orders/${phoneOrderOne.id}/delivery-code`,
+    );
+    const phoneCodeTwo = await request(
+      "admin",
+      "GET",
+      `/admin/orders/${phoneOrderTwo.id}/delivery-code`,
+    );
+    assert.equal(phoneCodeOne.status, 200);
+    assert.equal(phoneCodeTwo.status, 200);
+    assert.match(phoneCodeOne.body.code, /^\d{6}$/);
+    assert.match(phoneCodeTwo.body.code, /^\d{6}$/);
+    assert.notEqual(phoneCodeOne.body.verified, true);
+    const crossOrderCode = await request(
+      "executiveA",
+      "POST",
+      `/orders/${phoneOrderTwo.id}/verify-delivery`,
+      { code: phoneCodeOne.body.code, cashReceived: false },
+    );
+    assert.equal(crossOrderCode.status, 401, "a code for one phone order must not verify another order");
+    const cashBeforeCodeVerification = await request(
+      "executiveA",
+      "POST",
+      `/orders/${phoneOrderTwo.id}/verify-delivery`,
+      { cashReceived: true },
+    );
+    assert.equal(cashBeforeCodeVerification.status, 409);
+
+    for (const [phoneOrder, codeResult] of [
+      [phoneOrderTwo, phoneCodeTwo],
+      [phoneOrderOne, phoneCodeOne],
+    ]) {
+      const codeVerified = await request(
+        "executiveA",
+        "POST",
+        `/orders/${phoneOrder.id}/verify-delivery`,
+        { code: codeResult.body.code, cashReceived: false },
+      );
+      assert.equal(codeVerified.status, 200, JSON.stringify(codeVerified.body));
+      assert.equal(codeVerified.body.status, "out_for_delivery");
+      assert.equal(codeVerified.body.deliveryCodeVerified, true);
+      const adminCodeAfterVerification = await request(
+        "admin",
+        "GET",
+        `/admin/orders/${phoneOrder.id}/delivery-code`,
+      );
+      assert.equal(adminCodeAfterVerification.body.code, null);
+      assert.equal(adminCodeAfterVerification.body.verified, true);
+      const phoneDelivered = await request(
+        "executiveA",
+        "POST",
+        `/orders/${phoneOrder.id}/verify-delivery`,
+        { cashReceived: true },
+      );
+      assert.equal(phoneDelivered.status, 200, JSON.stringify(phoneDelivered.body));
+      assert.equal(phoneDelivered.body.status, "delivered");
+      assert.equal(phoneDelivered.body.cashCollected, true);
+      assert.equal(phoneDelivered.body.paymentStatus, "paid");
+    }
 
     const repeatedDelivered = await request(
       "executiveB",
@@ -1207,6 +1365,14 @@ test("order workflow accepts only valid role-owned transitions and records match
         await database.query("DELETE FROM orders WHERE id = $1", [
           adminCreatedOrderId,
         ]);
+      }
+      if (phoneOnlyOrderIds.length) {
+        await database.query("DELETE FROM notifications WHERE order_id = ANY($1::int[])", [phoneOnlyOrderIds]);
+        await database.query("DELETE FROM order_delivery_otps WHERE order_id = ANY($1::int[])", [phoneOnlyOrderIds]);
+        await database.query("DELETE FROM order_assignment_offers WHERE order_id = ANY($1::int[])", [phoneOnlyOrderIds]);
+        await database.query("DELETE FROM order_status_history WHERE order_id = ANY($1::int[])", [phoneOnlyOrderIds]);
+        await database.query("DELETE FROM order_items WHERE order_id = ANY($1::int[])", [phoneOnlyOrderIds]);
+        await database.query("DELETE FROM orders WHERE id = ANY($1::int[])", [phoneOnlyOrderIds]);
       }
       await database.query("DELETE FROM users WHERE id = ANY($1::int[])", [
         [...Object.values(userIds), adminCreatedCustomerId].filter(Boolean),

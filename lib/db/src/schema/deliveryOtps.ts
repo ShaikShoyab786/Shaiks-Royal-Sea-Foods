@@ -24,6 +24,7 @@ export const orderDeliveryOtpsTable = pgTable(
     codeHash: text("code_hash").notNull(),
     codeCiphertext: text("code_ciphertext"),
     attemptCount: integer("attempt_count").notNull().default(0),
+    verifiedAt: timestamp("verified_at", { withTimezone: true }),
     createdAt: timestamp("created_at", { withTimezone: true })
       .notNull()
       .defaultNow(),

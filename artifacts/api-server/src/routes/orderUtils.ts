@@ -1,12 +1,30 @@
-import { eq } from "drizzle-orm";
-import { db, ordersTable, orderItemsTable, productsTable, usersTable, timeslotsTable } from "@workspace/db";
+import { and, eq, gte, isNull } from "drizzle-orm";
+import { db, ordersTable, orderItemsTable, productsTable, usersTable, timeslotsTable, orderDeliveryOtpsTable } from "@workspace/db";
 
 export async function buildOrderResponse(orderId: number) {
   const [order] = await db.select().from(ordersTable).where(eq(ordersTable.id, orderId)).limit(1);
   if (!order) return null;
 
-  const [customer] = await db.select().from(usersTable).where(eq(usersTable.id, order.customerId)).limit(1);
+  const [customer] = order.customerId
+    ? await db.select().from(usersTable).where(eq(usersTable.id, order.customerId)).limit(1)
+    : [];
   const [slot] = await db.select().from(timeslotsTable).where(eq(timeslotsTable.id, order.timeslotId)).limit(1);
+  const [activeDeliveryCode] = order.status === "out_for_delivery"
+    ? await db
+        .select({
+          verifiedAt: orderDeliveryOtpsTable.verifiedAt,
+        })
+        .from(orderDeliveryOtpsTable)
+        .where(
+          and(
+            eq(orderDeliveryOtpsTable.orderId, order.id),
+            isNull(orderDeliveryOtpsTable.consumedAt),
+            isNull(orderDeliveryOtpsTable.invalidatedAt),
+            gte(orderDeliveryOtpsTable.expiresAt, new Date()),
+          ),
+        )
+        .limit(1)
+    : [];
 
   let executiveName: string | null = null;
   let executivePhone: string | null = null;
@@ -61,6 +79,8 @@ export async function buildOrderResponse(orderId: number) {
     executiveName,
     executivePhone,
     cashCollected: order.cashCollected,
+    deliveryCodeRequested: Boolean(activeDeliveryCode),
+    deliveryCodeVerified: Boolean(activeDeliveryCode?.verifiedAt),
     notes: order.notes ?? null,
     items,
     createdAt: order.createdAt.toISOString(),

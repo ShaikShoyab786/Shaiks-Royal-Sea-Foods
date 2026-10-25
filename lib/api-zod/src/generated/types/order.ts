@@ -13,7 +13,8 @@ import type { OrderStatus } from './orderStatus';
 
 export interface Order {
   id: number;
-  customerId: number;
+  /** @nullable */
+  customerId: number | null;
   customerName: string;
   customerPhone: string;
   orderSource: OrderOrderSource;
@@ -37,6 +38,8 @@ export interface Order {
   /** @nullable */
   executivePhone: string | null;
   cashCollected: boolean;
+  deliveryCodeRequested: boolean;
+  deliveryCodeVerified: boolean;
   items: OrderItem[];
   /** @nullable */
   notes?: string | null;

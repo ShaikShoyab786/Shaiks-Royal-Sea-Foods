@@ -9,7 +9,7 @@ export const orderSourceEnum = pgEnum("order_source", ["customer", "admin"]);
 
 export const ordersTable = pgTable("orders", {
   id: serial("id").primaryKey(),
-  customerId: integer("customer_id").notNull().references(() => usersTable.id),
+  customerId: integer("customer_id").references(() => usersTable.id),
   customerNameSnapshot: text("customer_name_snapshot"),
   orderSource: orderSourceEnum("order_source").notNull().default("customer"),
   executiveId: integer("executive_id").references(() => usersTable.id),

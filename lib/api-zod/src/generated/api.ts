@@ -396,7 +396,7 @@ export const ListOrdersQueryParams = zod.object({
 
 export const ListOrdersResponseItem = zod.object({
   "id": zod.number(),
-  "customerId": zod.number(),
+  "customerId": zod.number().nullable(),
   "customerName": zod.string(),
   "customerPhone": zod.string(),
   "orderSource": zod.enum(['customer', 'admin']),
@@ -417,6 +417,8 @@ export const ListOrdersResponseItem = zod.object({
   "executiveName": zod.string().nullable(),
   "executivePhone": zod.string().nullable(),
   "cashCollected": zod.boolean(),
+  "deliveryCodeRequested": zod.boolean(),
+  "deliveryCodeVerified": zod.boolean(),
   "items": zod.array(zod.object({
   "id": zod.number(),
   "productId": zod.number(),
@@ -462,7 +464,7 @@ export const CreateOrderBody = zod.object({
 
 export const CreateOrderResponse = zod.object({
   "id": zod.number(),
-  "customerId": zod.number(),
+  "customerId": zod.number().nullable(),
   "customerName": zod.string(),
   "customerPhone": zod.string(),
   "orderSource": zod.enum(['customer', 'admin']),
@@ -483,6 +485,8 @@ export const CreateOrderResponse = zod.object({
   "executiveName": zod.string().nullable(),
   "executivePhone": zod.string().nullable(),
   "cashCollected": zod.boolean(),
+  "deliveryCodeRequested": zod.boolean(),
+  "deliveryCodeVerified": zod.boolean(),
   "items": zod.array(zod.object({
   "id": zod.number(),
   "productId": zod.number(),
@@ -529,7 +533,7 @@ export const createAdminOrderBodyNotesMax = 1000;
 
 export const CreateAdminOrderBody = zod.object({
   "customerName": zod.string().min(createAdminOrderBodyCustomerNameMin).max(createAdminOrderBodyCustomerNameMax),
-  "customerEmail": zod.string().max(createAdminOrderBodyCustomerEmailMax).regex(createAdminOrderBodyCustomerEmailRegExp),
+  "customerEmail": zod.string().max(createAdminOrderBodyCustomerEmailMax).regex(createAdminOrderBodyCustomerEmailRegExp).optional(),
   "mobileNumber": zod.string().min(createAdminOrderBodyMobileNumberMin).max(createAdminOrderBodyMobileNumberMax),
   "timeslotId": zod.number(),
   "deliveryDate": zod.coerce.date(),
@@ -548,7 +552,7 @@ export const CreateAdminOrderBody = zod.object({
 
 export const CreateAdminOrderResponse = zod.object({
   "id": zod.number(),
-  "customerId": zod.number(),
+  "customerId": zod.number().nullable(),
   "customerName": zod.string(),
   "customerPhone": zod.string(),
   "orderSource": zod.enum(['customer', 'admin']),
@@ -569,6 +573,8 @@ export const CreateAdminOrderResponse = zod.object({
   "executiveName": zod.string().nullable(),
   "executivePhone": zod.string().nullable(),
   "cashCollected": zod.boolean(),
+  "deliveryCodeRequested": zod.boolean(),
+  "deliveryCodeVerified": zod.boolean(),
   "items": zod.array(zod.object({
   "id": zod.number(),
   "productId": zod.number(),
@@ -582,6 +588,20 @@ export const CreateAdminOrderResponse = zod.object({
 })),
   "notes": zod.string().nullish(),
   "createdAt": zod.coerce.date()
+})
+
+
+/**
+ * @summary Get the active delivery code for an unregistered admin phone order
+ */
+export const GetAdminManualOrderDeliveryCodeParams = zod.object({
+  "id": zod.coerce.number()
+})
+
+export const GetAdminManualOrderDeliveryCodeResponse = zod.object({
+  "code": zod.string().nullable(),
+  "expiresAt": zod.coerce.date().nullable(),
+  "verified": zod.boolean()
 })
 
 
@@ -671,7 +691,7 @@ export const GetOrderParams = zod.object({
 
 export const GetOrderResponse = zod.object({
   "id": zod.number(),
-  "customerId": zod.number(),
+  "customerId": zod.number().nullable(),
   "customerName": zod.string(),
   "customerPhone": zod.string(),
   "orderSource": zod.enum(['customer', 'admin']),
@@ -692,6 +712,8 @@ export const GetOrderResponse = zod.object({
   "executiveName": zod.string().nullable(),
   "executivePhone": zod.string().nullable(),
   "cashCollected": zod.boolean(),
+  "deliveryCodeRequested": zod.boolean(),
+  "deliveryCodeVerified": zod.boolean(),
   "items": zod.array(zod.object({
   "id": zod.number(),
   "productId": zod.number(),
@@ -721,7 +743,7 @@ export const AssignOrderBody = zod.object({
 
 export const AssignOrderResponse = zod.object({
   "id": zod.number(),
-  "customerId": zod.number(),
+  "customerId": zod.number().nullable(),
   "customerName": zod.string(),
   "customerPhone": zod.string(),
   "orderSource": zod.enum(['customer', 'admin']),
@@ -742,6 +764,8 @@ export const AssignOrderResponse = zod.object({
   "executiveName": zod.string().nullable(),
   "executivePhone": zod.string().nullable(),
   "cashCollected": zod.boolean(),
+  "deliveryCodeRequested": zod.boolean(),
+  "deliveryCodeVerified": zod.boolean(),
   "items": zod.array(zod.object({
   "id": zod.number(),
   "productId": zod.number(),
@@ -771,7 +795,7 @@ export const UpdateOrderStatusBody = zod.object({
 
 export const UpdateOrderStatusResponse = zod.object({
   "id": zod.number(),
-  "customerId": zod.number(),
+  "customerId": zod.number().nullable(),
   "customerName": zod.string(),
   "customerPhone": zod.string(),
   "orderSource": zod.enum(['customer', 'admin']),
@@ -792,6 +816,8 @@ export const UpdateOrderStatusResponse = zod.object({
   "executiveName": zod.string().nullable(),
   "executivePhone": zod.string().nullable(),
   "cashCollected": zod.boolean(),
+  "deliveryCodeRequested": zod.boolean(),
+  "deliveryCodeVerified": zod.boolean(),
   "items": zod.array(zod.object({
   "id": zod.number(),
   "productId": zod.number(),
@@ -921,7 +947,7 @@ export const CancelOrderBody = zod.object({
 
 export const CancelOrderResponse = zod.object({
   "id": zod.number(),
-  "customerId": zod.number(),
+  "customerId": zod.number().nullable(),
   "customerName": zod.string(),
   "customerPhone": zod.string(),
   "orderSource": zod.enum(['customer', 'admin']),
@@ -942,6 +968,8 @@ export const CancelOrderResponse = zod.object({
   "executiveName": zod.string().nullable(),
   "executivePhone": zod.string().nullable(),
   "cashCollected": zod.boolean(),
+  "deliveryCodeRequested": zod.boolean(),
+  "deliveryCodeVerified": zod.boolean(),
   "items": zod.array(zod.object({
   "id": zod.number(),
   "productId": zod.number(),
@@ -995,13 +1023,13 @@ export const verifyDeliveryOtpBodyCodeRegExp = new RegExp('^[0-9]{6}$');
 
 
 export const VerifyDeliveryOtpBody = zod.object({
-  "code": zod.string().regex(verifyDeliveryOtpBodyCodeRegExp),
+  "code": zod.string().regex(verifyDeliveryOtpBodyCodeRegExp).optional(),
   "cashReceived": zod.boolean()
 })
 
 export const VerifyDeliveryOtpResponse = zod.object({
   "id": zod.number(),
-  "customerId": zod.number(),
+  "customerId": zod.number().nullable(),
   "customerName": zod.string(),
   "customerPhone": zod.string(),
   "orderSource": zod.enum(['customer', 'admin']),
@@ -1022,6 +1050,8 @@ export const VerifyDeliveryOtpResponse = zod.object({
   "executiveName": zod.string().nullable(),
   "executivePhone": zod.string().nullable(),
   "cashCollected": zod.boolean(),
+  "deliveryCodeRequested": zod.boolean(),
+  "deliveryCodeVerified": zod.boolean(),
   "items": zod.array(zod.object({
   "id": zod.number(),
   "productId": zod.number(),
@@ -1047,7 +1077,7 @@ export const MarkCashCollectedParams = zod.object({
 
 export const MarkCashCollectedResponse = zod.object({
   "id": zod.number(),
-  "customerId": zod.number(),
+  "customerId": zod.number().nullable(),
   "customerName": zod.string(),
   "customerPhone": zod.string(),
   "orderSource": zod.enum(['customer', 'admin']),
@@ -1068,6 +1098,8 @@ export const MarkCashCollectedResponse = zod.object({
   "executiveName": zod.string().nullable(),
   "executivePhone": zod.string().nullable(),
   "cashCollected": zod.boolean(),
+  "deliveryCodeRequested": zod.boolean(),
+  "deliveryCodeVerified": zod.boolean(),
   "items": zod.array(zod.object({
   "id": zod.number(),
   "productId": zod.number(),
@@ -1151,7 +1183,7 @@ export const ListDeliveriesForExecutiveParams = zod.object({
 
 export const ListDeliveriesForExecutiveResponseItem = zod.object({
   "id": zod.number(),
-  "customerId": zod.number(),
+  "customerId": zod.number().nullable(),
   "customerName": zod.string(),
   "customerPhone": zod.string(),
   "orderSource": zod.enum(['customer', 'admin']),
@@ -1172,6 +1204,8 @@ export const ListDeliveriesForExecutiveResponseItem = zod.object({
   "executiveName": zod.string().nullable(),
   "executivePhone": zod.string().nullable(),
   "cashCollected": zod.boolean(),
+  "deliveryCodeRequested": zod.boolean(),
+  "deliveryCodeVerified": zod.boolean(),
   "items": zod.array(zod.object({
   "id": zod.number(),
   "productId": zod.number(),
@@ -1198,7 +1232,7 @@ export const GetMyDeliveriesQueryParams = zod.object({
 
 export const GetMyDeliveriesResponseItem = zod.object({
   "id": zod.number(),
-  "customerId": zod.number(),
+  "customerId": zod.number().nullable(),
   "customerName": zod.string(),
   "customerPhone": zod.string(),
   "orderSource": zod.enum(['customer', 'admin']),
@@ -1219,6 +1253,8 @@ export const GetMyDeliveriesResponseItem = zod.object({
   "executiveName": zod.string().nullable(),
   "executivePhone": zod.string().nullable(),
   "cashCollected": zod.boolean(),
+  "deliveryCodeRequested": zod.boolean(),
+  "deliveryCodeVerified": zod.boolean(),
   "items": zod.array(zod.object({
   "id": zod.number(),
   "productId": zod.number(),
@@ -1253,7 +1289,7 @@ export const GetMyAssignmentOffersResponseItem = zod.object({
 }),
   "order": zod.object({
   "id": zod.number(),
-  "customerId": zod.number(),
+  "customerId": zod.number().nullable(),
   "customerName": zod.string(),
   "customerPhone": zod.string(),
   "orderSource": zod.enum(['customer', 'admin']),
@@ -1274,6 +1310,8 @@ export const GetMyAssignmentOffersResponseItem = zod.object({
   "executiveName": zod.string().nullable(),
   "executivePhone": zod.string().nullable(),
   "cashCollected": zod.boolean(),
+  "deliveryCodeRequested": zod.boolean(),
+  "deliveryCodeVerified": zod.boolean(),
   "items": zod.array(zod.object({
   "id": zod.number(),
   "productId": zod.number(),

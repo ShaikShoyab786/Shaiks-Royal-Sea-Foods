@@ -20,6 +20,7 @@ import type {
 } from '@tanstack/react-query';
 
 import type {
+  AdminDeliveryCode,
   AdminLoginInput,
   AdminOrderInput,
   AssignmentOffer,
@@ -1274,6 +1275,83 @@ export const useCreateAdminOrder = <TError = ErrorType<ErrorResponse>,
       > => {
       return useMutation(getCreateAdminOrderMutationOptions(options));
     }
+
+export const getGetAdminManualOrderDeliveryCodeUrl = (id: number,) => {
+
+
+
+
+  return `/api/admin/orders/${id}/delivery-code`
+}
+
+/**
+ * @summary Get the active delivery code for an unregistered admin phone order
+ */
+export const getAdminManualOrderDeliveryCode = async (id: number, options?: RequestInit): Promise<AdminDeliveryCode> => {
+
+  return customFetch<AdminDeliveryCode>(getGetAdminManualOrderDeliveryCodeUrl(id),
+  {
+    ...options,
+    method: 'GET'
+
+
+  }
+);}
+
+
+
+
+
+export const getGetAdminManualOrderDeliveryCodeQueryKey = (id: number,) => {
+    return [
+    `/api/admin/orders/${id}/delivery-code`
+    ] as const;
+    }
+
+
+export const getGetAdminManualOrderDeliveryCodeQueryOptions = <TData = Awaited<ReturnType<typeof getAdminManualOrderDeliveryCode>>, TError = ErrorType<unknown>>(id: number, options?: { query?:UseQueryOptions<Awaited<ReturnType<typeof getAdminManualOrderDeliveryCode>>, TError, TData>, request?: SecondParameter<typeof customFetch>}
+) => {
+
+const {query: queryOptions, request: requestOptions} = options ?? {};
+
+  const queryKey =  queryOptions?.queryKey ?? getGetAdminManualOrderDeliveryCodeQueryKey(id);
+
+
+
+    const queryFn: QueryFunction<Awaited<ReturnType<typeof getAdminManualOrderDeliveryCode>>> = ({ signal }) => getAdminManualOrderDeliveryCode(id, { signal, ...requestOptions });
+
+
+
+
+
+   return  { queryKey, queryFn, enabled: id !== null && id !== undefined, ...queryOptions} as UseQueryOptions<Awaited<ReturnType<typeof getAdminManualOrderDeliveryCode>>, TError, TData> & { queryKey: QueryKey }
+}
+
+export type GetAdminManualOrderDeliveryCodeQueryResult = NonNullable<Awaited<ReturnType<typeof getAdminManualOrderDeliveryCode>>>
+export type GetAdminManualOrderDeliveryCodeQueryError = ErrorType<unknown>
+
+
+/**
+ * @summary Get the active delivery code for an unregistered admin phone order
+ */
+
+export function useGetAdminManualOrderDeliveryCode<TData = Awaited<ReturnType<typeof getAdminManualOrderDeliveryCode>>, TError = ErrorType<unknown>>(
+ id: number, options?: { query?:UseQueryOptions<Awaited<ReturnType<typeof getAdminManualOrderDeliveryCode>>, TError, TData>, request?: SecondParameter<typeof customFetch>}
+
+ ):  UseQueryResult<TData, TError> & { queryKey: QueryKey } {
+
+  const queryOptions = getGetAdminManualOrderDeliveryCodeQueryOptions(id,options)
+
+  const query = useQuery(queryOptions) as  UseQueryResult<TData, TError> & { queryKey: QueryKey };
+
+  return withQueryKey(query, queryOptions.queryKey);
+}
+
+
+
+
+
+
 
 export const getListManualSalesUrl = (params?: ListManualSalesParams,) => {
   const normalizedParams = new URLSearchParams();

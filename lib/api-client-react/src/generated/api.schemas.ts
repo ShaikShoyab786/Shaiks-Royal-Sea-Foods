@@ -260,7 +260,8 @@ export const OrderStatus = {
 
 export interface Order {
   id: number;
-  customerId: number;
+  /** @nullable */
+  customerId: number | null;
   customerName: string;
   customerPhone: string;
   orderSource: OrderOrderSource;
@@ -284,6 +285,8 @@ export interface Order {
   /** @nullable */
   executivePhone: string | null;
   cashCollected: boolean;
+  deliveryCodeRequested: boolean;
+  deliveryCodeVerified: boolean;
   items: OrderItem[];
   /** @nullable */
   notes?: string | null;
@@ -340,7 +343,7 @@ export interface AdminOrderInput {
      * @maxLength 254
      * @pattern ^[^\s@]+@[^\s@]+\.[^\s@]+$
      */
-  customerEmail: string;
+  customerEmail?: string;
   /**
      * @minLength 10
      * @maxLength 16
@@ -528,9 +531,17 @@ export interface CustomerDeliveryCode {
   expiresAt: string | null;
 }
 
+export interface AdminDeliveryCode {
+  /** @nullable */
+  code: string | null;
+  /** @nullable */
+  expiresAt: string | null;
+  verified: boolean;
+}
+
 export interface DeliveryOtpVerifyInput {
   /** @pattern ^[0-9]{6}$ */
-  code: string;
+  code?: string;
   cashReceived: boolean;
 }
 
