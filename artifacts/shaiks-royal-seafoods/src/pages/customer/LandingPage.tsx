@@ -16,6 +16,11 @@ export default function LandingPage() {
   const { data: products } = useListProducts();
   const { data: eventCta } = useGetContent<EventCta>('event_cta');
   const { data: footerBackground } = useGetContent<FooterBackgroundSettings>('footer_background');
+  const footerBackgroundUrl = footerBackground?.backgroundImage ?? '';
+  const [loadedFooterBackgroundUrl, setLoadedFooterBackgroundUrl] = useState<string | null>(null);
+  const isFooterBackgroundLoaded = Boolean(
+    footerBackgroundUrl && loadedFooterBackgroundUrl === footerBackgroundUrl,
+  );
   const ctaRef = useRef<HTMLElement>(null);
   const [ctaVisible, setCtaVisible] = useState(false);
 
@@ -307,29 +312,55 @@ export default function LandingPage() {
       </section>
 
       {/* ── FOOTER ── */}
-      <footer className="relative isolate overflow-hidden bg-background border-t border-border/50 py-10">
-        {footerBackground?.backgroundImage && (
-          <img
-            src={footerBackground.backgroundImage}
-            alt=""
-            aria-hidden="true"
-            loading="lazy"
-            className="pointer-events-none absolute inset-0 h-full w-full object-cover object-center"
-          />
+      <footer className="relative isolate overflow-hidden border-t border-border/50 bg-background py-10 md:py-12">
+        {footerBackgroundUrl && (
+          <>
+            <img
+              src={footerBackgroundUrl}
+              alt=""
+              aria-hidden="true"
+              loading="lazy"
+              onLoad={() => setLoadedFooterBackgroundUrl(footerBackgroundUrl)}
+              onError={() => setLoadedFooterBackgroundUrl(current => (
+                current === footerBackgroundUrl ? null : current
+              ))}
+              className="pointer-events-none absolute inset-0 h-full w-full object-cover object-center"
+            />
+            {isFooterBackgroundLoaded && (
+              <div
+                aria-hidden="true"
+                className="pointer-events-none absolute inset-0"
+                style={{ backgroundColor: 'rgba(4, 24, 39, 0.5)' }}
+              />
+            )}
+          </>
         )}
-        <div className="relative z-10 container mx-auto px-4 sm:px-6 lg:px-8 flex flex-col md:flex-row justify-between items-center gap-6">
-          <div className="flex items-center gap-3 opacity-80">
-            <div className="h-8 w-8 rounded-full border border-primary/50 overflow-hidden p-0.5">
-              <img src={siteIdentity.logoUrl} alt="Shaik's Royal Sea Foods" className="h-full w-full object-contain rounded-full" />
+        <div className="relative z-10 container mx-auto flex flex-col items-center justify-between gap-4 px-4 text-center sm:gap-5 md:flex-row md:flex-wrap md:justify-center md:gap-x-5 md:gap-y-4 md:py-1 lg:flex-nowrap lg:justify-between lg:px-8 lg:text-left">
+          <div className="flex items-center gap-3">
+            <div className="flex h-10 w-10 shrink-0 items-center justify-center overflow-hidden rounded-full border border-white/70 bg-[#fffaf0] p-1 shadow-md">
+              <img src={siteIdentity.logoUrl} alt="Shaik's Royal Sea Foods" className="h-full w-full rounded-full object-contain" />
             </div>
-            <span className="font-serif text-xl font-bold">
-              Shaik's <span className="text-primary italic">Royal</span> Sea Foods
+            <span className={`whitespace-nowrap font-serif text-xl font-bold drop-shadow-sm ${isFooterBackgroundLoaded ? 'text-[#fffaf0]' : 'text-foreground'}`}>
+              Shaik's <span className={`${isFooterBackgroundLoaded ? 'text-[#fffaf0]' : 'text-primary'} italic`}>Royal</span> Sea Foods
             </span>
           </div>
-          <p className="text-sm text-muted-foreground">© {new Date().getFullYear()} Shaik's Royal Sea Foods. All rights reserved.</p>
-          <div className="flex space-x-6 text-sm text-muted-foreground">
-            <span className="hover:text-primary transition-colors cursor-pointer">Terms</span>
-            <span className="hover:text-primary transition-colors cursor-pointer">Privacy</span>
+          <p className={`text-sm font-medium drop-shadow-sm sm:text-base ${isFooterBackgroundLoaded ? 'text-[#fffaf0]' : 'text-muted-foreground'}`}>
+            © {new Date().getFullYear()} Shaik's Royal Sea Foods. All rights reserved.
+          </p>
+          <div className="flex items-center gap-2">
+            {['Terms', 'Privacy'].map(label => (
+              <span
+                key={label}
+                tabIndex={0}
+                className={`inline-flex min-h-11 items-center rounded-md px-3 text-sm font-semibold underline underline-offset-4 transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-offset-2 ${
+                  isFooterBackgroundLoaded
+                    ? 'text-[#fffaf0] decoration-[#fffaf0]/80 hover:bg-white/10 hover:text-white focus-visible:ring-[#fffaf0] focus-visible:ring-offset-[#061827]'
+                    : 'text-muted-foreground decoration-primary/50 hover:bg-muted hover:text-primary focus-visible:ring-primary focus-visible:ring-offset-background'
+                }`}
+              >
+                {label}
+              </span>
+            ))}
           </div>
         </div>
       </footer>
