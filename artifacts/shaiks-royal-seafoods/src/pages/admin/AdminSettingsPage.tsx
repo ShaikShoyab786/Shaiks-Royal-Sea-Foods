@@ -15,8 +15,10 @@ import {
 import { useAuthStore } from '@/store/useAuthStore';
 import { toast } from 'sonner';
 import { SoundSettings } from '@/components/admin/SoundSettings';
+import { BrandAssetCropper } from '@/components/admin/BrandAssetCropper';
 import { PageTextSettings } from '@/components/admin/PageTextSettings';
 import { ThemeSettingsPanel } from '@/components/admin/ThemeSettingsPanel';
+import { DEFAULT_SITE_IDENTITY, type SiteIdentity } from '@/lib/site-identity';
 import { Card, CardContent, CardHeader, CardTitle, CardDescription } from '@/components/ui/card';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
@@ -123,12 +125,12 @@ export default function AdminSettingsPage() {
   const { token } = useAuthStore();
   const { data: pageContentData } = useGetContent<Record<string, unknown>>('page_content');
   const updatePageContent = useUpdateContent<Record<string, unknown>>('page_content');
-  type SiteIdentity = { logoUrl: string; faviconUrl: string };
-  const DEFAULT_IDENTITY: SiteIdentity = { logoUrl: '/images/logo.png', faviconUrl: '/royal-seafoods-favicon.png?v=2' };
+  const DEFAULT_IDENTITY: SiteIdentity = DEFAULT_SITE_IDENTITY;
   const { data: identityData } = useGetContent<SiteIdentity>('site_identity');
   const updateIdentity = useUpdateContent<SiteIdentity>('site_identity');
   const [identityDraft, setIdentityDraft] = useState<SiteIdentity>(DEFAULT_IDENTITY);
   const [identityUploading, setIdentityUploading] = useState<'logo' | 'favicon' | null>(null);
+  const [identityCrop, setIdentityCrop] = useState<{ kind: 'logo' | 'favicon'; file: File } | null>(null);
   const logoInputRef = useRef<HTMLInputElement>(null);
   const faviconInputRef = useRef<HTMLInputElement>(null);
 
@@ -136,6 +138,8 @@ export default function AdminSettingsPage() {
     setIdentityDraft({
       logoUrl: identityData?.logoUrl || DEFAULT_IDENTITY.logoUrl,
       faviconUrl: identityData?.faviconUrl || DEFAULT_IDENTITY.faviconUrl,
+      ...(identityData?.logoSourceUrl ? { logoSourceUrl: identityData.logoSourceUrl } : {}),
+      ...(identityData?.faviconSourceUrl ? { faviconSourceUrl: identityData.faviconSourceUrl } : {}),
     });
   }, [identityData]);
 
@@ -149,13 +153,38 @@ export default function AdminSettingsPage() {
       toast.error('Image must be smaller than 10 MB.');
       return;
     }
+    setIdentityCrop({ kind, file });
+  };
+
+  const handleCroppedIdentityUpload = async (
+    kind: 'logo' | 'favicon',
+    originalFile: File,
+    processedFiles: { logo?: File; favicon: File },
+  ) => {
     setIdentityUploading(kind);
     try {
-      const url = await uploadAppImage(file, token || '');
-      setIdentityDraft(current => ({ ...current, [kind === 'logo' ? 'logoUrl' : 'faviconUrl']: url }));
-      toast.success(`${kind === 'logo' ? 'Logo' : 'Favicon'} uploaded. Save to publish it.`);
+      if (kind === 'logo' && !processedFiles.logo) throw new Error('The logo crop is missing. Please try again.');
+      const [sourceUrl, processedUrl, logoUrl] = await Promise.all([
+        uploadAppImage(originalFile, token || ''),
+        uploadAppImage(processedFiles.favicon, token || ''),
+        kind === 'logo' ? uploadAppImage(processedFiles.logo!, token || '') : Promise.resolve(undefined),
+      ]);
+      setIdentityDraft(current => kind === 'logo'
+        ? {
+            ...current,
+            logoUrl: logoUrl!,
+            faviconUrl: processedUrl,
+            logoSourceUrl: sourceUrl,
+          }
+        : {
+            ...current,
+            faviconUrl: processedUrl,
+            faviconSourceUrl: sourceUrl,
+          });
+      setIdentityCrop(null);
+      toast.success(`${kind === 'logo' ? 'Logo and matching favicon' : 'Favicon'} uploaded. Save to publish.`);
     } catch (error: any) {
-      toast.error(error?.message || 'Image upload failed. Your saved brand asset is unchanged.');
+      toast.error(error?.message || 'Image upload failed. Your draft and saved brand assets are unchanged.');
     } finally {
       setIdentityUploading(null);
     }
@@ -173,6 +202,8 @@ export default function AdminSettingsPage() {
   const cancelIdentity = () => setIdentityDraft({
     logoUrl: identityData?.logoUrl || DEFAULT_IDENTITY.logoUrl,
     faviconUrl: identityData?.faviconUrl || DEFAULT_IDENTITY.faviconUrl,
+    ...(identityData?.logoSourceUrl ? { logoSourceUrl: identityData.logoSourceUrl } : {}),
+    ...(identityData?.faviconSourceUrl ? { faviconSourceUrl: identityData.faviconSourceUrl } : {}),
   });
 
   // ── Hero banner state ──
@@ -467,6 +498,15 @@ export default function AdminSettingsPage() {
                 </Button>
               </div>
             </SectionCard>
+            {identityCrop && (
+              <BrandAssetCropper
+                file={identityCrop.file}
+                kind={identityCrop.kind}
+                busy={identityUploading !== null}
+                onCancel={() => { if (!identityUploading) setIdentityCrop(null); }}
+                onSave={files => void handleCroppedIdentityUpload(identityCrop.kind, identityCrop.file, files)}
+              />
+            )}
             <SectionCard icon={Palette} title="Shared Theme" description="Preview and manage the existing portal palette." defaultOpen>
               <ThemeSettingsPanel />
             </SectionCard>

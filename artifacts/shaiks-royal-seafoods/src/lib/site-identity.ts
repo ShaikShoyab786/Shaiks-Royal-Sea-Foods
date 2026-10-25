@@ -3,11 +3,13 @@ import { useGetContent } from '@workspace/api-client-react';
 export type SiteIdentity = {
   logoUrl: string;
   faviconUrl: string;
+  logoSourceUrl?: string;
+  faviconSourceUrl?: string;
 };
 
 export const DEFAULT_SITE_IDENTITY: SiteIdentity = {
-  logoUrl: '/images/logo.png',
-  faviconUrl: '/royal-seafoods-favicon.png?v=2',
+  logoUrl: '/brand-logo-circle.png',
+  faviconUrl: '/brand-favicon-circle.png?v=1',
 };
 
 function resolveAssetUrl(value: unknown, fallback: string): string {
@@ -22,9 +24,13 @@ function resolveAssetUrl(value: unknown, fallback: string): string {
 export function resolveSiteIdentity(value: unknown): SiteIdentity {
   if (typeof value !== 'object' || value === null) return DEFAULT_SITE_IDENTITY;
   const settings = value as Partial<Record<keyof SiteIdentity, unknown>>;
+  const logoSourceUrl = resolveAssetUrl(settings.logoSourceUrl, '');
+  const faviconSourceUrl = resolveAssetUrl(settings.faviconSourceUrl, '');
   return {
     logoUrl: resolveAssetUrl(settings.logoUrl, DEFAULT_SITE_IDENTITY.logoUrl),
     faviconUrl: resolveAssetUrl(settings.faviconUrl, DEFAULT_SITE_IDENTITY.faviconUrl),
+    ...(logoSourceUrl ? { logoSourceUrl } : {}),
+    ...(faviconSourceUrl ? { faviconSourceUrl } : {}),
   };
 }
 
