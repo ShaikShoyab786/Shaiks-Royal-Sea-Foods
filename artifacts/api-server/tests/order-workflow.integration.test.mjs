@@ -573,6 +573,8 @@ test("order workflow accepts only valid role-owned transitions and records match
     assert.equal(acceptedOrder.body.status, "out_for_delivery");
     assert.equal(acceptedOrder.body.executiveId, userIds.executiveB);
     assert.equal(acceptedOrder.body.executivePhone, "919876543210");
+    assert.equal(acceptedOrder.body.deliveryCodeRequested, false);
+    assert.equal(acceptedOrder.body.deliveryCodeVerified, false);
 
     const wrongAcceptedDriver = await request(
       "admin",
@@ -700,6 +702,13 @@ test("order workflow accepts only valid role-owned transitions and records match
       200,
       JSON.stringify(requestedDeliveryCode.body),
     );
+    const customerOrderAfterCodeRequest = await request(
+      "customer",
+      "GET",
+      `/orders/${orderId}`,
+    );
+    assert.equal(customerOrderAfterCodeRequest.body.deliveryCodeRequested, true);
+    assert.equal(customerOrderAfterCodeRequest.body.deliveryCodeVerified, false);
     const customerDeliveryCode = await request(
       "customer",
       "GET",
@@ -864,7 +873,10 @@ test("order workflow accepts only valid role-owned transitions and records match
         `/orders/${phoneOrder.id}`,
       );
       assert.equal(assignedPhoneOrder.status, 200);
+      assert.equal(assignedPhoneOrder.body.status, "out_for_delivery");
       assert.equal(assignedPhoneOrder.body.customerId, null);
+      assert.equal(assignedPhoneOrder.body.deliveryCodeRequested, false);
+      assert.equal(assignedPhoneOrder.body.deliveryCodeVerified, false);
       const requestedPhoneCode = await request(
         "executiveA",
         "POST",
@@ -872,6 +884,13 @@ test("order workflow accepts only valid role-owned transitions and records match
       );
       assert.equal(requestedPhoneCode.status, 200);
       assert.match(requestedPhoneCode.body.message, /admin/i);
+      const phoneOrderAfterCodeRequest = await request(
+        "executiveA",
+        "GET",
+        `/orders/${phoneOrder.id}`,
+      );
+      assert.equal(phoneOrderAfterCodeRequest.body.deliveryCodeRequested, true);
+      assert.equal(phoneOrderAfterCodeRequest.body.deliveryCodeVerified, false);
     }
 
     const phoneCodeOne = await request(

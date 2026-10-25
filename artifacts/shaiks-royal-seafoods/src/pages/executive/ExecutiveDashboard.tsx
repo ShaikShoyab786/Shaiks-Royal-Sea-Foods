@@ -274,8 +274,15 @@ export default function ExecutiveDashboard() {
                         </p>
                       </div>
 
+                      <p className="text-xs font-medium text-primary">
+                        {delivery.status === 'out_for_delivery'
+                          ? 'At the customer’s door: open this order to request and verify the delivery OTP.'
+                          : 'Open this order to start the trip.'}
+                      </p>
+
                       <Button variant="ghost" className="w-full bg-primary/5 text-primary hover:bg-primary/10 hover:text-primary h-10 text-sm">
-                        Open Delivery Details <ArrowRightCircle className="h-4 w-4 ml-2" />
+                        {delivery.status === 'out_for_delivery' ? 'Open to request delivery OTP' : 'Open Delivery Details'}
+                        <ArrowRightCircle className="h-4 w-4 ml-2" />
                       </Button>
                     </CardContent>
                   </Card>

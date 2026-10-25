@@ -190,6 +190,113 @@ export default function ExecutiveOrderDetailPage() {
           </CardContent>
         </Card>
 
+        {order.status === 'out_for_delivery' && (
+          <Card data-testid="executive-delivery-verification" className="border-primary/30 bg-card">
+            <CardHeader className="border-b border-border/50 bg-primary/5 pb-3">
+              <CardTitle className="font-serif text-lg flex items-center gap-2">
+                <CheckCircle2 className="h-5 w-5 text-primary" /> Delivery verification
+              </CardTitle>
+              <p className="text-sm text-muted-foreground">
+                Order #{order.id} · {order.customerId === null ? 'Phone-only order — coordinate the code with the admin' : 'The customer can view the code in their app'}
+              </p>
+            </CardHeader>
+            <CardContent className="space-y-3 p-4">
+              {!order.deliveryCodeRequested && !order.deliveryCodeVerified ? (
+                <>
+                  <p className="text-sm text-muted-foreground">
+                    At the customer’s door, request this order’s OTP. For a phone-only order, call the admin to relay it to the customer. Verify the OTP before collecting COD cash.
+                  </p>
+                  <Button
+                    data-testid="executive-request-delivery-code"
+                    size="lg"
+                    className="min-h-12 w-full bg-green-600 text-white hover:bg-green-700"
+                    onClick={requestDeliveryOtp}
+                    disabled={requestDeliveryOtpMutation.isPending}
+                  >
+                    <MailCheck className="mr-2 h-5 w-5" />
+                    {requestDeliveryOtpMutation.isPending ? 'Requesting OTP…' : 'Request delivery OTP'}
+                  </Button>
+                </>
+              ) : order.deliveryCodeVerified && isCOD ? (
+                <div className="space-y-3 rounded-xl border border-green-500/30 bg-green-500/5 p-4">
+                  <div className="flex items-center gap-2 text-sm font-semibold text-green-500">
+                    <CheckCircle2 className="h-5 w-5" /> Customer OTP verified
+                  </div>
+                  <p className="text-sm text-muted-foreground">
+                    Now collect ₹{order.total} cash from the customer, then confirm below to complete this delivery.
+                  </p>
+                  <label className="flex items-start gap-3 text-sm">
+                    <Checkbox checked={cashReceived} onCheckedChange={(checked) => setCashReceived(checked === true)} />
+                    <span>I confirm I received ₹{order.total} cash from the customer.</span>
+                  </label>
+                  <Button
+                    data-testid="executive-verify-delivery-code"
+                    type="button"
+                    className="min-h-11 w-full bg-green-600 text-white hover:bg-green-700"
+                    disabled={verifyDeliveryOtpMutation.isPending || !cashReceived}
+                    onClick={() => handleVerifyDelivery({})}
+                  >
+                    {verifyDeliveryOtpMutation.isPending ? 'Completing delivery…' : 'Confirm cash & complete delivery'}
+                  </Button>
+                </div>
+              ) : (
+                <Form {...verificationForm}>
+                  <form onSubmit={verificationForm.handleSubmit(handleVerifyDelivery)} className="space-y-3">
+                    <div>
+                      <p className="font-semibold">Enter the customer’s delivery OTP</p>
+                      <p className="text-sm text-muted-foreground">
+                        {order.customerId === null
+                          ? 'The customer tells you the six-digit OTP after the admin relays it. Verify it before collecting COD cash.'
+                          : 'Ask the customer to open this order in the app and tell you the six-digit OTP. Verify it before collecting COD cash.'}
+                      </p>
+                    </div>
+                    <FormField control={verificationForm.control} name="code" render={({ field }) => (
+                      <FormItem>
+                        <FormControl>
+                          <input
+                            {...field}
+                            data-testid="executive-delivery-code-input"
+                            type="text"
+                            inputMode="numeric"
+                            autoComplete="one-time-code"
+                            pattern="[0-9]{6}"
+                            maxLength={6}
+                            aria-label="Six-digit delivery confirmation code"
+                            placeholder="Enter 6-digit OTP"
+                            className="h-12 w-full rounded-md border border-input bg-background px-4 text-center font-mono text-xl tracking-[0.4em]"
+                          />
+                        </FormControl>
+                        <FormMessage />
+                      </FormItem>
+                    )} />
+                    <div className="flex gap-2">
+                      <Button
+                        data-testid="executive-verify-delivery-code"
+                        type="submit"
+                        className="min-h-11 flex-1 bg-green-600 text-white hover:bg-green-700"
+                        disabled={verifyDeliveryOtpMutation.isPending}
+                      >
+                        {verifyDeliveryOtpMutation.isPending ? 'Verifying…' : isCOD ? 'Verify OTP before collecting cash' : 'Verify OTP & complete delivery'}
+                      </Button>
+                      {!order.deliveryCodeVerified && (
+                        <Button
+                          data-testid="executive-resend-delivery-code"
+                          type="button"
+                          variant="outline"
+                          onClick={requestDeliveryOtp}
+                          disabled={requestDeliveryOtpMutation.isPending}
+                        >
+                          Resend
+                        </Button>
+                      )}
+                    </div>
+                  </form>
+                </Form>
+              )}
+            </CardContent>
+          </Card>
+        )}
+
         {/* Payment Required Card */}
         <Card className={`bg-card border-2 shadow-lg ${needsCollection && !isDelivered ? 'border-primary shadow-[0_0_20px_rgba(212,175,55,0.15)]' : 'border-border/50'}`}>
           <CardContent className="p-5 flex items-center justify-between">
@@ -233,114 +340,18 @@ export default function ExecutiveOrderDetailPage() {
 
       </div>
 
-      {/* Action Bar */}
-      {!isDelivered && (
+      {/* The invitation acceptance puts the order out for delivery. Keep Start Trip only for legacy/manual assigned orders. */}
+      {order.status === 'assigned' && (
         <div className="fixed bottom-0 left-0 right-0 p-4 bg-background/80 backdrop-blur-xl border-t border-border/50 z-20">
-          {order.status === 'assigned' && (
-              <Button
-                data-testid="executive-start-trip"
-              size="lg" 
-              className="w-full h-14 rounded-xl text-lg shadow-[0_0_20px_rgba(212,175,55,0.2)]" 
-              onClick={() => handleUpdateStatus('out_for_delivery')}
-              disabled={updateStatusMutation.isPending}
-            >
-              Start Trip
-            </Button>
-          )}
-          {order.status === 'out_for_delivery' && (
-            <div className="mx-auto max-w-xl space-y-3">
-              {!order.deliveryCodeRequested ? (
-                <div className="space-y-3">
-                  <div className="rounded-xl border border-primary/20 bg-primary/5 px-4 py-3 text-center text-sm text-muted-foreground">
-                    {order.customerId === null
-                      ? 'At the customer’s door, request this order’s code, then call the admin. The admin will relay it to the customer. Verify the code before collecting COD cash.'
-                      : 'Requesting makes the code available in the customer’s app. Ask the customer for it and verify it before collecting COD cash.'}
-                  </div>
-                  <Button
-                    data-testid="executive-request-delivery-code"
-                    size="lg"
-                    className="w-full h-14 rounded-xl text-lg bg-green-600 hover:bg-green-700 text-white"
-                    onClick={requestDeliveryOtp}
-                    disabled={requestDeliveryOtpMutation.isPending}
-                  >
-                    <MailCheck className="mr-2 h-5 w-5" />
-                    {requestDeliveryOtpMutation.isPending ? 'Requesting code…' : 'Request delivery code'}
-                  </Button>
-                </div>
-              ) : order.deliveryCodeVerified && isCOD ? (
-                <div className="space-y-3 rounded-xl border border-green-500/30 bg-green-500/5 p-4">
-                  <div className="flex items-center gap-2 text-sm font-semibold text-green-500">
-                    <CheckCircle2 className="h-5 w-5" /> Customer code verified
-                  </div>
-                  <p className="text-sm text-muted-foreground">Now collect ₹{order.total} cash from the customer, then confirm below to complete this delivery.</p>
-                  <label className="flex items-start gap-3 text-sm">
-                    <Checkbox checked={cashReceived} onCheckedChange={(checked) => setCashReceived(checked === true)} />
-                    <span>I confirm I received ₹{order.total} cash from the customer.</span>
-                  </label>
-                  <Button
-                    data-testid="executive-verify-delivery-code"
-                    type="button"
-                    className="min-h-11 w-full bg-green-600 text-white hover:bg-green-700"
-                    disabled={verifyDeliveryOtpMutation.isPending || !cashReceived}
-                    onClick={() => handleVerifyDelivery({})}
-                  >
-                    {verifyDeliveryOtpMutation.isPending ? 'Completing delivery…' : 'Confirm cash & complete delivery'}
-                  </Button>
-                </div>
-              ) : (
-                <Form {...verificationForm}>
-                  <form onSubmit={verificationForm.handleSubmit(handleVerifyDelivery)} className="space-y-3 rounded-xl border border-border bg-card p-4">
-                  <div>
-                    <p className="font-semibold">Verify customer delivery code</p>
-                    <p className="text-sm text-muted-foreground">
-                      {order.customerId === null
-                        ? 'The customer must tell you the 6-digit code after the admin relays it. Verify it before collecting COD cash.'
-                        : 'Ask the customer to open their order in the app and share the 6-digit code. Verify it before collecting COD cash.'}
-                    </p>
-                  </div>
-                  <FormField control={verificationForm.control} name="code" render={({ field }) => (
-                    <FormItem>
-                      <FormControl>
-                        <input
-                          {...field}
-                          data-testid="executive-delivery-code-input"
-                          type="text"
-                          inputMode="numeric"
-                          autoComplete="one-time-code"
-                          pattern="[0-9]{6}"
-                          maxLength={6}
-                          aria-label="Six-digit delivery confirmation code"
-                          placeholder="Enter 6-digit code"
-                          className="h-12 w-full rounded-md border border-input bg-background px-4 text-center font-mono text-xl tracking-[0.4em]"
-                        />
-                      </FormControl>
-                      <FormMessage />
-                    </FormItem>
-                  )} />
-                  <div className="flex gap-2">
-                    <Button
-                      data-testid="executive-verify-delivery-code"
-                      type="submit"
-                      className="min-h-11 flex-1 bg-green-600 text-white hover:bg-green-700"
-                      disabled={verifyDeliveryOtpMutation.isPending}
-                    >
-                      {verifyDeliveryOtpMutation.isPending ? 'Verifying…' : isCOD ? 'Verify code before collecting cash' : 'Verify code & complete delivery'}
-                    </Button>
-                    {!order.deliveryCodeVerified && <Button
-                        data-testid="executive-resend-delivery-code"
-                        type="button"
-                        variant="outline"
-                        onClick={requestDeliveryOtp}
-                        disabled={requestDeliveryOtpMutation.isPending}
-                      >
-                        Resend
-                      </Button>}
-                  </div>
-                  </form>
-                </Form>
-              )}
-            </div>
-          )}
+          <Button
+            data-testid="executive-start-trip"
+            size="lg"
+            className="w-full h-14 rounded-xl text-lg shadow-[0_0_20px_rgba(212,175,55,0.2)]"
+            onClick={() => handleUpdateStatus('out_for_delivery')}
+            disabled={updateStatusMutation.isPending}
+          >
+            Start Trip
+          </Button>
         </div>
       )}
     </div>
