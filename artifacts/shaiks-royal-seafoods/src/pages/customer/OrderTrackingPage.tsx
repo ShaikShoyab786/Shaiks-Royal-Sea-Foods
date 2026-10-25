@@ -22,11 +22,12 @@ export default function OrderTrackingPage() {
     query: { queryKey: getListOrderStatusHistoryQueryKey(Number(id)), enabled: !!id, refetchInterval: 15_000 },
   });
   const isCustomer = user?.role === UserRole.customer;
+  const canShowDeliveryCode = ['pending', 'confirmed', 'assigned', 'out_for_delivery'].includes(order?.status ?? '');
   const deliveryCodeQuery = useGetCustomerDeliveryCode(Number(id), {
     query: {
-      enabled: !!id && isCustomer && order?.status === 'out_for_delivery',
+      enabled: !!id && isCustomer && canShowDeliveryCode,
       queryKey: getGetCustomerDeliveryCodeQueryKey(Number(id)),
-      refetchInterval: order?.status === 'out_for_delivery' && isCustomer ? 8_000 : false,
+      refetchInterval: canShowDeliveryCode && isCustomer ? 8_000 : false,
     },
   });
 
@@ -45,7 +46,8 @@ export default function OrderTrackingPage() {
 
   const getStatusLabel = (status: string) => {
     if (status === 'rejected') return 'Not Accepted';
-    if (status === 'out_for_delivery') return 'Packed · Out for Delivery';
+    if (status === 'assigned') return 'Packed';
+    if (status === 'out_for_delivery') return 'Out for Delivery';
     return status.split('_').map(w => w.charAt(0).toUpperCase() + w.slice(1)).join(' ');
   };
 
@@ -69,7 +71,7 @@ export default function OrderTrackingPage() {
     : order?.status === 'confirmed'
       ? 'Your order is confirmed and is being prepared.'
       : order?.status === 'assigned'
-        ? 'Your order is packed and a delivery person has been assigned.'
+        ? 'Your order is packed. The delivery executive accepted the order and will start the trip soon.'
         : order?.status === 'out_for_delivery'
           ? 'Your order is packed and out for delivery.'
           : order?.status === 'delivered'
@@ -161,13 +163,13 @@ export default function OrderTrackingPage() {
                     </div>
                   </div>
                 )}
-                {!isCancelled && order.status === 'out_for_delivery' && isCustomer && (
+                {!isCancelled && canShowDeliveryCode && isCustomer && (
                   <div data-testid="customer-delivery-code-panel" className="mt-8 rounded-xl border border-primary/30 bg-primary/5 p-5">
                     <div className="flex items-start gap-3">
                       <div className="rounded-lg bg-primary/10 p-2 text-primary"><Truck className="h-5 w-5" /></div>
                       <div className="min-w-0 flex-1">
                         <h3 className="font-semibold">Delivery confirmation code</h3>
-                        <p className="mt-1 text-sm text-muted-foreground">Show this code to your delivery executive when your order arrives.</p>
+                        <p className="mt-1 text-sm text-muted-foreground">Your code is ready for this order. Keep it private and show it to your delivery executive when the order arrives.</p>
                         {deliveryCodeQuery.isLoading ? (
                           <div className="mt-4 h-12 max-w-xs animate-pulse rounded-lg bg-secondary/70" aria-label="Checking for delivery code" />
                         ) : deliveryCodeQuery.isError ? (
@@ -177,7 +179,7 @@ export default function OrderTrackingPage() {
                             {deliveryCodeQuery.data.code}
                           </p>
                         ) : (
-                          <p className="mt-3 text-sm text-muted-foreground">Your code will appear here after the executive requests it.</p>
+                          <p className="mt-3 text-sm text-muted-foreground">A delivery code is not available yet. Refresh this order page or contact the store.</p>
                         )}
                       </div>
                     </div>
@@ -283,7 +285,7 @@ export default function OrderTrackingPage() {
                   <p className="text-xs text-muted-foreground mb-2 flex items-center gap-1"><MapPin className="h-3 w-3" /> Address</p>
                   <p className="font-medium text-sm leading-relaxed">{order.deliveryAddress}</p>
                 </div>
-                {(order.status === 'out_for_delivery' || order.status === 'delivered') && order.executiveName && (
+                {(order.status === 'assigned' || order.status === 'out_for_delivery' || order.status === 'delivered') && order.executiveName && (
                   <div className="rounded-lg border border-primary/20 bg-primary/5 p-4">
                     <p className="text-sm font-semibold">Delivery executive: {order.executiveName}</p>
                     {order.executivePhone && (

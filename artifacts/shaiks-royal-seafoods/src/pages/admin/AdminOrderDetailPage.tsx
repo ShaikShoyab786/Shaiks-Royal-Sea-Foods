@@ -53,11 +53,12 @@ export default function AdminOrderDetailPage() {
   const { data: order, isLoading } = useGetOrder(orderId, {
     query: { enabled: !!orderId, queryKey: ['getOrder', orderId], refetchInterval: 5000 }
   });
-  const isPhoneOnlyOrder = order?.orderSource === 'admin' && order.customerId === null;
+  const isAdminCreatedOrder = order?.orderSource === 'admin';
+  const isPhoneOnlyOrder = isAdminCreatedOrder && order?.customerId === null;
   const { data: deliveryCode } = useGetAdminManualOrderDeliveryCode(orderId, {
     query: {
       queryKey: getGetAdminManualOrderDeliveryCodeQueryKey(orderId),
-      enabled: Boolean(orderId && isPhoneOnlyOrder && order?.status === 'out_for_delivery'),
+      enabled: Boolean(orderId && isAdminCreatedOrder && !['delivered', 'cancelled', 'rejected'].includes(order?.status ?? '')),
       refetchInterval: 5000,
     },
   });
@@ -139,7 +140,7 @@ export default function AdminOrderDetailPage() {
             <h1 className="font-serif text-3xl font-bold flex items-center gap-4">
               Order #{order.id}
               <Badge variant="outline" className="uppercase text-xs tracking-wider bg-primary/10 text-primary border-primary/20">
-                {order.status.replace(/_/g, ' ')}
+                {order.status === 'assigned' ? 'Executive accepted' : order.status === 'out_for_delivery' ? 'Trip started · Out for delivery' : order.status.replace(/_/g, ' ')}
               </Badge>
             </h1>
             <p className="text-muted-foreground mt-1">Placed {format(new Date(order.createdAt), 'MMM dd, yyyy - hh:mm a')}</p>
@@ -225,7 +226,7 @@ export default function AdminOrderDetailPage() {
               </CardContent>
             </Card>
 
-            {isPhoneOnlyOrder && order.status === 'out_for_delivery' && (
+            {isAdminCreatedOrder && !['delivered', 'cancelled', 'rejected'].includes(order.status) && (
               <Card className="border-primary/30 bg-card">
                 <CardHeader className="border-b border-border/50 bg-primary/5 pb-4">
                   <CardTitle className="font-serif text-lg flex items-center gap-2">
@@ -234,17 +235,17 @@ export default function AdminOrderDetailPage() {
                 </CardHeader>
                 <CardContent className="space-y-3 p-5">
                   <p className="text-sm text-muted-foreground">
-                    When the executive reaches this customer, the code requested for <strong>Order #{order.id}</strong> appears here. Relay it to the customer—not directly to the executive—so the customer can tell the code to them.
+                    This order-specific code was created when the order was placed. {isPhoneOnlyOrder ? 'Give it to the phone-order customer when the executive arrives; the customer tells it to the executive.' : 'The registered customer can also view it on their order page.'}
                   </p>
                   {!deliveryCode?.code && !deliveryCode?.verified ? (
                     <div className="rounded-lg border border-border bg-secondary/20 p-3 text-sm text-muted-foreground">
-                      Waiting for the assigned executive to request the code at the door.
+                      The code is unavailable. Refresh this order page and check that the order is active.
                     </div>
                   ) : deliveryCode?.verified ? (
                     <div className="rounded-lg border border-green-500/30 bg-green-500/5 p-3">
                       <p className="font-semibold text-green-500">Customer code verified</p>
                       <p className="mt-1 text-sm text-muted-foreground">
-                        The executive can now collect COD payment and confirm delivery.
+                        The executive verified the customer’s code.
                       </p>
                     </div>
                   ) : (
@@ -318,9 +319,11 @@ export default function AdminOrderDetailPage() {
                       <Truck className="h-8 w-8 text-primary" />
                     </div>
                     <h4 className="font-bold text-lg">{order.executiveName}</h4>
-                    <p className="text-sm text-muted-foreground mb-4">Accepted the request; the order is out for delivery</p>
+                    <p className="text-sm text-muted-foreground mb-4">
+                      {order.status === 'out_for_delivery' ? 'Accepted the request and started the trip' : 'Accepted the request; trip not started'}
+                    </p>
                     <Badge variant="outline" className="bg-green-500/10 text-green-500 border-green-500/20">
-                      Packed · out for delivery
+                      {order.status === 'out_for_delivery' ? 'Out for delivery' : 'Accepted · Packed'}
                     </Badge>
                   </div>
                 ) : order.status !== 'confirmed' ? (
@@ -336,7 +339,7 @@ export default function AdminOrderDetailPage() {
                       </div>
                     ) : (
                       <>
-                        <p className="text-sm text-muted-foreground">Send a delivery request. When the executive accepts, the order is assigned and marked out for delivery automatically.</p>
+                        <p className="text-sm text-muted-foreground">Send a delivery request. After the executive accepts, the order is packed; the trip starts only when they tap Start Trip.</p>
                         <div className="space-y-2">
                           <label className="text-xs uppercase tracking-wider text-muted-foreground font-medium">Choose delivery person</label>
                           <Select onValueChange={handleAssignExecutive} disabled={offerMutation.isPending}>

@@ -101,7 +101,7 @@ export default function AdminDashboard() {
                           <td className="p-4 font-medium text-primary">₹{order.total}</td>
                           <td className="p-4">
                             <Badge variant="outline" className="uppercase text-[10px] tracking-wider">
-                              {order.status}
+                              {order.status === 'assigned' ? 'Executive accepted' : order.status === 'out_for_delivery' ? 'Trip started · Out for delivery' : order.status.replace(/_/g, ' ')}
                             </Badge>
                           </td>
                         </tr>

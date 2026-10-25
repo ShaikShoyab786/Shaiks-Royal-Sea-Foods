@@ -9,7 +9,7 @@ export async function buildOrderResponse(orderId: number) {
     ? await db.select().from(usersTable).where(eq(usersTable.id, order.customerId)).limit(1)
     : [];
   const [slot] = await db.select().from(timeslotsTable).where(eq(timeslotsTable.id, order.timeslotId)).limit(1);
-  const [activeDeliveryCode] = order.status === "out_for_delivery"
+  const [activeDeliveryCode] = ["pending", "confirmed", "assigned", "out_for_delivery"].includes(order.status)
     ? await db
         .select({
           verifiedAt: orderDeliveryOtpsTable.verifiedAt,
@@ -35,7 +35,7 @@ export async function buildOrderResponse(orderId: number) {
       .where(eq(usersTable.id, order.executiveId))
       .limit(1);
     executiveName = exec?.name ?? null;
-    if (order.status === "out_for_delivery" || order.status === "delivered") {
+    if (order.status === "assigned" || order.status === "out_for_delivery" || order.status === "delivered") {
       executivePhone = exec?.phone ?? null;
     }
   }

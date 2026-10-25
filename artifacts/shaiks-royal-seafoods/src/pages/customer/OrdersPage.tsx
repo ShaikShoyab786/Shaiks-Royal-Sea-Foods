@@ -95,8 +95,10 @@ export default function OrdersPage() {
   const getStatusLabel = (status: string) =>
     status === 'rejected'
       ? 'Not Accepted'
+      : status === 'assigned'
+        ? 'Packed'
       : status === 'out_for_delivery'
-        ? 'Packed · Out for Delivery'
+        ? 'Out for Delivery'
         : status.split('_').map(w => w.charAt(0).toUpperCase() + w.slice(1)).join(' ');
 
   return (

@@ -592,7 +592,7 @@ export const CreateAdminOrderResponse = zod.object({
 
 
 /**
- * @summary Get the active delivery code for an unregistered admin phone order
+ * @summary Get the active delivery code for an admin-created order
  */
 export const GetAdminManualOrderDeliveryCodeParams = zod.object({
   "id": zod.coerce.number()
@@ -987,7 +987,7 @@ export const CancelOrderResponse = zod.object({
 
 
 /**
- * @summary Email the customer a delivery verification code (assigned executive)
+ * @summary Return the already-created delivery code for a legacy client
  */
 export const RequestDeliveryOtpParams = zod.object({
   "id": zod.coerce.number()
@@ -1000,7 +1000,7 @@ export const RequestDeliveryOtpResponse = zod.object({
 
 
 /**
- * @summary Get an active delivery code in the signed-in customer's app
+ * @summary Get the active delivery code in the signed-in customer's app
  */
 export const GetCustomerDeliveryCodeParams = zod.object({
   "id": zod.coerce.number()

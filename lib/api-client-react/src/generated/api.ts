@@ -1285,7 +1285,7 @@ export const getGetAdminManualOrderDeliveryCodeUrl = (id: number,) => {
 }
 
 /**
- * @summary Get the active delivery code for an unregistered admin phone order
+ * @summary Get the active delivery code for an admin-created order
  */
 export const getAdminManualOrderDeliveryCode = async (id: number, options?: RequestInit): Promise<AdminDeliveryCode> => {
 
@@ -1332,7 +1332,7 @@ export type GetAdminManualOrderDeliveryCodeQueryError = ErrorType<unknown>
 
 
 /**
- * @summary Get the active delivery code for an unregistered admin phone order
+ * @summary Get the active delivery code for an admin-created order
  */
 
 export function useGetAdminManualOrderDeliveryCode<TData = Awaited<ReturnType<typeof getAdminManualOrderDeliveryCode>>, TError = ErrorType<unknown>>(
@@ -2181,7 +2181,7 @@ export const getRequestDeliveryOtpUrl = (id: number,) => {
 }
 
 /**
- * @summary Email the customer a delivery verification code (assigned executive)
+ * @summary Return the already-created delivery code for a legacy client
  */
 export const requestDeliveryOtp = async (id: number, options?: RequestInit): Promise<DeliveryOtpResponse> => {
 
@@ -2230,7 +2230,7 @@ const {mutation: mutationOptions, request: requestOptions} = options ?
     export type RequestDeliveryOtpMutationError = ErrorType<unknown>
 
     /**
- * @summary Email the customer a delivery verification code (assigned executive)
+ * @summary Return the already-created delivery code for a legacy client
  */
 export const useRequestDeliveryOtp = <TError = ErrorType<unknown>,
     TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof requestDeliveryOtp>>, TError,{id: number}, TContext>, request?: SecondParameter<typeof customFetch>}
@@ -2252,7 +2252,7 @@ export const getGetCustomerDeliveryCodeUrl = (id: number,) => {
 }
 
 /**
- * @summary Get an active delivery code in the signed-in customer's app
+ * @summary Get the active delivery code in the signed-in customer's app
  */
 export const getCustomerDeliveryCode = async (id: number, options?: RequestInit): Promise<CustomerDeliveryCode> => {
 
@@ -2299,7 +2299,7 @@ export type GetCustomerDeliveryCodeQueryError = ErrorType<unknown>
 
 
 /**
- * @summary Get an active delivery code in the signed-in customer's app
+ * @summary Get the active delivery code in the signed-in customer's app
  */
 
 export function useGetCustomerDeliveryCode<TData = Awaited<ReturnType<typeof getCustomerDeliveryCode>>, TError = ErrorType<unknown>>(

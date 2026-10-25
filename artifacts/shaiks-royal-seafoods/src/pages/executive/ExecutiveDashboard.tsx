@@ -64,7 +64,7 @@ export default function ExecutiveDashboard() {
       },
       {
         onSuccess: () => {
-          toast.success(response === 'accept' ? 'Accepted. The order is now packed and out for delivery.' : 'Offer rejected. The admin has been notified.');
+          toast.success(response === 'accept' ? 'Accepted. The order is packed; start the trip when you are ready to leave.' : 'Offer rejected. The admin has been notified.');
           void queryClient.invalidateQueries();
           if (response === 'reject') setDeclineDialog(null);
         },
@@ -225,11 +225,11 @@ export default function ExecutiveDashboard() {
           </div>
         </section>
 
-        {/* Deliveries List */}
+      {/* Accepted, active, and completed orders */}
         <div>
           <h2 className="font-serif text-lg font-bold mb-4 flex items-center gap-2">
-            Today's Missions
-            <Badge variant="secondary" className="ml-auto">{activeDeliveries.length} Active</Badge>
+            Accepted & active orders
+            <Badge variant="secondary" className="ml-auto">{activeDeliveries.length} Remaining</Badge>
           </h2>
 
           <div className="space-y-4">
@@ -251,7 +251,7 @@ export default function ExecutiveDashboard() {
                         <p className="text-xs font-medium text-primary mt-1">Collect: ₹{delivery.paymentMethod === 'cod' ? delivery.total : '0 (Paid)'}</p>
                       </div>
                       <Badge variant="outline" className={`uppercase text-[10px] ${delivery.status === 'out_for_delivery' ? 'bg-orange-500/20 text-orange-500 border-orange-500/30' : 'bg-indigo-500/20 text-indigo-500 border-indigo-500/30'}`}>
-                        {delivery.status.replace(/_/g, ' ')}
+                        {delivery.status === 'assigned' ? 'Accepted · Packed' : 'Out for delivery'}
                       </Badge>
                     </CardHeader>
                     <CardContent className="p-4 space-y-3">
@@ -276,12 +276,12 @@ export default function ExecutiveDashboard() {
 
                       <p className="text-xs font-medium text-primary">
                         {delivery.status === 'out_for_delivery'
-                          ? 'At the customer’s door: open this order to request and verify the delivery OTP.'
-                          : 'Open this order to start the trip.'}
+                          ? 'Trip started. At the customer’s door, enter the OTP they provide to complete this order.'
+                          : 'Accepted and packed. Open this order, then tap Start Trip when you leave.'}
                       </p>
 
                       <Button variant="ghost" className="w-full bg-primary/5 text-primary hover:bg-primary/10 hover:text-primary h-10 text-sm">
-                        {delivery.status === 'out_for_delivery' ? 'Open to request delivery OTP' : 'Open Delivery Details'}
+                        {delivery.status === 'out_for_delivery' ? 'Open · Enter delivery OTP' : 'Open · Start trip'}
                         <ArrowRightCircle className="h-4 w-4 ml-2" />
                       </Button>
                     </CardContent>

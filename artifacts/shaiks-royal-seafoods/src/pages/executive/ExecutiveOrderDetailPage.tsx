@@ -22,7 +22,7 @@ import { Button } from '@/components/ui/button';
 import { Badge } from '@/components/ui/badge';
 import { Checkbox } from '@/components/ui/checkbox';
 import { Form, FormControl, FormField, FormItem, FormMessage } from '@/components/ui/form';
-import { ArrowLeft, MapPin, Phone, IndianRupee, Navigation, CheckCircle2, Box, MailCheck } from 'lucide-react';
+import { ArrowLeft, MapPin, Phone, IndianRupee, Navigation, CheckCircle2, Box } from 'lucide-react';
 
 const deliveryCodeSchema = z.object({ code: z.string().optional() });
 
@@ -61,7 +61,7 @@ export default function ExecutiveOrderDetailPage() {
     );
   };
 
-  const requestDeliveryOtp = () => {
+  const ensureLegacyDeliveryCode = () => {
     requestDeliveryOtpMutation.mutate(
       { id: orderId },
       {
@@ -69,7 +69,7 @@ export default function ExecutiveOrderDetailPage() {
           void queryClient.invalidateQueries({ queryKey: ['getOrder', orderId] });
           toast.success(result.message);
         },
-        onError: (err: any) => toast.error(err?.data?.error || err?.error || 'Could not send the delivery code'),
+        onError: (err: any) => toast.error(err?.data?.error || err?.error || 'Could not prepare the delivery code'),
       },
     );
   };
@@ -150,7 +150,7 @@ export default function ExecutiveOrderDetailPage() {
         </Link>
         <h1 className="font-serif text-lg font-bold">Order #{order.id}</h1>
         <Badge variant="outline" className={`ml-auto uppercase text-[10px] ${order.status === 'out_for_delivery' ? 'bg-orange-500/20 text-orange-500 border-orange-500/30' : order.status === 'delivered' ? 'bg-green-500/20 text-green-500 border-green-500/30' : 'bg-indigo-500/20 text-indigo-500 border-indigo-500/30'}`}>
-          {order.status.replace(/_/g, ' ')}
+          {order.status === 'assigned' ? 'Accepted · Packed' : order.status.replace(/_/g, ' ')}
         </Badge>
       </header>
 
@@ -197,26 +197,24 @@ export default function ExecutiveOrderDetailPage() {
                 <CheckCircle2 className="h-5 w-5 text-primary" /> Delivery verification
               </CardTitle>
               <p className="text-sm text-muted-foreground">
-                Order #{order.id} · {order.customerId === null ? 'Phone-only order — coordinate the code with the admin' : 'The customer can view the code in their app'}
+                Order #{order.id} · {order.customerId === null ? 'Phone order — the admin can relay the customer’s code' : 'The customer can view the code in their order page'}
               </p>
             </CardHeader>
             <CardContent className="space-y-3 p-4">
               {!order.deliveryCodeRequested && !order.deliveryCodeVerified ? (
-                <>
+                <div className="space-y-3 rounded-xl border border-amber-500/30 bg-amber-500/5 p-4">
                   <p className="text-sm text-muted-foreground">
-                    At the customer’s door, request this order’s OTP. For a phone-only order, call the admin to relay it to the customer. Verify the OTP before collecting COD cash.
+                    This older order has no delivery code yet. Generate its order-specific code here; the customer can then view it in the app, or the admin can relay it for a phone order.
                   </p>
                   <Button
-                    data-testid="executive-request-delivery-code"
-                    size="lg"
-                    className="min-h-12 w-full bg-green-600 text-white hover:bg-green-700"
-                    onClick={requestDeliveryOtp}
+                    data-testid="executive-generate-legacy-delivery-code"
+                    className="min-h-11 w-full"
+                    onClick={ensureLegacyDeliveryCode}
                     disabled={requestDeliveryOtpMutation.isPending}
                   >
-                    <MailCheck className="mr-2 h-5 w-5" />
-                    {requestDeliveryOtpMutation.isPending ? 'Requesting OTP…' : 'Request delivery OTP'}
+                    {requestDeliveryOtpMutation.isPending ? 'Preparing code…' : 'Prepare delivery code'}
                   </Button>
-                </>
+                </div>
               ) : order.deliveryCodeVerified && isCOD ? (
                 <div className="space-y-3 rounded-xl border border-green-500/30 bg-green-500/5 p-4">
                   <div className="flex items-center gap-2 text-sm font-semibold text-green-500">
@@ -278,17 +276,6 @@ export default function ExecutiveOrderDetailPage() {
                       >
                         {verifyDeliveryOtpMutation.isPending ? 'Verifying…' : isCOD ? 'Verify OTP before collecting cash' : 'Verify OTP & complete delivery'}
                       </Button>
-                      {!order.deliveryCodeVerified && (
-                        <Button
-                          data-testid="executive-resend-delivery-code"
-                          type="button"
-                          variant="outline"
-                          onClick={requestDeliveryOtp}
-                          disabled={requestDeliveryOtpMutation.isPending}
-                        >
-                          Resend
-                        </Button>
-                      )}
                     </div>
                   </form>
                 </Form>

@@ -19,7 +19,6 @@ export const orderDeliveryOtpsTable = pgTable(
       .notNull()
       .references(() => ordersTable.id, { onDelete: "cascade" }),
     executiveId: integer("executive_id")
-      .notNull()
       .references(() => usersTable.id),
     codeHash: text("code_hash").notNull(),
     codeCiphertext: text("code_ciphertext"),

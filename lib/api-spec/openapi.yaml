@@ -392,7 +392,7 @@ paths:
     get:
       operationId: getAdminManualOrderDeliveryCode
       tags: [orders]
-      summary: Get the active delivery code for an unregistered admin phone order
+      summary: Get the active delivery code for an admin-created order
       parameters:
         - name: id
           in: path
@@ -401,7 +401,7 @@ paths:
             type: integer
       responses:
         "200":
-          description: Active delivery code, if the assigned executive requested one
+          description: Active order-specific delivery code, available after order creation
           content:
             application/json:
               schema:
@@ -663,7 +663,7 @@ paths:
     post:
       operationId: requestDeliveryOtp
       tags: [orders]
-      summary: Email the customer a delivery verification code (assigned executive)
+      summary: Return the already-created delivery code for a legacy client
       parameters:
         - name: id
           in: path
@@ -672,7 +672,7 @@ paths:
             type: integer
       responses:
         "200":
-          description: Delivery code made available in the customer app
+          description: Delivery code was created with the order and is not regenerated
           content:
             application/json:
               schema:
@@ -682,7 +682,7 @@ paths:
     get:
       operationId: getCustomerDeliveryCode
       tags: [orders]
-      summary: Get an active delivery code in the signed-in customer's app
+      summary: Get the active delivery code in the signed-in customer's app
       parameters:
         - name: id
           in: path
@@ -691,7 +691,7 @@ paths:
             type: integer
       responses:
         "200":
-          description: Current delivery code, if one has been requested
+          description: Current delivery code for the customer's active order
           content:
             application/json:
               schema:

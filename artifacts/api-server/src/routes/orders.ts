@@ -135,26 +135,6 @@ function isActiveOfferConflict(error: unknown): boolean {
   return false;
 }
 
-function isActiveDeliveryOtpConflict(error: unknown): boolean {
-  let cause = error;
-  while (typeof cause === "object" && cause !== null) {
-    const databaseError = cause as {
-      code?: unknown;
-      constraint?: unknown;
-      cause?: unknown;
-    };
-    if (
-      databaseError.code === "23505" &&
-      databaseError.constraint ===
-        "order_delivery_otps_one_active_per_order_idx"
-    ) {
-      return true;
-    }
-    cause = databaseError.cause;
-  }
-  return false;
-}
-
 async function recordStatusChange(
   executor: Pick<typeof db, "insert">,
   orderId: number,
@@ -195,7 +175,7 @@ function legacyDeliveryOtpHash(
   orderId: number,
   executiveId: number,
   code: string,
-): boolean {
+): string {
   const secret = process.env.SESSION_SECRET;
   if (!secret) throw new Error("SESSION_SECRET is required to protect delivery codes");
   return createHmac("sha256", secret)
@@ -1581,7 +1561,7 @@ router.patch(
   },
 );
 
-// POST /orders/:id/delivery-otp (assigned executive)
+// POST /orders/:id/delivery-otp (legacy clients; never replaces the order's code)
 router.post(
   "/orders/:id/delivery-otp",
   requireAuth,
@@ -1611,100 +1591,33 @@ router.post(
       return;
     }
     const now = new Date();
-    const recentCodes = await db
-      .select({
-        createdAt: orderDeliveryOtpsTable.createdAt,
-      })
+    await db.transaction((tx) =>
+      ensureActiveDeliveryOtp(tx, order.id, order.deliveryDate, req.user!.userId),
+    );
+    const [otpRecord] = await db
+      .select({ expiresAt: orderDeliveryOtpsTable.expiresAt })
       .from(orderDeliveryOtpsTable)
       .where(
         and(
           eq(orderDeliveryOtpsTable.orderId, order.id),
-          gte(
-            orderDeliveryOtpsTable.createdAt,
-            new Date(now.getTime() - 60 * 60 * 1000),
-          ),
+          isNull(orderDeliveryOtpsTable.consumedAt),
+          isNull(orderDeliveryOtpsTable.invalidatedAt),
+          gte(orderDeliveryOtpsTable.expiresAt, now),
         ),
       )
-      .orderBy(desc(orderDeliveryOtpsTable.createdAt));
-    const latestRequest = recentCodes[0];
-    if (
-      latestRequest &&
-      now.getTime() - latestRequest.createdAt.getTime() <
-        DELIVERY_OTP_RESEND_SECONDS * 1000
-    ) {
-      res.status(429).json({
-        error: "Please wait before requesting another delivery code",
-      });
+      .orderBy(desc(orderDeliveryOtpsTable.createdAt))
+      .limit(1);
+    if (!otpRecord) {
+      res.status(409).json({ error: "No active delivery code is available" });
       return;
-    }
-    if (recentCodes.length >= DELIVERY_OTP_HOURLY_LIMIT) {
-      res.status(429).json({
-        error: "Too many delivery code requests for this order. Try again later.",
-      });
-      return;
-    }
-
-    const code = String(randomInt(0, 1_000_000)).padStart(6, "0");
-    let otpRecord: typeof orderDeliveryOtpsTable.$inferSelect;
-    try {
-      [otpRecord] = await db.transaction(async (tx) => {
-        await tx
-          .update(orderDeliveryOtpsTable)
-          .set({ invalidatedAt: now })
-          .where(
-            and(
-              eq(orderDeliveryOtpsTable.orderId, order.id),
-              isNull(orderDeliveryOtpsTable.consumedAt),
-              isNull(orderDeliveryOtpsTable.invalidatedAt),
-            ),
-          );
-        return tx
-          .insert(orderDeliveryOtpsTable)
-          .values({
-            orderId: order.id,
-            executiveId: req.user!.userId,
-            codeHash: deliveryOtpHash(order.id, req.user!.userId, code),
-            codeCiphertext: encryptDeliveryOtp(code),
-            expiresAt: new Date(
-              now.getTime() + DELIVERY_OTP_EXPIRY_SECONDS * 1000,
-            ),
-          })
-          .returning();
-      });
-    } catch (error) {
-      if (!isActiveDeliveryOtpConflict(error)) throw error;
-      req.log.warn({ err: error, orderId: order.id }, "Delivery code request conflict");
-      res.status(429).json({
-        error: "A delivery code was just requested. Wait before trying again.",
-      });
-      return;
-    }
-
-    if (order.customerId !== null) {
-      try {
-        const notificationRows = await persistNotifications(db, [order.customerId], {
-          orderId: order.id,
-          type: "delivery_code_ready",
-          title: "Your delivery code is ready",
-          body: `Open order #${order.id} in the customer app to view your code.`,
-          url: `/orders/${order.id}`,
-          data: { orderId: order.id },
-        });
-        await deliverPushNotifications(notificationRows);
-      } catch (error) {
-        req.log.warn(
-          { err: error, orderId: order.id },
-          "Could not notify the customer that their in-app delivery code is ready",
-        );
-      }
     }
 
     res.json(
       RequestDeliveryOtpResponse.parse({
         message: order.customerId === null
-          ? "Call the admin to coordinate the customer delivery code"
-          : "Delivery code is available in the customer's app",
-        expiresIn: DELIVERY_OTP_EXPIRY_SECONDS,
+          ? "The admin can view this phone order's delivery code"
+          : "The customer can view the code in the order page",
+        expiresIn: Math.max(0, Math.floor((otpRecord.expiresAt.getTime() - now.getTime()) / 1000)),
       }),
     );
   },
@@ -1861,15 +1774,14 @@ router.post(
       res.status(400).json({ error: "Enter the six-digit customer delivery code" });
       return;
     }
-    if (
-      needsCodeVerification &&
-      !deliveryOtpMatches(
-        order.id,
-        req.user!.userId,
-        parsed.data.code!,
+    const submittedCode = parsed.data.code ?? "";
+    const validDeliveryCode =
+      hashMatches(deliveryOtpHash(order.id, submittedCode), activeOtp.codeHash) ||
+      hashMatches(
+        legacyDeliveryOtpHash(order.id, req.user!.userId, submittedCode),
         activeOtp.codeHash,
-      )
-    ) {
+      );
+    if (needsCodeVerification && !validDeliveryCode) {
       await db
         .update(orderDeliveryOtpsTable)
         .set({ attemptCount: sql`${orderDeliveryOtpsTable.attemptCount} + 1` })

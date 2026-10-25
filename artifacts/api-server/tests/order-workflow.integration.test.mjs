@@ -326,6 +326,14 @@ test("order workflow accepts only valid role-owned transitions and records match
     assert.equal(placed.status, 201, JSON.stringify(placed.body));
     const orderId = placed.body.id;
     assert.equal(placed.body.status, "pending");
+    assert.equal(placed.body.deliveryCodeRequested, true);
+    const customerCodeAtPlacement = await request(
+      "customer",
+      "GET",
+      `/orders/${orderId}/delivery-code`,
+    );
+    assert.equal(customerCodeAtPlacement.status, 200);
+    assert.match(customerCodeAtPlacement.body.code, /^\d{6}$/);
     assert.deepEqual(await history(orderId), [
       { fromStatus: null, toStatus: "pending", changedById: userIds.customer },
     ]);
@@ -549,13 +557,42 @@ test("order workflow accepts only valid role-owned transitions and records match
     assert.equal(acceptedOffer.body.status, "accepted");
     orderNotifications = [
       ...orderNotifications,
-      { userId: userIds.customer, type: "out_for_delivery" },
+      { userId: userIds.customer, type: "order_packed" },
       ...adminNotifications("assignment_accepted"),
     ];
     expectedHistory = [
       ...expectedHistory,
       {
         fromStatus: "confirmed",
+        toStatus: "assigned",
+        changedById: userIds.executiveB,
+      },
+    ];
+    expectedNotifications = orderNotifications;
+    assert.deepEqual(await history(orderId), expectedHistory);
+    await assertNoWorkflowWrites(orderId, expectedHistory, expectedNotifications);
+
+    const packedOrder = await request("customer", "GET", `/orders/${orderId}`);
+    assert.equal(packedOrder.body.status, "assigned");
+    assert.equal(packedOrder.body.executivePhone, "919876543210");
+    assert.equal(packedOrder.body.deliveryCodeRequested, true);
+
+    const tripStarted = await request(
+      "executiveB",
+      "PATCH",
+      `/orders/${orderId}/status`,
+      { status: "out_for_delivery" },
+    );
+    assert.equal(tripStarted.status, 200, JSON.stringify(tripStarted.body));
+    orderNotifications = [
+      ...orderNotifications,
+      { userId: userIds.customer, type: "out_for_delivery" },
+      ...adminNotifications("trip_started"),
+    ];
+    expectedHistory = [
+      ...expectedHistory,
+      {
+        fromStatus: "assigned",
         toStatus: "out_for_delivery",
         changedById: userIds.executiveB,
       },
@@ -573,7 +610,7 @@ test("order workflow accepts only valid role-owned transitions and records match
     assert.equal(acceptedOrder.body.status, "out_for_delivery");
     assert.equal(acceptedOrder.body.executiveId, userIds.executiveB);
     assert.equal(acceptedOrder.body.executivePhone, "919876543210");
-    assert.equal(acceptedOrder.body.deliveryCodeRequested, false);
+    assert.equal(acceptedOrder.body.deliveryCodeRequested, true);
     assert.equal(acceptedOrder.body.deliveryCodeVerified, false);
 
     const wrongAcceptedDriver = await request(
@@ -692,23 +729,6 @@ test("order workflow accepts only valid role-owned transitions and records match
     );
     assert.equal(unauthorizedOtpRequest.status, 403);
 
-    const requestedDeliveryCode = await request(
-      "executiveB",
-      "POST",
-      `/orders/${orderId}/delivery-otp`,
-    );
-    assert.equal(
-      requestedDeliveryCode.status,
-      200,
-      JSON.stringify(requestedDeliveryCode.body),
-    );
-    const customerOrderAfterCodeRequest = await request(
-      "customer",
-      "GET",
-      `/orders/${orderId}`,
-    );
-    assert.equal(customerOrderAfterCodeRequest.body.deliveryCodeRequested, true);
-    assert.equal(customerOrderAfterCodeRequest.body.deliveryCodeVerified, false);
     const customerDeliveryCode = await request(
       "customer",
       "GET",
@@ -729,10 +749,6 @@ test("order workflow accepts only valid role-owned transitions and records match
       `/orders/${orderId}/delivery-code`,
     );
     assert.equal(otherCustomerCannotReadDeliveryCode.status, 404);
-    expectedNotifications = [
-      ...expectedNotifications,
-      { userId: userIds.customer, type: "delivery_code_ready" },
-    ];
     const deliveryCode = customerDeliveryCode.body.code;
     const wrongDeliveryCode = await request(
       "executiveB",
@@ -814,6 +830,14 @@ test("order workflow accepts only valid role-owned transitions and records match
       assert.equal(created.body.customerId, null);
       assert.equal(created.body.orderSource, "admin");
       assert.equal(created.body.customerPhone, mobileNumber);
+      assert.equal(created.body.deliveryCodeRequested, true);
+      const adminCodeAtPlacement = await request(
+        "admin",
+        "GET",
+        `/admin/orders/${created.body.id}/delivery-code`,
+      );
+      assert.equal(adminCodeAtPlacement.status, 200);
+      assert.match(adminCodeAtPlacement.body.code, /^\d{6}$/);
       phoneOnlyOrderIds.push(created.body.id);
       return created.body;
     }
@@ -873,10 +897,17 @@ test("order workflow accepts only valid role-owned transitions and records match
         `/orders/${phoneOrder.id}`,
       );
       assert.equal(assignedPhoneOrder.status, 200);
-      assert.equal(assignedPhoneOrder.body.status, "out_for_delivery");
+      assert.equal(assignedPhoneOrder.body.status, "assigned");
       assert.equal(assignedPhoneOrder.body.customerId, null);
-      assert.equal(assignedPhoneOrder.body.deliveryCodeRequested, false);
+      assert.equal(assignedPhoneOrder.body.deliveryCodeRequested, true);
       assert.equal(assignedPhoneOrder.body.deliveryCodeVerified, false);
+      const phoneTripStarted = await request(
+        "executiveA",
+        "PATCH",
+        `/orders/${phoneOrder.id}/status`,
+        { status: "out_for_delivery" },
+      );
+      assert.equal(phoneTripStarted.status, 200, JSON.stringify(phoneTripStarted.body));
       const requestedPhoneCode = await request(
         "executiveA",
         "POST",
@@ -1007,6 +1038,11 @@ test("order workflow accepts only valid role-owned transitions and records match
         },
         {
           fromStatus: "confirmed",
+          toStatus: "assigned",
+          changedByName: "Workflow executiveB",
+        },
+        {
+          fromStatus: "assigned",
           toStatus: "out_for_delivery",
           changedByName: "Workflow executiveB",
         },

@@ -90,7 +90,7 @@ export default function AdminOrdersPage() {
                   <SelectItem value="all">All Statuses</SelectItem>
                   {Object.values(OrderStatus).map(status => (
                     <SelectItem key={status} value={status}>
-                      {status.replace('_', ' ').toUpperCase()}
+                      {(status === 'assigned' ? 'EXECUTIVE ACCEPTED' : status === 'out_for_delivery' ? 'TRIP STARTED · OUT FOR DELIVERY' : status.replace('_', ' ')).toUpperCase()}
                     </SelectItem>
                   ))}
                 </SelectContent>
@@ -156,7 +156,7 @@ export default function AdminOrdersPage() {
                       <td className="px-6 py-4 font-bold text-primary">₹{order.total}</td>
                       <td className="px-6 py-4">
                         <Badge variant="outline" className={`${getStatusColor(order.status)} uppercase text-[10px] tracking-wider px-2 py-0.5`}>
-                          {order.status.replace(/_/g, ' ')}
+                          {order.status === 'assigned' ? 'Executive accepted' : order.status === 'out_for_delivery' ? 'Trip started · Out for delivery' : order.status.replace(/_/g, ' ')}
                         </Badge>
                       </td>
                       <td className="px-6 py-4 text-right">
