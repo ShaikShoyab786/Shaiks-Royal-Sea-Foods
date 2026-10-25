@@ -8,7 +8,7 @@
 
 export type GetMyDeliveriesParams = {
 /**
- * Date to include completed deliveries for; assigned and out-for-delivery orders are always included.
+ * Optional scheduled delivery date for completed orders. When omitted, all completed orders are included. Assigned and out-for-delivery orders are always included.
  */
 date?: Date;
 };

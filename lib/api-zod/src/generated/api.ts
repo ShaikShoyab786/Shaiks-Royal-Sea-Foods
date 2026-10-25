@@ -431,7 +431,8 @@ export const ListOrdersResponseItem = zod.object({
   "total": zod.number()
 })),
   "notes": zod.string().nullish(),
-  "createdAt": zod.coerce.date()
+  "createdAt": zod.coerce.date(),
+  "completedAt": zod.coerce.date().nullable()
 })
 export const ListOrdersResponse = zod.array(ListOrdersResponseItem)
 
@@ -499,7 +500,8 @@ export const CreateOrderResponse = zod.object({
   "total": zod.number()
 })),
   "notes": zod.string().nullish(),
-  "createdAt": zod.coerce.date()
+  "createdAt": zod.coerce.date(),
+  "completedAt": zod.coerce.date().nullable()
 })
 
 
@@ -587,7 +589,8 @@ export const CreateAdminOrderResponse = zod.object({
   "total": zod.number()
 })),
   "notes": zod.string().nullish(),
-  "createdAt": zod.coerce.date()
+  "createdAt": zod.coerce.date(),
+  "completedAt": zod.coerce.date().nullable()
 })
 
 
@@ -726,7 +729,8 @@ export const GetOrderResponse = zod.object({
   "total": zod.number()
 })),
   "notes": zod.string().nullish(),
-  "createdAt": zod.coerce.date()
+  "createdAt": zod.coerce.date(),
+  "completedAt": zod.coerce.date().nullable()
 })
 
 
@@ -778,7 +782,8 @@ export const AssignOrderResponse = zod.object({
   "total": zod.number()
 })),
   "notes": zod.string().nullish(),
-  "createdAt": zod.coerce.date()
+  "createdAt": zod.coerce.date(),
+  "completedAt": zod.coerce.date().nullable()
 })
 
 
@@ -830,7 +835,8 @@ export const UpdateOrderStatusResponse = zod.object({
   "total": zod.number()
 })),
   "notes": zod.string().nullish(),
-  "createdAt": zod.coerce.date()
+  "createdAt": zod.coerce.date(),
+  "completedAt": zod.coerce.date().nullable()
 })
 
 
@@ -982,7 +988,8 @@ export const CancelOrderResponse = zod.object({
   "total": zod.number()
 })),
   "notes": zod.string().nullish(),
-  "createdAt": zod.coerce.date()
+  "createdAt": zod.coerce.date(),
+  "completedAt": zod.coerce.date().nullable()
 })
 
 
@@ -1064,7 +1071,8 @@ export const VerifyDeliveryOtpResponse = zod.object({
   "total": zod.number()
 })),
   "notes": zod.string().nullish(),
-  "createdAt": zod.coerce.date()
+  "createdAt": zod.coerce.date(),
+  "completedAt": zod.coerce.date().nullable()
 })
 
 
@@ -1112,7 +1120,8 @@ export const MarkCashCollectedResponse = zod.object({
   "total": zod.number()
 })),
   "notes": zod.string().nullish(),
-  "createdAt": zod.coerce.date()
+  "createdAt": zod.coerce.date(),
+  "completedAt": zod.coerce.date().nullable()
 })
 
 
@@ -1218,16 +1227,17 @@ export const ListDeliveriesForExecutiveResponseItem = zod.object({
   "total": zod.number()
 })),
   "notes": zod.string().nullish(),
-  "createdAt": zod.coerce.date()
+  "createdAt": zod.coerce.date(),
+  "completedAt": zod.coerce.date().nullable()
 })
 export const ListDeliveriesForExecutiveResponse = zod.array(ListDeliveriesForExecutiveResponseItem)
 
 
 /**
- * @summary Get active deliveries and completed deliveries for the requested date
+ * @summary Get active deliveries and completed deliveries
  */
 export const GetMyDeliveriesQueryParams = zod.object({
-  "date": zod.coerce.date().optional().describe('Date to include completed deliveries for; assigned and out-for-delivery orders are always included.')
+  "date": zod.coerce.date().optional().describe('Optional scheduled delivery date for completed orders. When omitted, all completed orders are included. Assigned and out-for-delivery orders are always included.')
 })
 
 export const GetMyDeliveriesResponseItem = zod.object({
@@ -1267,7 +1277,8 @@ export const GetMyDeliveriesResponseItem = zod.object({
   "total": zod.number()
 })),
   "notes": zod.string().nullish(),
-  "createdAt": zod.coerce.date()
+  "createdAt": zod.coerce.date(),
+  "completedAt": zod.coerce.date().nullable()
 })
 export const GetMyDeliveriesResponse = zod.array(GetMyDeliveriesResponseItem)
 
@@ -1324,7 +1335,8 @@ export const GetMyAssignmentOffersResponseItem = zod.object({
   "total": zod.number()
 })),
   "notes": zod.string().nullish(),
-  "createdAt": zod.coerce.date()
+  "createdAt": zod.coerce.date(),
+  "completedAt": zod.coerce.date().nullable()
 })
 })
 export const GetMyAssignmentOffersResponse = zod.array(GetMyAssignmentOffersResponseItem)

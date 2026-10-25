@@ -813,11 +813,11 @@ paths:
     get:
       operationId: getMyDeliveries
       tags: [executives]
-      summary: Get active deliveries and completed deliveries for the requested date
+      summary: Get active deliveries and completed deliveries
       parameters:
         - name: date
           in: query
-          description: Date to include completed deliveries for; assigned and out-for-delivery orders are always included.
+          description: Optional scheduled delivery date for completed orders. When omitted, all completed orders are included. Assigned and out-for-delivery orders are always included.
           schema:
             type: string
             format: date
@@ -1464,6 +1464,9 @@ components:
         createdAt:
           type: string
           format: date-time
+        completedAt:
+          type: ["string", "null"]
+          format: date-time
       required:
         - id
         - customerId
@@ -1491,6 +1494,7 @@ components:
         - deliveryCodeVerified
         - items
         - createdAt
+        - completedAt
 
     OrderInput:
       type: object

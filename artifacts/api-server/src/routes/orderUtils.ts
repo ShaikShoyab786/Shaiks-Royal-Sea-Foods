@@ -84,5 +84,6 @@ export async function buildOrderResponse(orderId: number) {
     notes: order.notes ?? null,
     items,
     createdAt: order.createdAt.toISOString(),
+    completedAt: order.status === "delivered" ? order.updatedAt.toISOString() : null,
   };
 }

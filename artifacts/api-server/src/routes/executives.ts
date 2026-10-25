@@ -136,7 +136,14 @@ router.delete("/executives/:id", requireAuth, requireRole("admin"), async (req, 
 // GET /executives/me/deliveries (executive)
 router.get("/executives/me/deliveries", requireAuth, requireRole("executive"), async (req, res): Promise<void> => {
   const queryParams = GetMyDeliveriesQueryParams.safeParse(req.query);
-  const date = (queryParams.success && queryParams.data.date) || new Date().toISOString().slice(0, 10);
+  if (!queryParams.success) {
+    res.status(400).json({ error: queryParams.error.message });
+    return;
+  }
+  const date = queryParams.data.date;
+  const completedDateFilter = date
+    ? sql`${ordersTable.deliveryDate} = ${date}`
+    : sql`true`;
 
   const rows = await db
     .select()
@@ -146,7 +153,7 @@ router.get("/executives/me/deliveries", requireAuth, requireRole("executive"), a
         AND (
           ${ordersTable.status} IN ('assigned', 'out_for_delivery')
           OR (
-            ${ordersTable.deliveryDate} = ${date}
+            ${completedDateFilter}
             AND ${ordersTable.status} = 'delivered'
           )
         )`,

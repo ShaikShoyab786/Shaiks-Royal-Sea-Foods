@@ -999,6 +999,25 @@ test("order workflow accepts only valid role-owned transitions and records match
       assert.equal(phoneDelivered.body.paymentStatus, "paid");
     }
 
+    const executiveDeliveryHistory = await request(
+      "executiveA",
+      "GET",
+      "/executives/me/deliveries",
+    );
+    assert.equal(executiveDeliveryHistory.status, 200);
+    for (const phoneOrder of [phoneOrderOne, phoneOrderTwo]) {
+      const deliveredOrder = executiveDeliveryHistory.body.find(
+        (delivery) => delivery.id === phoneOrder.id,
+      );
+      assert.ok(deliveredOrder, `completed order ${phoneOrder.id} must be available in executive history`);
+      assert.equal(deliveredOrder.status, "delivered");
+      assert.equal(deliveredOrder.cashCollected, true);
+      assert.ok(
+        typeof deliveredOrder.completedAt === "string" && Number.isFinite(Date.parse(deliveredOrder.completedAt)),
+        "delivered orders must include their completion time for history filters",
+      );
+    }
+
     const repeatedDelivered = await request(
       "executiveB",
       "PATCH",

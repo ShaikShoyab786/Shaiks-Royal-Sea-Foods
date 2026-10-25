@@ -291,6 +291,8 @@ export interface Order {
   /** @nullable */
   notes?: string | null;
   createdAt: string;
+  /** @nullable */
+  completedAt: string | null;
 }
 
 export type OrderInputPaymentMethod = typeof OrderInputPaymentMethod[keyof typeof OrderInputPaymentMethod];
@@ -739,7 +741,7 @@ date?: string;
 
 export type GetMyDeliveriesParams = {
 /**
- * Date to include completed deliveries for; assigned and out-for-delivery orders are always included.
+ * Optional scheduled delivery date for completed orders. When omitted, all completed orders are included. Assigned and out-for-delivery orders are always included.
  */
 date?: string;
 };

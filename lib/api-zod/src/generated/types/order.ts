@@ -44,4 +44,6 @@ export interface Order {
   /** @nullable */
   notes?: string | null;
   createdAt: Date;
+  /** @nullable */
+  completedAt: Date | null;
 }

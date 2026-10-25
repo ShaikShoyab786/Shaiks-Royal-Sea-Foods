@@ -12,7 +12,8 @@ import {
   useUpdateOrderStatus,
   useRequestDeliveryOtp,
   useVerifyDeliveryOtp,
-  OrderStatusUpdateStatus
+  OrderStatusUpdateStatus,
+  getGetMyDeliveriesQueryKey,
 } from '@workspace/api-client-react';
 import { useQueryClient } from '@tanstack/react-query';
 import { toast } from 'sonner';
@@ -54,7 +55,7 @@ export default function ExecutiveOrderDetailPage() {
           toast.success(`Marked as ${newStatus.replace('_', ' ')}`);
           queryClient.setQueryData(['getOrder', orderId], updated);
           // Invalidate list
-          queryClient.invalidateQueries({ queryKey: ['/api/deliveries/me'] });
+          void queryClient.invalidateQueries({ queryKey: getGetMyDeliveriesQueryKey() });
         },
         onError: (err: any) => toast.error(err.error || 'Failed to update')
       }

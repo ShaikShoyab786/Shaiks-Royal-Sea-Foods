@@ -2775,7 +2775,7 @@ export const getGetMyDeliveriesUrl = (params?: GetMyDeliveriesParams,) => {
 }
 
 /**
- * @summary Get active deliveries and completed deliveries for the requested date
+ * @summary Get active deliveries and completed deliveries
  */
 export const getMyDeliveries = async (params?: GetMyDeliveriesParams, options?: RequestInit): Promise<Order[]> => {
 
@@ -2822,7 +2822,7 @@ export type GetMyDeliveriesQueryError = ErrorType<unknown>
 
 
 /**
- * @summary Get active deliveries and completed deliveries for the requested date
+ * @summary Get active deliveries and completed deliveries
  */
 
 export function useGetMyDeliveries<TData = Awaited<ReturnType<typeof getMyDeliveries>>, TError = ErrorType<unknown>>(

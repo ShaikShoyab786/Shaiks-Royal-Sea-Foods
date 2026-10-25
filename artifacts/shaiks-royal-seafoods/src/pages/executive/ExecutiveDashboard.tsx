@@ -4,7 +4,7 @@ import React from 'react';
 import { useRequireAuth } from '@/hooks/useAuthGuard';
 import { UserRole, useGetMyDeliveries, useGetMyAssignmentOffers, useRespondToAssignmentOffer, getGetMyAssignmentOffersQueryKey, getGetMyDeliveriesQueryKey } from '@workspace/api-client-react';
 import { User as UserIcon2 } from 'lucide-react';
-import { format, parseISO } from 'date-fns';
+import { endOfDay, format, parseISO, startOfDay, startOfMonth, startOfWeek, subDays } from 'date-fns';
 import { Link } from 'wouter';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 import { Badge } from '@/components/ui/badge';
@@ -12,10 +12,42 @@ import { Button } from '@/components/ui/button';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog';
 import { Textarea } from '@/components/ui/textarea';
-import { MapPin, Navigation, IndianRupee, LogOut, PackageCheck, Phone, Bell } from 'lucide-react';
+import { MapPin, Navigation, IndianRupee, LogOut, PackageCheck, Phone, Bell, CalendarDays, Wallet } from 'lucide-react';
 import { LogoutConfirmation } from '@/components/LogoutConfirmation';
 import { useQueryClient } from '@tanstack/react-query';
 import { toast } from 'sonner';
+
+type DeliveryPeriod = 'today' | 'yesterday' | 'week' | 'month' | 'all';
+
+function getDeliveryPeriodRange(period: DeliveryPeriod, now = new Date()) {
+  const today = startOfDay(now);
+  switch (period) {
+    case 'today':
+      return { start: today, end: endOfDay(now) };
+    case 'yesterday': {
+      const yesterday = subDays(today, 1);
+      return { start: yesterday, end: endOfDay(yesterday) };
+    }
+    case 'week':
+      return { start: startOfWeek(now, { weekStartsOn: 1 }), end: endOfDay(now) };
+    case 'month':
+      return { start: startOfMonth(now), end: endOfDay(now) };
+    case 'all':
+      return { start: null, end: endOfDay(now) };
+  }
+}
+
+function getDeliveryCompletionDate(delivery: { completedAt: string | null; deliveryDate: string }) {
+  return delivery.completedAt
+    ? parseISO(delivery.completedAt)
+    : parseISO(`${delivery.deliveryDate}T12:00:00`);
+}
+
+function isDeliveryInPeriod(delivery: { completedAt: string | null; deliveryDate: string }, period: DeliveryPeriod) {
+  const { start, end } = getDeliveryPeriodRange(period);
+  const completedAt = getDeliveryCompletionDate(delivery);
+  return (!start || completedAt >= start) && completedAt <= end;
+}
 
 const EXECUTIVE_REJECTION_REASONS = [
   ['schedule_conflict', 'Schedule conflict'],
@@ -33,10 +65,12 @@ export default function ExecutiveDashboard() {
   const [declineDialog, setDeclineDialog] = React.useState<{ orderId: number; offerId: number } | null>(null);
   const [declineReason, setDeclineReason] = React.useState('');
   const [declineCustomReason, setDeclineCustomReason] = React.useState('');
-  const dashboardDate = format(new Date(), 'yyyy-MM-dd');
-  const deliveriesQueryKey = getGetMyDeliveriesQueryKey({ date: dashboardDate });
+  const [historyPeriod, setHistoryPeriod] = React.useState<DeliveryPeriod>('today');
+  const [summaryPeriod, setSummaryPeriod] = React.useState<DeliveryPeriod>('today');
+  const [summaryOpen, setSummaryOpen] = React.useState(false);
+  const deliveriesQueryKey = getGetMyDeliveriesQueryKey();
   const { data: deliveries, isLoading } = useGetMyDeliveries(
-    { date: dashboardDate },
+    undefined,
     { query: {
       queryKey: deliveriesQueryKey,
       refetchInterval: 10_000,
@@ -80,13 +114,26 @@ export default function ExecutiveDashboard() {
   };
 
   const activeDeliveries = deliveries?.filter(d => ['assigned', 'out_for_delivery'].includes(d.status)) || [];
-  const completedDeliveries = deliveries?.filter(d => d.status === 'delivered') || [];
+  const completedDeliveries = (deliveries?.filter(d => d.status === 'delivered') || [])
+    .sort((a, b) => getDeliveryCompletionDate(b).getTime() - getDeliveryCompletionDate(a).getTime());
   
-  // Calculate earnings from completed only, or all assigned if that's the metric.
-  // The API executive stats usually aggregate this, but we can do it here.
-  const cashToCollect = activeDeliveries.filter(d => d.paymentMethod === 'cod').reduce((sum, d) => sum + d.total, 0);
-  const cashCollected = completedDeliveries.filter(d => d.paymentMethod === 'cod').reduce((sum, d) => sum + d.total, 0);
-  const fuelEarned = completedDeliveries.reduce((sum, d) => sum + d.deliveryCharge, 0);
+  const completedToday = completedDeliveries.filter(d => isDeliveryInPeriod(d, 'today'));
+  const visibleCompletedDeliveries = completedDeliveries.filter(d => isDeliveryInPeriod(d, historyPeriod));
+  const summaryDeliveries = completedDeliveries.filter(d => isDeliveryInPeriod(d, summaryPeriod));
+  const cashToCollect = activeDeliveries
+    .filter(d => d.paymentMethod === 'cod' && !d.cashCollected)
+    .reduce((sum, d) => sum + d.total, 0);
+  const cashToDrop = completedToday
+    .filter(d => d.paymentMethod === 'cod' && d.cashCollected)
+    .reduce((sum, d) => sum + d.total, 0);
+  const fuelEarned = completedToday.reduce((sum, d) => sum + d.deliveryCharge, 0);
+  const summaryFuelEarned = summaryDeliveries.reduce((sum, d) => sum + d.deliveryCharge, 0);
+  const summaryCashToSubmit = summaryDeliveries
+    .filter(d => d.paymentMethod === 'cod' && d.cashCollected)
+    .reduce((sum, d) => sum + d.total, 0);
+  const summaryOnlinePaid = summaryDeliveries
+    .filter(d => d.paymentMethod === 'online' && d.paymentStatus === 'paid')
+    .reduce((sum, d) => sum + d.total, 0);
 
   return (
     <div className="min-h-screen bg-background flex flex-col">
@@ -121,7 +168,7 @@ export default function ExecutiveDashboard() {
           <Card className="bg-card border-border/50">
             <CardContent className="p-4 text-center">
               <PackageCheck className="h-5 w-5 text-green-500 mx-auto mb-2" />
-              <p className="text-2xl font-bold font-serif">{completedDeliveries.length}</p>
+              <p className="text-2xl font-bold font-serif" data-testid="text-delivered-today">{completedToday.length}</p>
               <p className="text-[10px] uppercase tracking-wider text-muted-foreground">Delivered</p>
             </CardContent>
           </Card>
@@ -137,7 +184,10 @@ export default function ExecutiveDashboard() {
               <div className="text-center">
                 <p className="text-[10px] uppercase tracking-wider text-muted-foreground mb-1">Cash to Drop</p>
                 <p className="text-xl font-bold text-primary flex items-center justify-center gap-1">
-                  <IndianRupee className="h-4 w-4" />{cashCollected}
+                  <IndianRupee className="h-4 w-4" />{cashToDrop}
+                </p>
+                <p className="mt-1 text-[10px] text-muted-foreground" data-testid="text-cash-to-collect">
+                  ₹{cashToCollect} COD to collect
                 </p>
               </div>
               <div className="h-8 w-px bg-border/50"></div>
@@ -150,6 +200,15 @@ export default function ExecutiveDashboard() {
             </CardContent>
           </Card>
         </div>
+        <Button
+          variant="outline"
+          className="w-full"
+          data-testid="button-open-executive-summary"
+          onClick={() => setSummaryOpen(true)}
+        >
+          <Wallet className="mr-2 h-4 w-4" />
+          Earnings & cash summary
+        </Button>
 
         <section>
           <h2 className="mb-4 flex items-center gap-2 font-serif text-lg font-bold">
@@ -300,28 +359,120 @@ export default function ExecutiveDashboard() {
             )}
           </div>
           
-          {completedDeliveries.length > 0 && (
-            <div className="mt-8">
-              <h3 className="font-serif text-md font-bold mb-4 text-muted-foreground">Completed Today</h3>
-              <div className="space-y-3">
-                {completedDeliveries.map(delivery => (
-                  <Card key={delivery.id} className="bg-card border-border/50 opacity-70">
-                    <CardContent className="p-4 flex justify-between items-center">
+        </div>
+        <section>
+          <div className="mb-4 flex flex-wrap items-center gap-3">
+            <div className="flex items-center gap-2">
+              <CalendarDays className="h-4 w-4 text-primary" />
+              <h2 className="font-serif text-lg font-bold">Delivered history</h2>
+            </div>
+            <Select value={historyPeriod} onValueChange={(value) => setHistoryPeriod(value as DeliveryPeriod)}>
+              <SelectTrigger className="ml-auto w-full sm:w-48" data-testid="select-delivered-history-period">
+                <SelectValue placeholder="Choose period" />
+              </SelectTrigger>
+              <SelectContent>
+                <SelectItem value="today">Today</SelectItem>
+                <SelectItem value="yesterday">Yesterday</SelectItem>
+                <SelectItem value="week">This week</SelectItem>
+                <SelectItem value="month">This month</SelectItem>
+                <SelectItem value="all">All time</SelectItem>
+              </SelectContent>
+            </Select>
+          </div>
+          {isLoading ? (
+            <div className="rounded-xl border border-border/50 bg-card py-8 text-center text-sm text-muted-foreground">
+              Loading delivered orders…
+            </div>
+          ) : visibleCompletedDeliveries.length === 0 ? (
+            <div className="rounded-xl border border-border/50 bg-card py-8 text-center text-sm text-muted-foreground">
+              No delivered orders in this period.
+            </div>
+          ) : (
+            <div className="space-y-3">
+              {visibleCompletedDeliveries.map(delivery => (
+                <Link key={delivery.id} href={`/executive/orders/${delivery.id}`} className="block">
+                  <Card className="border-border/50 bg-card hover:border-primary/40">
+                    <CardContent className="flex flex-wrap items-center justify-between gap-3 p-4">
                       <div>
-                        <p className="text-sm font-bold">#{delivery.id} - {delivery.customerName}</p>
-                        <p className="text-xs text-muted-foreground">Earned: ₹{delivery.deliveryCharge}</p>
+                        <p className="text-sm font-bold">Order #{delivery.id} · {delivery.customerName}</p>
+                        <p className="mt-1 text-xs text-muted-foreground">
+                          Delivered {format(getDeliveryCompletionDate(delivery), 'dd MMM yyyy, h:mm a')}
+                        </p>
+                        <p className="mt-1 text-xs text-muted-foreground">
+                          {delivery.paymentMethod === 'cod'
+                            ? `COD ${delivery.cashCollected ? 'collected' : 'not recorded'} · ₹${delivery.total}`
+                            : `Online · ₹${delivery.total}`}
+                        </p>
                       </div>
-                      <Badge variant="outline" className="bg-green-500/10 text-green-500 border-green-500/20 text-[10px] uppercase">
-                        Delivered
-                      </Badge>
+                      <div className="text-right">
+                        <Badge variant="outline" className="border-green-500/20 bg-green-500/10 text-[10px] uppercase text-green-500">
+                          Delivered
+                        </Badge>
+                        <p className="mt-2 text-xs font-medium text-green-500">Fuel earned ₹{delivery.deliveryCharge}</p>
+                      </div>
                     </CardContent>
                   </Card>
-                ))}
-              </div>
+                </Link>
+              ))}
             </div>
           )}
-        </div>
+        </section>
       </div>
+      <Dialog open={summaryOpen} onOpenChange={setSummaryOpen}>
+        <DialogContent className="max-h-[90vh] overflow-y-auto">
+          <DialogHeader>
+            <DialogTitle>Earnings & cash summary</DialogTitle>
+            <DialogDescription>Completed delivery totals for the selected period, plus cash still due from active COD orders.</DialogDescription>
+          </DialogHeader>
+          <Select value={summaryPeriod} onValueChange={(value) => setSummaryPeriod(value as DeliveryPeriod)}>
+            <SelectTrigger data-testid="select-summary-period">
+              <SelectValue placeholder="Choose period" />
+            </SelectTrigger>
+            <SelectContent>
+              <SelectItem value="today">Today</SelectItem>
+              <SelectItem value="yesterday">Yesterday</SelectItem>
+              <SelectItem value="week">This week</SelectItem>
+              <SelectItem value="month">This month</SelectItem>
+              <SelectItem value="all">All time</SelectItem>
+            </SelectContent>
+          </Select>
+          <div className="grid grid-cols-2 gap-3">
+            <Card className="border-border/50 bg-card">
+              <CardContent className="p-4">
+                <p className="text-xs text-muted-foreground">Delivered orders</p>
+                <p className="mt-1 text-xl font-bold" data-testid="text-summary-delivered-count">{summaryDeliveries.length}</p>
+              </CardContent>
+            </Card>
+            <Card className="border-border/50 bg-card">
+              <CardContent className="p-4">
+                <p className="text-xs text-muted-foreground">Fuel earned</p>
+                <p className="mt-1 text-xl font-bold text-green-500">₹{summaryFuelEarned}</p>
+              </CardContent>
+            </Card>
+            <Card className="border-border/50 bg-card">
+              <CardContent className="p-4">
+                <p className="text-xs text-muted-foreground">COD cash to submit</p>
+                <p className="mt-1 text-xl font-bold text-primary">₹{summaryCashToSubmit}</p>
+              </CardContent>
+            </Card>
+            <Card className="border-border/50 bg-card">
+              <CardContent className="p-4">
+                <p className="text-xs text-muted-foreground">COD still to collect</p>
+                <p className="mt-1 text-xl font-bold">₹{cashToCollect}</p>
+              </CardContent>
+            </Card>
+            <Card className="col-span-2 border-border/50 bg-card">
+              <CardContent className="p-4">
+                <p className="text-xs text-muted-foreground">Online payments received</p>
+                <p className="mt-1 text-xl font-bold">₹{summaryOnlinePaid}</p>
+              </CardContent>
+            </Card>
+          </div>
+          <DialogFooter>
+            <Button variant="outline" onClick={() => setSummaryOpen(false)}>Close</Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
       <Dialog open={!!declineDialog} onOpenChange={(open) => !open && setDeclineDialog(null)}>
         <DialogContent>
           <DialogHeader>
