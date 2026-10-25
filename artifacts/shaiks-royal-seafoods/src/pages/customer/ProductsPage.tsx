@@ -84,11 +84,11 @@ export default function ProductsPage() {
           src={productsHero?.backgroundImage || '/images/products-hero.png'}
           alt="Premium seafood selection"
           className="absolute inset-0 w-full h-full object-cover"
-          style={{ transform: 'scale(1.12) translateY(0px)' }}
+          style={{ transform: 'scale(1.12) translateY(0px)', objectPosition: '72% center' }}
         />
 
-        {/* Dark gradient overlay */}
-        <div className="absolute inset-0 bg-gradient-to-b from-background/45 via-background/25 to-background/88 pointer-events-none" />
+        {/* Fade the image's built-in label area while preserving the uploaded image. */}
+        <div className="absolute inset-0 bg-gradient-to-r from-background via-background/95 to-background/20 pointer-events-none" />
 
         {/* Floating gold glow orbs */}
         <div className="absolute inset-0 overflow-hidden pointer-events-none" aria-hidden>
@@ -104,14 +104,14 @@ export default function ProductsPage() {
 
         {/* Hero text content */}
         <div
-          className="relative z-10 h-full flex flex-col items-center justify-center text-center px-4
+          className="relative z-10 mx-auto h-full max-w-7xl flex flex-col items-start justify-center text-left px-5 sm:px-8
             transition-[opacity,transform] duration-700"
           style={{
             opacity:   heroIn ? 1 : 0,
             transform: heroIn ? 'translateY(0)' : 'translateY(22px)',
           }}
         >
-          <h1 className="mb-4 max-w-full px-2 font-serif text-3xl font-bold drop-shadow-2xl sm:text-4xl md:text-5xl lg:text-6xl">
+          <h1 className="mb-4 max-w-full font-serif text-3xl font-bold sm:text-4xl md:text-5xl lg:text-6xl">
             {t('productsTitle')}
           </h1>
 
@@ -122,7 +122,7 @@ export default function ProductsPage() {
             <div className="h-px w-14 bg-gradient-to-l from-transparent to-primary/75" />
           </div>
 
-          <p className="text-foreground/80 text-sm md:text-base max-w-xl mx-auto leading-relaxed drop-shadow">{t('productsSubtitle')}</p>
+          <p className="text-foreground/80 text-sm md:text-base max-w-xl leading-relaxed">{t('productsSubtitle')}</p>
         </div>
       </div>
 

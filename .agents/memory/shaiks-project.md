@@ -57,8 +57,9 @@ All under `artifacts/shaiks-royal-seafoods/src/pages/`
 - Executive: ExecutiveLoginPage, ExecutiveDashboard, ExecutiveOrderDetailPage
 
 ## Theme
-- Colors: `#081826` bg, `#10243A` card, `#D4AF37` gold accent
-- Fonts: Playfair Display (headings) + Montserrat (body)
-- Dark mode only, sonner toaster (richColors, top-right)
+- Initial global theme is Minimal Elegant Light: Deep Ocean Blue `#082B3A`, Royal Gold `#D4A437`, Fresh Aqua `#168C91`, Pearl White `#F8F7F2`, Sand Beige `#E8D8BD`, white surfaces, and `#334155` body text.
+- Admin-managed theme selection is shared across customer, admin, and executive portals; preserve semantic contrast and existing imagery.
+- **Why:** The user approved a unified light visual identity and global theme controls for all three portals.
+- **How to apply:** Keep shared theme tokens centralized and persist the active theme globally; do not change order, auth, delivery, or permission behavior when restyling.
 
 **Why:** Preserving these facts so future agents don't have to re-read every file to understand the project structure and key quirks.

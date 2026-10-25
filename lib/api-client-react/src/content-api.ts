@@ -65,11 +65,20 @@ async function putContent(key: string, value: unknown, token: string): Promise<v
 
 // ─── useGetContent ────────────────────────────────────────────────────────────
 
-export function useGetContent<T>(key: string) {
+export function useGetContent<T>(
+  key: string,
+  options?: {
+    staleTime?: number;
+    refetchInterval?: number;
+    refetchOnWindowFocus?: boolean;
+  },
+) {
   return useQuery<T>({
     queryKey: [`/api/content/${key}`],
     queryFn: () => fetchContent<T>(key),
-    staleTime: 1000 * 60 * 5, // 5 min
+    staleTime: options?.staleTime ?? 1000 * 60 * 5, // 5 min
+    refetchInterval: options?.refetchInterval,
+    refetchOnWindowFocus: options?.refetchOnWindowFocus,
   });
 }
 

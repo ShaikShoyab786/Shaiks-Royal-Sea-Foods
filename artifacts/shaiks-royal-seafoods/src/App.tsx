@@ -16,6 +16,7 @@ import OrderTrackingPage from '@/pages/customer/OrderTrackingPage';
 import AccountPage from '@/pages/customer/AccountPage';
 import NotificationsPage from '@/pages/NotificationsPage';
 import { NotificationRuntime } from '@/components/NotificationRuntime';
+import { ThemeRuntime } from '@/components/ThemeRuntime';
 
 // Admin
 import AdminLoginPage from '@/pages/admin/AdminLoginPage';
@@ -80,6 +81,7 @@ function App() {
           <Router />
         </WouterRouter>
         <NotificationRuntime />
+        <ThemeRuntime />
         <Toaster richColors position="top-right" />
       </TooltipProvider>
     </QueryClientProvider>

@@ -10,6 +10,75 @@ import {
   getStoredMediaUrls,
 } from "../lib/mediaCleanup";
 
+const ThemeColorsSchema = z.object({
+  primary: z.string().regex(/^#[0-9a-fA-F]{6}$/),
+  secondary: z.string().regex(/^#[0-9a-fA-F]{6}$/),
+  accent: z.string().regex(/^#[0-9a-fA-F]{6}$/),
+  background: z.string().regex(/^#[0-9a-fA-F]{6}$/),
+  surface: z.string().regex(/^#[0-9a-fA-F]{6}$/),
+  text: z.string().regex(/^#[0-9a-fA-F]{6}$/),
+  border: z.string().regex(/^#[0-9a-fA-F]{6}$/),
+  muted: z.string().regex(/^#[0-9a-fA-F]{6}$/),
+  success: z.string().regex(/^#[0-9a-fA-F]{6}$/),
+  warning: z.string().regex(/^#[0-9a-fA-F]{6}$/),
+  danger: z.string().regex(/^#[0-9a-fA-F]{6}$/),
+});
+
+const SiteThemeSchema = z.object({
+  id: z.string().regex(/^[a-z0-9][a-z0-9-]{0,79}$/),
+  name: z.string().trim().min(1).max(60),
+  description: z.string().max(180),
+  colors: ThemeColorsSchema,
+});
+
+const ThemeSettingsSchema = z.object({
+  version: z.literal(1),
+  activeThemeId: z.string().min(1).max(80),
+  themes: z.array(SiteThemeSchema).min(1).max(24),
+}).superRefine((settings, context) => {
+  const ids = new Set<string>();
+  for (const [index, theme] of settings.themes.entries()) {
+    if (ids.has(theme.id)) {
+      context.addIssue({
+        code: z.ZodIssueCode.custom,
+        path: ["themes", index, "id"],
+        message: "Theme IDs must be unique.",
+      });
+    }
+    ids.add(theme.id);
+  }
+  if (!ids.has(settings.activeThemeId)) {
+    context.addIssue({
+      code: z.ZodIssueCode.custom,
+      path: ["activeThemeId"],
+      message: "The active theme must exist in the theme list.",
+    });
+  }
+});
+
+const DEFAULT_THEME_SETTINGS = {
+  version: 1 as const,
+  activeThemeId: "minimal-elegant-light",
+  themes: [{
+    id: "minimal-elegant-light",
+    name: "Minimal Elegant Light",
+    description: "A clear, composed palette for the storefront and operations.",
+    colors: {
+      primary: "#082B3A",
+      secondary: "#168C91",
+      accent: "#D4A437",
+      background: "#F8F7F2",
+      surface: "#FFFFFF",
+      text: "#334155",
+      border: "#E8D8BD",
+      muted: "#64748B",
+      success: "#247A5A",
+      warning: "#A66513",
+      danger: "#B54747",
+    },
+  }],
+};
+
 export function createContentRouter(
   mediaStorage: MediaStorageService = new ObjectStorageService(),
 ) {
@@ -77,6 +146,7 @@ const SEED_DATA: Record<string, unknown> = {
   products_hero: {
     backgroundImage: "/images/products-hero.png",
   },
+  theme_settings: DEFAULT_THEME_SETTINGS,
 };
 
 /** Insert seed if key doesn't exist yet. Returns current value. */
@@ -88,7 +158,20 @@ async function getOrSeed(key: string): Promise<unknown> {
     .limit(1);
 
   if (row) {
-    return JSON.parse(row.value);
+    let value: unknown;
+    try {
+      value = JSON.parse(row.value);
+    } catch {
+      if (key === "theme_settings") return DEFAULT_THEME_SETTINGS;
+      throw new Error(`Stored content for ${key} is not valid JSON`);
+    }
+    if (key === "theme_settings") {
+      const parsedThemeSettings = ThemeSettingsSchema.safeParse(value);
+      return parsedThemeSettings.success
+        ? parsedThemeSettings.data
+        : DEFAULT_THEME_SETTINGS;
+    }
+    return value;
   }
 
   // Seed defaults for ALL known keys in one shot (idempotent)
@@ -134,6 +217,17 @@ router.put("/content/:key", requireAuth, requireRole("admin"), async (req, res):
     res.status(400).json({ error: parsed.error.message });
     return;
   }
+  let value = parsed.data.value;
+  if (key === "theme_settings") {
+    const parsedThemeSettings = ThemeSettingsSchema.safeParse(value);
+    if (!parsedThemeSettings.success) {
+      res.status(400).json({
+        error: parsedThemeSettings.error.issues[0]?.message ?? "Invalid theme settings",
+      });
+      return;
+    }
+    value = parsedThemeSettings.data;
+  }
 
   try {
     const [previous] = await db
@@ -143,10 +237,10 @@ router.put("/content/:key", requireAuth, requireRole("admin"), async (req, res):
       .limit(1);
     await db
       .insert(siteContentTable)
-      .values({ key, value: JSON.stringify(parsed.data.value) })
+      .values({ key, value: JSON.stringify(value) })
       .onConflictDoUpdate({
         target: siteContentTable.key,
-        set: { value: JSON.stringify(parsed.data.value) },
+        set: { value: JSON.stringify(value) },
       });
     for (const mediaUrl of new Set(getStoredMediaUrls(previous?.value ?? ""))) {
       try {
@@ -155,7 +249,7 @@ router.put("/content/:key", requireAuth, requireRole("admin"), async (req, res):
         req.log.warn({ err: error, mediaUrl }, "Could not clean up replaced page media");
       }
     }
-    res.json({ key, value: parsed.data.value });
+    res.json({ key, value });
   } catch (err) {
     res.status(500).json({ error: "Failed to update content" });
   }

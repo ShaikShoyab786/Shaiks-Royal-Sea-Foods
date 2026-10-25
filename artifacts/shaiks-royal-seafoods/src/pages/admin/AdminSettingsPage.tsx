@@ -16,6 +16,7 @@ import { useAuthStore } from '@/store/useAuthStore';
 import { toast } from 'sonner';
 import { SoundSettings } from '@/components/admin/SoundSettings';
 import { PageTextSettings } from '@/components/admin/PageTextSettings';
+import { ThemeSettingsPanel } from '@/components/admin/ThemeSettingsPanel';
 import { Card, CardContent, CardHeader, CardTitle, CardDescription } from '@/components/ui/card';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
@@ -24,7 +25,7 @@ import { Label } from '@/components/ui/label';
 import {
   Upload, Loader2, CheckCircle, ChevronDown, ChevronUp,
   Award, MapPin, CalendarDays, Image as ImageLucide, Phone, Type, Volume2,
-  ArrowLeft, ChevronRight, Home, ShoppingBag, ShoppingCart, CreditCard,
+  ArrowLeft, ChevronRight, Home, ShoppingBag, ShoppingCart, CreditCard, Palette,
   UserRound, ClipboardList, MapPinned, LogIn, Shield, BriefcaseBusiness, Bell,
 } from 'lucide-react';
 
@@ -336,6 +337,7 @@ export default function AdminSettingsPage() {
               { id: 'admin-directory', label: 'Admin Portal', note: 'Choose an admin page to edit', icon: Shield },
               { id: 'executive-directory', label: 'Executive Portal', note: 'Choose an executive page to edit', icon: BriefcaseBusiness },
               { id: 'notifications', label: 'Notification Settings', note: 'Role-based sound controls', icon: Bell },
+              { id: 'theme', label: 'Theme Settings', note: 'Preview and manage the shared portal palette', icon: Palette },
             ].map(item => {
               const Icon = item.icon;
               return <button type="button" key={item.id} onClick={() => setActiveView(item.id)}
@@ -588,6 +590,8 @@ export default function AdminSettingsPage() {
         </SectionCard>
           </>
         )}
+
+        {activeView === 'theme' && <ThemeSettingsPanel />}
 
         {/* ── Info card ── */}
         {activeView === 'home' && (
