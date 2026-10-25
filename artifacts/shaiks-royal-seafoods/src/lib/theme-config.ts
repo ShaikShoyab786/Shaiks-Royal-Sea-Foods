@@ -179,6 +179,7 @@ export function applyTheme(theme: SiteTheme) {
   const accent = contrastSafeColor(c.accent, [primary]);
   const text = contrastSafeColor(c.text, [c.background, c.surface]);
   const muted = contrastSafeColor(c.muted, [c.background, c.surface]);
+  const accentText = contrastSafeColor(c.accent, [c.background, c.surface]);
   const success = contrastSafeColor(c.success, [c.surface]);
   const warning = contrastSafeColor(c.warning, [c.surface]);
   const danger = contrastSafeColor(c.danger, [c.surface]);
@@ -194,6 +195,7 @@ export function applyTheme(theme: SiteTheme) {
   root.style.setProperty('--theme-text', c.text);
   root.style.setProperty('--theme-border', c.border);
   root.style.setProperty('--theme-muted', c.muted);
+  root.style.setProperty('--theme-accent-text', accentText);
   root.style.setProperty('--theme-success', c.success);
   root.style.setProperty('--theme-warning', c.warning);
   root.style.setProperty('--theme-danger', c.danger);

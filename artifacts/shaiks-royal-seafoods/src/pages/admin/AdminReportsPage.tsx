@@ -11,7 +11,7 @@ import { Input } from '@/components/ui/input';
 import { LineChart, Line, XAxis, YAxis, CartesianGrid, Tooltip, ResponsiveContainer, BarChart, Bar, Legend, PieChart, Pie, Cell } from 'recharts';
 import { IndianRupee, Package, PieChart as PieIcon, BarChart3, TrendingUp } from 'lucide-react';
 
-const COLORS = ['#D4AF37', '#10243A', '#081826', '#A8A8A8', '#FFFFFF'];
+const COLORS = ['#D4A437', '#168C91', '#082B3A', '#247A5A', '#A66513'];
 
 export default function AdminReportsPage() {
   const t = usePageContent();
@@ -64,7 +64,7 @@ export default function AdminReportsPage() {
               <Card className="bg-card border-primary/20 border-t-4 border-t-primary shadow-[0_0_15px_rgba(212,175,55,0.05)]">
                 <CardContent className="p-6">
                   <p className="text-xs uppercase tracking-wider text-muted-foreground mb-1">Total Revenue</p>
-                  <h3 className="text-3xl font-bold font-serif text-primary">₹{report.totalRevenue}</h3>
+                  <h3 className="font-sans text-3xl font-bold text-primary">₹{report.totalRevenue}</h3>
                   <div className="flex items-center gap-2 mt-4 text-xs">
                     <span className="bg-secondary/50 px-2 py-1 rounded text-muted-foreground flex gap-1 items-center">
                       <IndianRupee className="h-3 w-3" /> COD: ₹{report.codRevenue}
@@ -78,7 +78,7 @@ export default function AdminReportsPage() {
               <Card className="bg-card border-border/50 border-t-4 border-t-border">
                 <CardContent className="p-6">
                   <p className="text-xs uppercase tracking-wider text-muted-foreground mb-1">Total Orders</p>
-                  <h3 className="text-3xl font-bold font-serif">{report.totalOrders}</h3>
+                  <h3 className="font-sans text-3xl font-bold">{report.totalOrders}</h3>
                   <div className="flex items-center gap-2 mt-4 text-xs">
                     <span className="text-green-500">{report.deliveredOrders} Delivered</span>
                     <span className="text-muted-foreground border-l border-border/50 pl-2">{report.pendingOrders} Pending</span>
@@ -88,21 +88,21 @@ export default function AdminReportsPage() {
               <Card className="bg-card border-border/50 border-t-4 border-t-border">
                 <CardContent className="p-6">
                   <p className="text-xs uppercase tracking-wider text-muted-foreground mb-1">Delivery Fee Collected</p>
-                  <h3 className="text-3xl font-bold font-serif">₹{report.totalDeliveryCharges}</h3>
+                  <h3 className="font-sans text-3xl font-bold">₹{report.totalDeliveryCharges}</h3>
                   <p className="text-xs text-muted-foreground mt-4">100% passed to executives for fuel</p>
                 </CardContent>
               </Card>
               <Card className="bg-card border-border/50 border-t-4 border-t-destructive">
                 <CardContent className="p-6">
                   <p className="text-xs uppercase tracking-wider text-muted-foreground mb-1">Customer cancellations</p>
-                  <h3 className="text-3xl font-bold font-serif text-destructive">{report.cancelledOrders}</h3>
+                  <h3 className="font-sans text-3xl font-bold text-destructive">{report.cancelledOrders}</h3>
                   <p className="text-xs text-muted-foreground mt-4">Cancelled by customers</p>
                 </CardContent>
               </Card>
               <Card className="bg-card border-border/50 border-t-4 border-t-amber-500">
                 <CardContent className="p-6">
                   <p className="text-xs uppercase tracking-wider text-muted-foreground mb-1">Store rejections</p>
-                  <h3 className="text-3xl font-bold font-serif text-amber-500">{report.rejectedOrders}</h3>
+                  <h3 className="font-sans text-3xl font-bold text-amber-500">{report.rejectedOrders}</h3>
                   <p className="text-xs text-muted-foreground mt-4">Orders the store could not accept</p>
                 </CardContent>
               </Card>
@@ -121,15 +121,15 @@ export default function AdminReportsPage() {
                   {report.topProducts.length > 0 ? (
                     <ResponsiveContainer width="100%" height="100%">
                       <BarChart data={report.topProducts} layout="vertical" margin={{ left: 50 }}>
-                        <CartesianGrid strokeDasharray="3 3" stroke="#2A3C54" horizontal={false} />
-                        <XAxis type="number" stroke="#A8A8A8" tickFormatter={(value) => `₹${value}`} />
-                        <YAxis dataKey="productName" type="category" stroke="#A8A8A8" width={100} tick={{fill: '#FFFFFF', fontSize: 12}} />
+                        <CartesianGrid strokeDasharray="3 3" stroke="#E8D8BD" horizontal={false} />
+                        <XAxis type="number" stroke="#596879" tick={{ fill: '#596879', fontSize: 12 }} tickFormatter={(value) => `₹${value}`} />
+                        <YAxis dataKey="productName" type="category" stroke="#596879" width={100} tick={{fill: '#334155', fontSize: 12}} />
                         <Tooltip 
-                          cursor={{fill: '#10243A'}}
-                          contentStyle={{ backgroundColor: '#081826', borderColor: '#D4AF37', color: '#FFF' }} 
+                          cursor={{fill: 'rgba(22,140,145,.08)'}}
+                          contentStyle={{ backgroundColor: '#FFFFFF', borderColor: '#D4A437', color: '#334155', borderRadius: 10 }}
                           formatter={(value) => [`₹${value}`, 'Revenue']}
                         />
-                        <Bar dataKey="totalRevenue" fill="#D4AF37" radius={[0, 4, 4, 0]} barSize={20} />
+                        <Bar dataKey="totalRevenue" fill="#D4A437" radius={[0, 4, 4, 0]} barSize={20} />
                       </BarChart>
                     </ResponsiveContainer>
                   ) : (
@@ -152,7 +152,7 @@ export default function AdminReportsPage() {
                         <Pie data={slotData} cx="50%" cy="50%" innerRadius={40} outerRadius={80} paddingAngle={5} dataKey="value">
                           {slotData.map((entry, index) => <Cell key={`cell-${index}`} fill={COLORS[index % COLORS.length]} />)}
                         </Pie>
-                        <Tooltip contentStyle={{ backgroundColor: '#081826', borderColor: '#D4AF37' }} />
+                        <Tooltip contentStyle={{ backgroundColor: '#FFFFFF', borderColor: '#D4A437', color: '#334155', borderRadius: 10 }} />
                         <Legend verticalAlign="bottom" height={36} />
                       </PieChart>
                     </ResponsiveContainer>
@@ -164,7 +164,7 @@ export default function AdminReportsPage() {
                         <Pie data={paymentData} cx="50%" cy="50%" innerRadius={40} outerRadius={80} paddingAngle={5} dataKey="value">
                           {paymentData.map((entry, index) => <Cell key={`cell-${index}`} fill={COLORS[(index+1) % COLORS.length]} />)}
                         </Pie>
-                        <Tooltip contentStyle={{ backgroundColor: '#081826', borderColor: '#D4AF37' }} formatter={(value) => `₹${value}`} />
+                        <Tooltip contentStyle={{ backgroundColor: '#FFFFFF', borderColor: '#D4A437', color: '#334155', borderRadius: 10 }} formatter={(value) => `₹${value}`} />
                         <Legend verticalAlign="bottom" height={36} />
                       </PieChart>
                     </ResponsiveContainer>

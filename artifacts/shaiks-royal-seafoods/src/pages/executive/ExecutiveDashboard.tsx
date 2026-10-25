@@ -168,14 +168,14 @@ export default function ExecutiveDashboard() {
           <Card className="bg-card border-border/50">
             <CardContent className="p-4 text-center">
               <PackageCheck className="h-5 w-5 text-green-500 mx-auto mb-2" />
-              <p className="text-2xl font-bold font-serif" data-testid="text-delivered-today">{completedToday.length}</p>
+              <p className="text-2xl font-bold" data-testid="text-delivered-today">{completedToday.length}</p>
               <p className="text-[10px] uppercase tracking-wider text-muted-foreground">Delivered</p>
             </CardContent>
           </Card>
           <Card className="bg-card border-border/50">
             <CardContent className="p-4 text-center">
               <Navigation className="h-5 w-5 text-blue-500 mx-auto mb-2" />
-              <p className="text-2xl font-bold font-serif">{activeDeliveries.length}</p>
+              <p className="text-2xl font-bold">{activeDeliveries.length}</p>
               <p className="text-[10px] uppercase tracking-wider text-muted-foreground">Remaining</p>
             </CardContent>
           </Card>

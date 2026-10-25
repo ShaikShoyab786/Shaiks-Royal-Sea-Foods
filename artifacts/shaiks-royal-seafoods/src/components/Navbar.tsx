@@ -4,11 +4,13 @@ import { useState } from 'react';
 import { useAuthStore } from '../store/useAuthStore';
 import { useCartStore } from '../store/useCartStore';
 import { LogoutConfirmation } from './LogoutConfirmation';
+import { useSiteIdentity } from '@/lib/site-identity';
 
 export function Navbar() {
   const [isOpen, setIsOpen] = useState(false);
   const { user } = useAuthStore();
   const { items } = useCartStore();
+  const siteIdentity = useSiteIdentity();
 
   const cartCount = items.reduce((acc, item) => acc + item.weightKg, 0);
 
@@ -22,7 +24,7 @@ export function Navbar() {
               <div className="relative h-12 w-12 shrink-0">
                 <div className="h-12 w-12 rounded-full border-2 border-primary/70 bg-background shadow-[0_0_14px_rgba(212,175,55,0.35)] overflow-hidden p-[3px] transition-all duration-300 group-hover:shadow-[0_0_22px_rgba(212,175,55,0.55)] group-hover:border-primary">
                   <img
-                    src="/images/logo.png"
+                    src={siteIdentity.logoUrl}
                     alt="Shaik's Royal Sea Foods"
                     className="h-full w-full object-contain rounded-full"
                   />

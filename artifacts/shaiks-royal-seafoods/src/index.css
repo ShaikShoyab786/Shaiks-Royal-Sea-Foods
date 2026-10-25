@@ -1,4 +1,4 @@
-@import url('https://fonts.googleapis.com/css2?family=DM+Sans:wght@400;500;600;700&family=Manrope:wght@500;600;700;800&family=Instrument+Serif:ital@0;1&display=swap');
+@import url('https://fonts.googleapis.com/css2?family=Cormorant+Garamond:wght@500;600;700&display=swap');
 @import 'tailwindcss';
 @import 'tw-animate-css';
 @plugin "@tailwindcss/typography";
@@ -100,9 +100,9 @@
   --chart-3: 42 64% 52%;
   --chart-4: 151 54% 31%;
   --chart-5: 215 16% 44%;
-  --app-font-sans: 'DM Sans', sans-serif;
-  --app-font-serif: 'Instrument Serif', Georgia, serif;
-  --app-font-mono: 'DM Mono', monospace;
+  --app-font-sans: 'Inter', ui-sans-serif, system-ui, sans-serif;
+  --app-font-serif: 'Cormorant Garamond', Georgia, serif;
+  --app-font-mono: 'DM Mono', ui-monospace, monospace;
   --radius: 0.8rem;
   --shadow-2xs: 0 1px 2px rgba(8,43,58,.04);
   --shadow-xs: 0 1px 3px rgba(8,43,58,.05);
@@ -129,7 +129,9 @@
     min-height: 100dvh;
     selection-background-color: hsl(var(--accent) / .3);
   }
-  h1, h2, h3, h4, h5, h6 { font-family: var(--app-font-serif); font-weight: 400; letter-spacing: -.025em; }
+  h1, h2, h3 { font-family: var(--app-font-serif); font-weight: 600; letter-spacing: -.02em; line-height: 1.12; }
+  h4, h5, h6 { font-family: var(--app-font-sans); font-weight: 600; letter-spacing: -.01em; line-height: 1.35; }
+  button, input, textarea, select, table { font-family: var(--app-font-sans); }
   button, a, input, textarea, select { -webkit-tap-highlight-color: transparent; }
   :focus-visible { outline: 2px solid hsl(var(--secondary)); outline-offset: 2px; }
 }
@@ -144,6 +146,19 @@
 :where(button, [role="button"], a) { transition: color .18s ease, background-color .18s ease, border-color .18s ease, transform .18s ease; }
 :where(input, textarea, select) { background-color: hsl(var(--card)); border-color: hsl(var(--border)); }
 :where(input, textarea, select):focus { border-color: hsl(var(--secondary)); box-shadow: 0 0 0 3px hsl(var(--secondary) / .12); }
+.hero-brand-badge { color: var(--theme-accent-text, #654b12); background: rgba(248,247,242,.94); border-color: var(--theme-accent, #D4A437); }
+.hero-brand-badge svg { color: var(--theme-accent-text, #654b12); fill: var(--theme-accent-text, #654b12); }
+.hero-gold-line { color: var(--theme-accent-text, #916b16); }
+.quick-action-icon { color: hsl(var(--primary-foreground)); background: hsl(var(--primary)); border: 1px solid hsl(var(--accent) / .55); }
+.quick-action-icon svg { color: hsl(var(--primary-foreground)); }
+.quick-action-link:hover .quick-action-icon { background: hsl(var(--secondary)); }
+/* Operational surfaces: keep compact labels legible and controls clearly delineated. */
+:where(table) { font-size: .875rem; line-height: 1.5; }
+:where(th) { font-size: .75rem; font-weight: 600; }
+:where(label) { color: hsl(var(--foreground)); line-height: 1.45; }
+:where(input, textarea, select) { color: hsl(var(--foreground)); font-size: .9rem; }
+:where(button) { font-weight: 500; }
+:where(.text-muted-foreground) { color: hsl(var(--muted-foreground)); }
 .product-card-title { color: hsl(var(--primary)) !important; font-family: var(--app-font-serif) !important; }
 .product-card-badge { color: hsl(var(--primary)) !important; background: hsl(var(--accent) / .2) !important; border-color: hsl(var(--accent) / .65) !important; }
 .text-yellow-500, .text-yellow-600, .text-amber-500, .text-amber-600 { color: hsl(var(--warning)) !important; }

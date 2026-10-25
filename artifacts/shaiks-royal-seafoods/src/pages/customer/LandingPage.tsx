@@ -8,9 +8,11 @@ import { Badge } from '@/components/ui/badge';
 import { useListProducts, useGetContent, type EventCta } from '@workspace/api-client-react';
 import { RoyalStandardSection } from '@/components/RoyalStandardSection';
 import { JourneySection } from '@/components/JourneySection';
+import { useSiteIdentity } from '@/lib/site-identity';
 
 export default function LandingPage() {
   const t = usePageContent();
+  const siteIdentity = useSiteIdentity();
   const { data: products } = useListProducts();
   const { data: eventCta } = useGetContent<EventCta>('event_cta');
   const ctaRef = useRef<HTMLElement>(null);
@@ -48,15 +50,15 @@ export default function LandingPage() {
         <div className="relative z-10 container mx-auto px-4 sm:px-6 lg:px-8 pt-10 pb-0 lg:pt-14 lg:pb-0">
           <div className="max-w-xl space-y-5">
             {/* Brand badge */}
-            <div className="inline-flex items-center gap-2 px-3 py-1 rounded-full border border-primary/40 bg-primary/10 backdrop-blur-sm">
-              <Star className="h-3 w-3 text-primary fill-primary" />
-              <span className="text-xs font-semibold tracking-widest text-primary uppercase">{t('homeBadge')}</span>
+            <div className="hero-brand-badge inline-flex items-center gap-2 px-3 py-1 rounded-full border backdrop-blur-sm">
+              <Star className="h-3 w-3" />
+              <span className="text-xs font-semibold tracking-widest uppercase">{t('homeBadge')}</span>
             </div>
 
             {/* Headline */}
             <h1 className="font-serif text-5xl sm:text-6xl font-bold leading-[1.05] text-foreground">
               {t('homeTitleLine1')}<br />
-              <span className="text-primary">{t('homeTitleLine2')}</span>
+              <span className="hero-gold-line">{t('homeTitleLine2')}</span>
             </h1>
 
             {/* Gold ornament line */}
@@ -310,7 +312,7 @@ export default function LandingPage() {
         <div className="container mx-auto px-4 sm:px-6 lg:px-8 flex flex-col md:flex-row justify-between items-center gap-6">
           <div className="flex items-center gap-3 opacity-80">
             <div className="h-8 w-8 rounded-full border border-primary/50 overflow-hidden p-0.5">
-              <img src="/images/logo.png" alt="Logo" className="h-full w-full object-contain rounded-full" />
+              <img src={siteIdentity.logoUrl} alt="Shaik's Royal Sea Foods" className="h-full w-full object-contain rounded-full" />
             </div>
             <span className="font-serif text-xl font-bold">
               Shaik's <span className="text-primary italic">Royal</span> Sea Foods

@@ -48,7 +48,7 @@ export default function AdminDashboard() {
                 </div>
                 <div>
                   <p className="text-xs font-medium text-muted-foreground">{stat.title}</p>
-                  <h3 className="text-2xl font-bold font-serif">{loadingSummary ? '…' : stat.value ?? '—'}</h3>
+                  <h3 className="font-sans text-2xl font-bold">{loadingSummary ? '…' : stat.value ?? '—'}</h3>
                 </div>
               </CardContent>
             </Card>
@@ -118,22 +118,22 @@ export default function AdminDashboard() {
               <CardTitle className="font-serif text-xl">Quick Actions</CardTitle>
             </CardHeader>
             <CardContent className="p-4 space-y-3">
-              <Link href="/admin/products" className="flex items-center p-3 rounded-lg border border-border/50 hover:border-primary/50 hover:bg-primary/5 transition-all group">
-                <div className="p-2 bg-secondary rounded mr-3 group-hover:bg-primary/20"><ShoppingBag className="h-5 w-5 text-muted-foreground group-hover:text-primary" /></div>
+              <Link href="/admin/products" className="quick-action-link flex items-center p-3 rounded-lg border border-border/50 hover:border-primary/50 hover:bg-primary/5 transition-all group">
+                <div className="quick-action-icon p-2 rounded mr-3 transition-colors"><ShoppingBag className="h-5 w-5" /></div>
                 <div>
                   <p className="font-medium">Manage Inventory</p>
                   <p className="text-xs text-muted-foreground">Update prices and stock</p>
                 </div>
               </Link>
-              <Link href="/admin/timeslots" className="flex items-center p-3 rounded-lg border border-border/50 hover:border-primary/50 hover:bg-primary/5 transition-all group">
-                <div className="p-2 bg-secondary rounded mr-3 group-hover:bg-primary/20"><Clock className="h-5 w-5 text-muted-foreground group-hover:text-primary" /></div>
+              <Link href="/admin/timeslots" className="quick-action-link flex items-center p-3 rounded-lg border border-border/50 hover:border-primary/50 hover:bg-primary/5 transition-all group">
+                <div className="quick-action-icon p-2 rounded mr-3 transition-colors"><Clock className="h-5 w-5" /></div>
                 <div>
                   <p className="font-medium">Adjust Time Slots</p>
                   <p className="text-xs text-muted-foreground">Control order capacity</p>
                 </div>
               </Link>
-              <Link href="/admin/executives" className="flex items-center p-3 rounded-lg border border-border/50 hover:border-primary/50 hover:bg-primary/5 transition-all group">
-                <div className="p-2 bg-secondary rounded mr-3 group-hover:bg-primary/20"><Users className="h-5 w-5 text-muted-foreground group-hover:text-primary" /></div>
+              <Link href="/admin/executives" className="quick-action-link flex items-center p-3 rounded-lg border border-border/50 hover:border-primary/50 hover:bg-primary/5 transition-all group">
+                <div className="quick-action-icon p-2 rounded mr-3 transition-colors"><Users className="h-5 w-5" /></div>
                 <div>
                   <p className="font-medium">Field Team</p>
                   <p className="text-xs text-muted-foreground">Manage delivery executives</p>

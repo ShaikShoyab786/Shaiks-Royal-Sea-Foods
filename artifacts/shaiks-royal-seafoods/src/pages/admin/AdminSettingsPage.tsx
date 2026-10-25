@@ -123,6 +123,57 @@ export default function AdminSettingsPage() {
   const { token } = useAuthStore();
   const { data: pageContentData } = useGetContent<Record<string, unknown>>('page_content');
   const updatePageContent = useUpdateContent<Record<string, unknown>>('page_content');
+  type SiteIdentity = { logoUrl: string; faviconUrl: string };
+  const DEFAULT_IDENTITY: SiteIdentity = { logoUrl: '/images/logo.png', faviconUrl: '/royal-seafoods-favicon.png?v=2' };
+  const { data: identityData } = useGetContent<SiteIdentity>('site_identity');
+  const updateIdentity = useUpdateContent<SiteIdentity>('site_identity');
+  const [identityDraft, setIdentityDraft] = useState<SiteIdentity>(DEFAULT_IDENTITY);
+  const [identityUploading, setIdentityUploading] = useState<'logo' | 'favicon' | null>(null);
+  const logoInputRef = useRef<HTMLInputElement>(null);
+  const faviconInputRef = useRef<HTMLInputElement>(null);
+
+  useEffect(() => {
+    setIdentityDraft({
+      logoUrl: identityData?.logoUrl || DEFAULT_IDENTITY.logoUrl,
+      faviconUrl: identityData?.faviconUrl || DEFAULT_IDENTITY.faviconUrl,
+    });
+  }, [identityData]);
+
+  const handleIdentityUpload = async (kind: 'logo' | 'favicon', file?: File) => {
+    if (!file) return;
+    if (!['image/jpeg', 'image/png', 'image/webp'].includes(file.type)) {
+      toast.error('Choose a JPG, PNG, or WebP image.');
+      return;
+    }
+    if (!file.size || file.size > 10 * 1024 * 1024) {
+      toast.error('Image must be smaller than 10 MB.');
+      return;
+    }
+    setIdentityUploading(kind);
+    try {
+      const url = await uploadAppImage(file, token || '');
+      setIdentityDraft(current => ({ ...current, [kind === 'logo' ? 'logoUrl' : 'faviconUrl']: url }));
+      toast.success(`${kind === 'logo' ? 'Logo' : 'Favicon'} uploaded. Save to publish it.`);
+    } catch (error: any) {
+      toast.error(error?.message || 'Image upload failed. Your saved brand asset is unchanged.');
+    } finally {
+      setIdentityUploading(null);
+    }
+  };
+
+  const saveIdentity = async () => {
+    try {
+      await updateIdentity.mutateAsync({ value: identityDraft, token: token || '' });
+      toast.success('Brand assets saved');
+    } catch (error: any) {
+      toast.error(error?.message || 'Could not save brand assets');
+    }
+  };
+
+  const cancelIdentity = () => setIdentityDraft({
+    logoUrl: identityData?.logoUrl || DEFAULT_IDENTITY.logoUrl,
+    faviconUrl: identityData?.faviconUrl || DEFAULT_IDENTITY.faviconUrl,
+  });
 
   // ── Hero banner state ──
   const [heroUploading, setHeroUploading] = useState(false);
@@ -319,13 +370,14 @@ export default function AdminSettingsPage() {
           {activeView && <nav aria-label="Settings breadcrumb" className="mt-4 flex items-center gap-2 text-xs text-muted-foreground">
             <button type="button" className="hover:text-primary" onClick={() => setActiveView(null)} data-testid="link-settings-root">Settings directory</button>
             <ChevronRight className="h-3 w-3" />
-            <span className="text-foreground">{activeView === 'home' ? 'Home Page' : activeView === 'products' ? 'Products' : activeView === 'admin-directory' ? 'Admin Portal' : activeView === 'executive-directory' ? 'Executive Portal' : activeView === 'notifications' ? 'Notification Settings' : activeView.replace('admin:', '').replace('executive:', '')}</span>
+            <span className="text-foreground">{activeView === 'site_identity' ? 'Site Identity' : activeView === 'home' ? 'Home Page' : activeView === 'products' ? 'Products' : activeView === 'admin-directory' ? 'Admin Portal' : activeView === 'executive-directory' ? 'Executive Portal' : activeView === 'notifications' ? 'Notification Settings' : activeView.replace('admin:', '').replace('executive:', '')}</span>
           </nav>}
         </div>
 
         {!activeView && (
           <div className="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-3 gap-3" data-testid="settings-directory">
             {[
+              { id: 'site_identity', label: 'Site Identity', note: 'Logo, favicon and shared theme settings', icon: ImageLucide },
               { id: 'home', label: 'Home Page', note: 'Hero, Royal Standard, journey & event content', icon: Home },
               { id: 'products', label: 'Products', note: 'Catalog copy and page hero', icon: ShoppingBag },
               { id: 'cart', label: 'Cart', note: 'Cart page content', icon: ShoppingCart },
@@ -337,7 +389,6 @@ export default function AdminSettingsPage() {
               { id: 'admin-directory', label: 'Admin Portal', note: 'Choose an admin page to edit', icon: Shield },
               { id: 'executive-directory', label: 'Executive Portal', note: 'Choose an executive page to edit', icon: BriefcaseBusiness },
               { id: 'notifications', label: 'Notification Settings', note: 'Role-based sound controls', icon: Bell },
-              { id: 'theme', label: 'Theme Settings', note: 'Preview and manage the shared portal palette', icon: Palette },
             ].map(item => {
               const Icon = item.icon;
               return <button type="button" key={item.id} onClick={() => setActiveView(item.id)}
@@ -349,6 +400,77 @@ export default function AdminSettingsPage() {
               </button>;
             })}
           </div>
+        )}
+
+        {activeView === 'site_identity' && (
+          <>
+            <SectionCard icon={ImageLucide} title="Brand Assets" description="Preview and update the logo and browser favicon used by the site." defaultOpen>
+              <div className="grid gap-5 sm:grid-cols-2">
+                {([
+                  { kind: 'logo' as const, label: 'Site logo', value: identityDraft.logoUrl, saved: identityData?.logoUrl || DEFAULT_IDENTITY.logoUrl, inputRef: logoInputRef, fallback: DEFAULT_IDENTITY.logoUrl },
+                  { kind: 'favicon' as const, label: 'Site favicon', value: identityDraft.faviconUrl, saved: identityData?.faviconUrl || DEFAULT_IDENTITY.faviconUrl, inputRef: faviconInputRef, fallback: DEFAULT_IDENTITY.faviconUrl },
+                ]).map(asset => (
+                  <div key={asset.kind} className="rounded-xl border border-border/70 bg-background/70 p-4">
+                    <div className="mb-3 flex items-center justify-between gap-3">
+                      <div>
+                        <p className="text-sm font-semibold text-foreground">{asset.label}</p>
+                        <p className="text-xs text-muted-foreground">Current preview · upload to stage a replacement</p>
+                      </div>
+                      <span className="rounded-full bg-secondary/10 px-2.5 py-1 text-[11px] font-medium text-secondary">
+                        {asset.value === asset.saved ? 'Saved' : 'Pending replacement'}
+                      </span>
+                    </div>
+                    <div className="mb-4 grid grid-cols-2 gap-2">
+                      <div className="min-w-0">
+                        <p className="mb-1.5 text-[11px] font-medium text-muted-foreground">Saved</p>
+                        <div className={`flex h-28 items-center justify-center overflow-hidden rounded-lg border border-border/60 bg-card p-3`}>
+                          <img src={asset.saved} alt={`${asset.label} saved preview`} onError={event => { event.currentTarget.src = asset.fallback; }} className={asset.kind === 'favicon' ? 'h-12 w-12 object-contain' : 'h-full w-full object-contain'} />
+                        </div>
+                      </div>
+                      <div className="min-w-0">
+                        <p className="mb-1.5 text-[11px] font-medium text-muted-foreground">Pending</p>
+                        <div className={`flex h-28 items-center justify-center overflow-hidden rounded-lg border ${asset.value !== asset.saved ? 'border-accent/60 bg-accent/5' : 'border-dashed border-border/60 bg-background'} p-3`}>
+                          {asset.value !== asset.saved ? (
+                            <img src={asset.value} alt={`${asset.label} pending preview`} onError={event => { event.currentTarget.src = asset.fallback; }} className={asset.kind === 'favicon' ? 'h-12 w-12 object-contain' : 'h-full w-full object-contain'} />
+                          ) : <span className="px-2 text-center text-[11px] leading-relaxed text-muted-foreground">Upload an image to preview changes</span>}
+                        </div>
+                      </div>
+                    </div>
+                    <input
+                      ref={asset.inputRef}
+                      type="file"
+                      accept="image/jpeg,image/png,image/webp"
+                      className="hidden"
+                      data-testid={`input-brand-${asset.kind}`}
+                      onChange={event => { void handleIdentityUpload(asset.kind, event.target.files?.[0]); event.currentTarget.value = ''; }}
+                    />
+                    <Button
+                      type="button"
+                      variant="outline"
+                      className="gap-2"
+                      disabled={identityUploading !== null}
+                      onClick={() => asset.inputRef.current?.click()}
+                      data-testid={`button-upload-brand-${asset.kind}`}
+                    >
+                      {identityUploading === asset.kind ? <Loader2 className="h-4 w-4 animate-spin" /> : <Upload className="h-4 w-4" />}
+                      {identityUploading === asset.kind ? 'Uploading…' : `Upload ${asset.kind}`}
+                    </Button>
+                  </div>
+                ))}
+              </div>
+              <p className="mt-4 text-xs leading-relaxed text-muted-foreground">Accepted formats: JPG, PNG, WebP · Maximum size: 10 MB. Uploaded files are only published after you save.</p>
+              <div className="mt-5 flex flex-wrap justify-end gap-2 border-t border-border/60 pt-4">
+                <Button type="button" variant="outline" onClick={cancelIdentity} disabled={updateIdentity.isPending || identityUploading !== null}>Cancel</Button>
+                <Button type="button" onClick={() => void saveIdentity()} disabled={updateIdentity.isPending || identityUploading !== null} className="gap-2" data-testid="button-save-site-identity">
+                  {updateIdentity.isPending ? <Loader2 className="h-4 w-4 animate-spin" /> : <CheckCircle className="h-4 w-4" />}
+                  {updateIdentity.isPending ? 'Saving…' : 'Save brand assets'}
+                </Button>
+              </div>
+            </SectionCard>
+            <SectionCard icon={Palette} title="Shared Theme" description="Preview and manage the existing portal palette." defaultOpen>
+              <ThemeSettingsPanel />
+            </SectionCard>
+          </>
         )}
 
         {(activeView === 'admin-directory' || activeView === 'executive-directory') && (
@@ -590,8 +712,6 @@ export default function AdminSettingsPage() {
         </SectionCard>
           </>
         )}
-
-        {activeView === 'theme' && <ThemeSettingsPanel />}
 
         {/* ── Info card ── */}
         {activeView === 'home' && (

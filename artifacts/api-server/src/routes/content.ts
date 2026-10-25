@@ -146,6 +146,10 @@ const SEED_DATA: Record<string, unknown> = {
   products_hero: {
     backgroundImage: "/images/products-hero.png",
   },
+  site_identity: {
+    logoUrl: "/images/logo.png",
+    faviconUrl: "/royal-seafoods-favicon.png?v=2",
+  },
   theme_settings: DEFAULT_THEME_SETTINGS,
 };
 
