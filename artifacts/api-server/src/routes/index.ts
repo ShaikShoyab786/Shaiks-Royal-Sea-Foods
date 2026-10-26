@@ -13,6 +13,7 @@ import { createNotificationsRouter } from "./notifications";
 import type { MediaStorageService } from "./storage";
 import { createStorageRouter } from "./storage";
 import savedAddressesRouter from "./savedAddresses";
+import couponsRouter from "./coupons";
 
 export function createRoutes(storage?: MediaStorageService) {
   const router = Router();
@@ -20,6 +21,7 @@ export function createRoutes(storage?: MediaStorageService) {
   router.use(healthRouter);
   router.use(authRouter);
   router.use(savedAddressesRouter);
+  router.use(couponsRouter);
   router.use(createProductsRouter(storage));
   router.use(timeslotsRouter);
   router.use(ordersRouter);

@@ -398,6 +398,12 @@ export default function AdminOrderDetailPage() {
                   <span className="text-muted-foreground">Subtotal</span>
                   <span>₹{order.subtotal}</span>
                 </div>
+                {order.couponDiscount > 0 && (
+                  <div className="flex justify-between items-center text-sm text-success">
+                    <span>Coupon {order.couponCode}</span>
+                    <span>−₹{order.couponDiscount}</span>
+                  </div>
+                )}
                 <div className="flex justify-between items-center text-sm">
                   <span className="text-muted-foreground">Delivery Fee</span>
                   <span>₹{order.deliveryCharge}</span>

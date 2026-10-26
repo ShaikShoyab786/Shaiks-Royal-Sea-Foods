@@ -5,6 +5,7 @@
  * Shaik's Royal Sea Foods API
  * OpenAPI spec version: 0.1.0
  */
+import type { OrderCouponDiscountType } from './orderCouponDiscountType';
 import type { OrderItem } from './orderItem';
 import type { OrderOrderSource } from './orderOrderSource';
 import type { OrderPaymentMethod } from './orderPaymentMethod';
@@ -29,6 +30,13 @@ export interface Order {
   distanceKm: number;
   deliveryCharge: number;
   subtotal: number;
+  /** @nullable */
+  couponCode: string | null;
+  /** @nullable */
+  couponDiscountType: OrderCouponDiscountType;
+  /** @nullable */
+  couponDiscountValue: number | null;
+  couponDiscount: number;
   total: number;
   paymentMethod: OrderPaymentMethod;
   paymentStatus: OrderPaymentStatus;

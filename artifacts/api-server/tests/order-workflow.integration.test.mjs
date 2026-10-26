@@ -27,11 +27,14 @@ test("order workflow accepts only valid role-owned transitions and records match
 
   const database = new Pool({ connectionString: process.env.DATABASE_URL });
   const fixtureKey = randomUUID();
+  const executiveTestPhone = `9${fixtureKey.replaceAll("-", "").slice(0, 9)}`;
+  const adminOrderTestPhone = `8${fixtureKey.replaceAll("-", "").slice(0, 9)}`;
   const notificationFailureFunction = `test_order_notification_failure_${fixtureKey.replaceAll("-", "")}`;
   const notificationFailureTrigger = `${notificationFailureFunction}_trigger`;
   const offerRaceFunction = `test_order_offer_race_${fixtureKey.replaceAll("-", "")}`;
   const offerRaceTrigger = `${offerRaceFunction}_trigger`;
   const userIds = {};
+  const couponIds = [];
   let adminIds = [];
   let savedAddressId;
   let savedAddressLatitude;
@@ -74,7 +77,7 @@ test("order workflow accepts only valid role-owned transitions and records match
     adminIds = admins.rows.map((row) => row.id);
     await database.query(
       "UPDATE users SET phone = $1 WHERE id = $2",
-      ["919876543210", userIds.executiveB],
+      [executiveTestPhone, userIds.executiveB],
     );
     const savedAddress = await database.query(
       `INSERT INTO saved_addresses
@@ -191,7 +194,7 @@ test("order workflow accepts only valid role-owned transitions and records match
     const adminCreatedOrder = await request("admin", "POST", "/admin/orders", {
       customerName: `Admin-created customer ${fixtureKey}`,
       customerEmail: `admin-created-${fixtureKey}@example.invalid`,
-      mobileNumber: "919876543211",
+      mobileNumber: adminOrderTestPhone,
       timeslotId,
       deliveryDate: "2030-01-15",
       deliveryAddress: "22 Lake View Road, Vijayawada",
@@ -1418,6 +1421,179 @@ test("order workflow accepts only valid role-owned transitions and records match
       cancelledNotifications,
     );
 
+    const couponCode = `ROYAL${fixtureKey.replaceAll("-", "").slice(0, 18)}`.toUpperCase();
+    const createdCoupon = await request("admin", "POST", "/coupons", {
+      code: couponCode.toLowerCase(),
+      discountType: "fixed",
+      discountValue: 50,
+      minimumSubtotal: 400,
+      maxRedemptions: 1,
+      maxRedemptionsPerCustomer: 1,
+      isActive: true,
+    });
+    assert.equal(createdCoupon.status, 201, JSON.stringify(createdCoupon.body));
+    couponIds.push(createdCoupon.body.id);
+    assert.equal(createdCoupon.body.code, couponCode);
+
+    const minimumCouponCode = `MIN${fixtureKey.replaceAll("-", "").slice(0, 18)}`.toUpperCase();
+    const minimumCoupon = await request("admin", "POST", "/coupons", {
+      code: minimumCouponCode,
+      discountType: "fixed",
+      discountValue: 10,
+      minimumSubtotal: 500,
+      isActive: true,
+    });
+    assert.equal(minimumCoupon.status, 201, JSON.stringify(minimumCoupon.body));
+    couponIds.push(minimumCoupon.body.id);
+    const minimumQuote = await request("customer", "POST", "/coupons/validate", {
+      code: minimumCouponCode,
+      items: [{ productId, weightKg: 1, packOptionId: "test-pack", quantity: 1 }],
+    });
+    assert.equal(minimumQuote.body.valid, false);
+    assert.equal(minimumQuote.body.reason, "minimum_subtotal");
+    const unusedCouponArchive = await request(
+      "admin",
+      "POST",
+      `/coupons/${minimumCoupon.body.id}/archive`,
+    );
+    assert.equal(unusedCouponArchive.status, 200, JSON.stringify(unusedCouponArchive.body));
+    assert.equal(unusedCouponArchive.body.status, "archived");
+
+    const couponQuote = await request("customer", "POST", "/coupons/validate", {
+      code: couponCode.toLowerCase(),
+      items: [{ productId, weightKg: 1, packOptionId: "test-pack", quantity: 1 }],
+    });
+    assert.equal(couponQuote.status, 200, JSON.stringify(couponQuote.body));
+    assert.equal(couponQuote.body.valid, true);
+    assert.equal(couponQuote.body.merchandiseSubtotal, 450);
+    assert.equal(couponQuote.body.discountAmount, 50);
+    assert.equal(couponQuote.body.merchandiseAfterCoupon, 400);
+
+    const firstCouponOrder = await createOrder("customer", {
+      couponCode,
+      submissionKey: randomUUID(),
+    });
+    assert.equal(firstCouponOrder.status, 201, JSON.stringify(firstCouponOrder.body));
+    assert.equal(firstCouponOrder.body.subtotal, 450);
+    assert.equal(firstCouponOrder.body.couponCode, couponCode);
+    assert.equal(firstCouponOrder.body.couponDiscount, 50);
+    assert.equal(
+      firstCouponOrder.body.total,
+      Math.round((firstCouponOrder.body.subtotal - firstCouponOrder.body.couponDiscount + firstCouponOrder.body.deliveryCharge) * 100) / 100,
+    );
+    let couponOrderId = firstCouponOrder.body.id;
+    let redemptionRows = await database.query(
+      "SELECT status FROM coupon_redemptions WHERE order_id = $1",
+      [couponOrderId],
+    );
+    assert.deepEqual(redemptionRows.rows.map((row) => row.status), ["reserved"]);
+
+    const couponLimitReached = await createOrder("customer", {
+      couponCode,
+      submissionKey: randomUUID(),
+    });
+    assert.equal(couponLimitReached.status, 409, JSON.stringify(couponLimitReached.body));
+    assert.equal(couponLimitReached.body.reason, "coupon_unavailable");
+    assert.match(couponLimitReached.body.couponMessage, /usage limit/i);
+
+    const couponCancellation = await request(
+      "customer",
+      "PATCH",
+      `/orders/${couponOrderId}/cancel`,
+    );
+    assert.equal(couponCancellation.status, 200, JSON.stringify(couponCancellation.body));
+    redemptionRows = await database.query(
+      "SELECT status FROM coupon_redemptions WHERE order_id = $1",
+      [couponOrderId],
+    );
+    assert.deepEqual(redemptionRows.rows.map((row) => row.status), ["released"]);
+
+    const concurrentCouponOrders = await Promise.all([
+      createOrder("customer", { couponCode, submissionKey: randomUUID() }),
+      createOrder("customer", { couponCode, submissionKey: randomUUID() }),
+    ]);
+    assert.deepEqual(
+      concurrentCouponOrders.map((result) => result.status).sort(),
+      [201, 409],
+      "only one concurrent order may reserve the final coupon use",
+    );
+    const concurrentWinner = concurrentCouponOrders.find((result) => result.status === 201);
+    assert.ok(concurrentWinner);
+    const concurrentCancellation = await request(
+      "customer",
+      "PATCH",
+      `/orders/${concurrentWinner.body.id}/cancel`,
+    );
+    assert.equal(concurrentCancellation.status, 200, JSON.stringify(concurrentCancellation.body));
+
+    const finalCouponOrder = await createOrder("customer", {
+      couponCode,
+      submissionKey: randomUUID(),
+    });
+    assert.equal(finalCouponOrder.status, 201, JSON.stringify(finalCouponOrder.body));
+    couponOrderId = finalCouponOrder.body.id;
+    const couponConfirmed = await request("admin", "PATCH", `/orders/${couponOrderId}/status`, {
+      status: "confirmed",
+    });
+    assert.equal(couponConfirmed.status, 200, JSON.stringify(couponConfirmed.body));
+    const couponOffer = await request("admin", "POST", `/orders/${couponOrderId}/assignment-offers`, {
+      executiveId: userIds.executiveB,
+    });
+    assert.equal(couponOffer.status, 201, JSON.stringify(couponOffer.body));
+    const couponAccepted = await request(
+      "executiveB",
+      "PATCH",
+      `/orders/${couponOrderId}/assignment-offers/${couponOffer.body.id}/respond`,
+      { response: "accept" },
+    );
+    assert.equal(couponAccepted.status, 200, JSON.stringify(couponAccepted.body));
+    const couponTripStarted = await request(
+      "executiveB",
+      "PATCH",
+      `/orders/${couponOrderId}/status`,
+      { status: "out_for_delivery" },
+    );
+    assert.equal(couponTripStarted.status, 200, JSON.stringify(couponTripStarted.body));
+    const couponDeliveryCode = await request(
+      "customer",
+      "GET",
+      `/orders/${couponOrderId}/delivery-code`,
+    );
+    assert.equal(couponDeliveryCode.status, 200);
+    const couponVerified = await request(
+      "executiveB",
+      "POST",
+      `/orders/${couponOrderId}/verify-delivery`,
+      { code: couponDeliveryCode.body.code, cashReceived: false },
+    );
+    assert.equal(couponVerified.status, 200, JSON.stringify(couponVerified.body));
+    const couponDelivered = await request(
+      "executiveB",
+      "POST",
+      `/orders/${couponOrderId}/verify-delivery`,
+      { cashReceived: true },
+    );
+    assert.equal(couponDelivered.status, 200, JSON.stringify(couponDelivered.body));
+    assert.equal(couponDelivered.body.status, "delivered");
+    redemptionRows = await database.query(
+      "SELECT status FROM coupon_redemptions WHERE order_id = $1",
+      [couponOrderId],
+    );
+    assert.deepEqual(redemptionRows.rows.map((row) => row.status), ["redeemed"]);
+
+    const couponAfterRedemption = await request("customer", "POST", "/coupons/validate", {
+      code: couponCode,
+      items: [{ productId, weightKg: 1, packOptionId: "test-pack", quantity: 1 }],
+    });
+    assert.equal(couponAfterRedemption.body.valid, false);
+    assert.equal(couponAfterRedemption.body.reason, "usage_limit");
+    const usedCouponArchive = await request(
+      "admin",
+      "POST",
+      `/coupons/${createdCoupon.body.id}/archive`,
+    );
+    assert.equal(usedCouponArchive.status, 409);
+
     const repeatedCancellation = await request(
       "customer",
       "PATCH",
@@ -1485,6 +1661,9 @@ test("order workflow accepts only valid role-owned transitions and records match
         await database.query("DELETE FROM order_status_history WHERE order_id = ANY($1::int[])", [phoneOnlyOrderIds]);
         await database.query("DELETE FROM order_items WHERE order_id = ANY($1::int[])", [phoneOnlyOrderIds]);
         await database.query("DELETE FROM orders WHERE id = ANY($1::int[])", [phoneOnlyOrderIds]);
+      }
+      if (couponIds.length) {
+        await database.query("DELETE FROM coupons WHERE id = ANY($1::int[])", [couponIds]);
       }
       await database.query("DELETE FROM users WHERE id = ANY($1::int[])", [
         [...Object.values(userIds), adminCreatedCustomerId].filter(Boolean),

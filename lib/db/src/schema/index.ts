@@ -3,6 +3,8 @@ export * from "./otps";
 export * from "./products";
 export * from "./timeslots";
 export * from "./orders";
+export * from "./coupons";
+export * from "./couponRedemptions";
 export * from "./orderWorkflow";
 export * from "./deliveryOtps";
 export * from "./notifications";

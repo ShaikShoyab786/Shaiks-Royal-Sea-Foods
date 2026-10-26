@@ -2,6 +2,7 @@ import { pgTable, serial, integer, text, boolean, timestamp, real, pgEnum, uniqu
 import { sql } from "drizzle-orm";
 import { usersTable } from "./users";
 import { timeslotsTable } from "./timeslots";
+import { couponsTable } from "./coupons";
 
 export const orderStatusEnum = pgEnum("order_status", ["pending", "confirmed", "assigned", "out_for_delivery", "delivered", "cancelled", "rejected"]);
 export const paymentMethodEnum = pgEnum("payment_method", ["cod", "online"]);
@@ -24,6 +25,11 @@ export const ordersTable = pgTable("orders", {
   distanceKm: real("distance_km").notNull().default(0),
   deliveryCharge: real("delivery_charge").notNull().default(0),
   subtotal: real("subtotal").notNull(),
+  couponId: integer("coupon_id").references(() => couponsTable.id, { onDelete: "set null" }),
+  couponCodeSnapshot: text("coupon_code_snapshot"),
+  couponDiscountTypeSnapshot: text("coupon_discount_type_snapshot"),
+  couponDiscountValueSnapshot: real("coupon_discount_value_snapshot"),
+  couponDiscount: real("coupon_discount").notNull().default(0),
   total: real("total").notNull(),
   paymentMethod: paymentMethodEnum("payment_method").notNull(),
   paymentStatus: paymentStatusEnum("payment_status").notNull().default("pending"),

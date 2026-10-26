@@ -29,6 +29,7 @@ import AdminExecutivesPage from '@/pages/admin/AdminExecutivesPage';
 import AdminTimeslotsPage from '@/pages/admin/AdminTimeslotsPage';
 import AdminReportsPage from '@/pages/admin/AdminReportsPage';
 import AdminSettingsPage from '@/pages/admin/AdminSettingsPage';
+import AdminCouponsPage from '@/pages/admin/AdminCouponsPage';
 
 // Executive
 import ExecutiveLoginPage from '@/pages/executive/ExecutiveLoginPage';
@@ -59,6 +60,7 @@ function Router() {
       <Route path="/admin/orders" component={AdminOrdersPage} />
       <Route path="/admin/orders/:id" component={AdminOrderDetailPage} />
       <Route path="/admin/products" component={AdminProductsPage} />
+      <Route path="/admin/coupons" component={AdminCouponsPage} />
       <Route path="/admin/executives" component={AdminExecutivesPage} />
       <Route path="/admin/timeslots" component={AdminTimeslotsPage} />
       <Route path="/admin/reports" component={AdminReportsPage} />

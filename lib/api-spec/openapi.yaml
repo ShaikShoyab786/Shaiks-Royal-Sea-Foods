@@ -446,6 +446,149 @@ paths:
               schema:
                 $ref: "#/components/schemas/Timeslot"
 
+  /coupons:
+    get:
+      operationId: listCoupons
+      tags: [coupons]
+      summary: List coupons for coupon management (admin)
+      responses:
+        "200":
+          description: Coupons and current redemption usage
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: "#/components/schemas/Coupon"
+    post:
+      operationId: createCoupon
+      tags: [coupons]
+      summary: Create a coupon (admin)
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/CouponInput"
+      responses:
+        "201":
+          description: Created coupon
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Coupon"
+        "400":
+          description: Invalid coupon
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        "409":
+          description: Coupon code is already in use
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+
+  /coupons/validate:
+    post:
+      operationId: validateCoupon
+      tags: [coupons]
+      summary: Validate a coupon against current server product prices (customer)
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/CouponValidationInput"
+      responses:
+        "200":
+          description: Coupon validation result
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/CouponValidation"
+        "400":
+          description: Invalid request
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+
+  /coupons/{id}:
+    patch:
+      operationId: updateCoupon
+      tags: [coupons]
+      summary: Update a coupon (admin)
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: integer
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/CouponUpdate"
+      responses:
+        "200":
+          description: Updated coupon
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Coupon"
+        "400":
+          description: Invalid coupon
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        "404":
+          description: Coupon not found
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        "409":
+          description: Coupon code is already in use or cannot be changed after use
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+
+  /coupons/{id}/archive:
+    post:
+      operationId: archiveCoupon
+      tags: [coupons]
+      summary: Archive an unused coupon (admin)
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: integer
+      responses:
+        "200":
+          description: Archived coupon
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Coupon"
+        "404":
+          description: Coupon not found
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        "409":
+          description: Coupon has order history and cannot be archived
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+
   /orders:
     get:
       operationId: listOrders
@@ -503,6 +646,12 @@ paths:
             application/json:
               schema:
                 $ref: "#/components/schemas/ErrorResponse"
+        "409":
+          description: Current catalog or coupon pricing changed and requires customer review
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/OrderPricingReview"
 
   /admin/orders:
     post:
@@ -1652,6 +1801,15 @@ components:
           type: number
         subtotal:
           type: number
+        couponCode:
+          type: ["string", "null"]
+        couponDiscountType:
+          type: ["string", "null"]
+          enum: [fixed, percentage, null]
+        couponDiscountValue:
+          type: ["number", "null"]
+        couponDiscount:
+          type: number
         total:
           type: number
         paymentMethod:
@@ -1703,6 +1861,10 @@ components:
         - distanceKm
         - deliveryCharge
         - subtotal
+        - couponCode
+        - couponDiscountType
+        - couponDiscountValue
+        - couponDiscount
         - total
         - paymentMethod
         - paymentStatus
@@ -1754,6 +1916,15 @@ components:
         submissionKey:
           type: string
           pattern: '^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}$'
+        couponCode:
+          type: string
+          minLength: 3
+          maxLength: 32
+          pattern: '^[A-Za-z0-9_-]+$'
+        expectedTotal:
+          type: number
+          minimum: 0
+          multipleOf: 0.01
         items:
           type: array
           items:
@@ -1771,6 +1942,223 @@ components:
         - submissionKey
         - paymentMethod
         - items
+
+    Coupon:
+      type: object
+      properties:
+        id:
+          type: integer
+        code:
+          type: string
+        discountType:
+          type: string
+          enum: [fixed, percentage]
+        discountValue:
+          type: number
+        minimumSubtotal:
+          type: number
+        maximumDiscountAmount:
+          type: ["number", "null"]
+        startsAt:
+          type: ["string", "null"]
+          format: date-time
+        expiresAt:
+          type: ["string", "null"]
+          format: date-time
+        maxRedemptions:
+          type: ["integer", "null"]
+        maxRedemptionsPerCustomer:
+          type: ["integer", "null"]
+        isActive:
+          type: boolean
+        archivedAt:
+          type: ["string", "null"]
+          format: date-time
+        status:
+          type: string
+          enum: [active, inactive, expired, not_yet_active, archived]
+        usageCount:
+          type: integer
+        redemptionCount:
+          type: integer
+      required:
+        - id
+        - code
+        - discountType
+        - discountValue
+        - minimumSubtotal
+        - maximumDiscountAmount
+        - startsAt
+        - expiresAt
+        - maxRedemptions
+        - maxRedemptionsPerCustomer
+        - isActive
+        - archivedAt
+        - status
+        - usageCount
+        - redemptionCount
+
+    CouponInput:
+      type: object
+      properties:
+        code:
+          type: string
+          minLength: 3
+          maxLength: 32
+          pattern: '^[A-Za-z0-9_-]+$'
+        discountType:
+          type: string
+          enum: [fixed, percentage]
+        discountValue:
+          type: number
+          minimum: 0.01
+          multipleOf: 0.01
+        minimumSubtotal:
+          type: number
+          minimum: 0
+          multipleOf: 0.01
+        maximumDiscountAmount:
+          type: ["number", "null"]
+          minimum: 0.01
+          multipleOf: 0.01
+        startsAt:
+          type: ["string", "null"]
+          format: date-time
+        expiresAt:
+          type: ["string", "null"]
+          format: date-time
+        maxRedemptions:
+          type: ["integer", "null"]
+          minimum: 1
+        maxRedemptionsPerCustomer:
+          type: ["integer", "null"]
+          minimum: 1
+        isActive:
+          type: boolean
+          default: false
+      required:
+        - code
+        - discountType
+        - discountValue
+        - minimumSubtotal
+
+    CouponUpdate:
+      type: object
+      properties:
+        code:
+          type: string
+          minLength: 3
+          maxLength: 32
+          pattern: '^[A-Za-z0-9_-]+$'
+        discountType:
+          type: string
+          enum: [fixed, percentage]
+        discountValue:
+          type: number
+          minimum: 0.01
+          multipleOf: 0.01
+        minimumSubtotal:
+          type: number
+          minimum: 0
+          multipleOf: 0.01
+        maximumDiscountAmount:
+          type: ["number", "null"]
+          minimum: 0.01
+          multipleOf: 0.01
+        startsAt:
+          type: ["string", "null"]
+          format: date-time
+        expiresAt:
+          type: ["string", "null"]
+          format: date-time
+        maxRedemptions:
+          type: ["integer", "null"]
+          minimum: 1
+        maxRedemptionsPerCustomer:
+          type: ["integer", "null"]
+          minimum: 1
+        isActive:
+          type: boolean
+
+    CouponValidationInput:
+      type: object
+      properties:
+        code:
+          type: string
+          minLength: 1
+          maxLength: 64
+        items:
+          type: array
+          minItems: 1
+          items:
+            $ref: "#/components/schemas/OrderItemInput"
+      required:
+        - code
+        - items
+
+    CouponValidation:
+      type: object
+      properties:
+        valid:
+          type: boolean
+        reason:
+          type: ["string", "null"]
+          enum: [invalid, unavailable, expired, not_yet_active, minimum_subtotal, usage_limit, customer_limit, null]
+        message:
+          type: string
+        couponCode:
+          type: ["string", "null"]
+        discountType:
+          type: ["string", "null"]
+          enum: [fixed, percentage, null]
+        discountValue:
+          type: ["number", "null"]
+        merchandiseSubtotal:
+          type: number
+        discountAmount:
+          type: number
+        merchandiseAfterCoupon:
+          type: number
+      required:
+        - valid
+        - reason
+        - message
+        - couponCode
+        - discountType
+        - discountValue
+        - merchandiseSubtotal
+        - discountAmount
+        - merchandiseAfterCoupon
+
+    OrderPricingReview:
+      type: object
+      properties:
+        error:
+          type: string
+        reason:
+          type: string
+          enum: [pricing_changed, coupon_unavailable]
+        couponMessage:
+          type: ["string", "null"]
+        couponCode:
+          type: ["string", "null"]
+        merchandiseSubtotal:
+          type: number
+        couponDiscount:
+          type: number
+        deliveryCharge:
+          type: number
+        total:
+          type: number
+      required:
+        - error
+        - reason
+        - couponMessage
+        - couponCode
+        - merchandiseSubtotal
+        - couponDiscount
+        - deliveryCharge
+        - total
 
     AdminOrderInput:
       type: object

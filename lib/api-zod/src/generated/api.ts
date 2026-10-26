@@ -562,6 +562,197 @@ export const UpdateTimeslotResponse = zod.object({
 
 
 /**
+ * @summary List coupons for coupon management (admin)
+ */
+export const ListCouponsResponseItem = zod.object({
+  "id": zod.number(),
+  "code": zod.string(),
+  "discountType": zod.enum(['fixed', 'percentage']),
+  "discountValue": zod.number(),
+  "minimumSubtotal": zod.number(),
+  "maximumDiscountAmount": zod.number().nullable(),
+  "startsAt": zod.coerce.date().nullable(),
+  "expiresAt": zod.coerce.date().nullable(),
+  "maxRedemptions": zod.number().nullable(),
+  "maxRedemptionsPerCustomer": zod.number().nullable(),
+  "isActive": zod.boolean(),
+  "archivedAt": zod.coerce.date().nullable(),
+  "status": zod.enum(['active', 'inactive', 'expired', 'not_yet_active', 'archived']),
+  "usageCount": zod.number(),
+  "redemptionCount": zod.number()
+})
+export const ListCouponsResponse = zod.array(ListCouponsResponseItem)
+
+
+/**
+ * @summary Create a coupon (admin)
+ */
+export const createCouponBodyCodeMin = 3;
+export const createCouponBodyCodeMax = 32;
+
+
+export const createCouponBodyCodeRegExp = new RegExp('^[A-Za-z0-9_-]+$');
+export const createCouponBodyDiscountValueMin = 0.01;
+export const createCouponBodyDiscountValueMultipleOf = 0.01;
+
+export const createCouponBodyMinimumSubtotalMin = 0;
+export const createCouponBodyMinimumSubtotalMultipleOf = 0.01;
+
+export const createCouponBodyMaximumDiscountAmountMin = 0.01;
+export const createCouponBodyMaximumDiscountAmountMultipleOf = 0.01;
+
+
+
+export const createCouponBodyIsActiveDefault = false;
+
+export const CreateCouponBody = zod.object({
+  "code": zod.string().min(createCouponBodyCodeMin).max(createCouponBodyCodeMax).regex(createCouponBodyCodeRegExp),
+  "discountType": zod.enum(['fixed', 'percentage']),
+  "discountValue": zod.number().min(createCouponBodyDiscountValueMin).multipleOf(createCouponBodyDiscountValueMultipleOf),
+  "minimumSubtotal": zod.number().min(createCouponBodyMinimumSubtotalMin).multipleOf(createCouponBodyMinimumSubtotalMultipleOf),
+  "maximumDiscountAmount": zod.number().min(createCouponBodyMaximumDiscountAmountMin).multipleOf(createCouponBodyMaximumDiscountAmountMultipleOf).nullish(),
+  "startsAt": zod.coerce.date().nullish(),
+  "expiresAt": zod.coerce.date().nullish(),
+  "maxRedemptions": zod.number().min(1).nullish(),
+  "maxRedemptionsPerCustomer": zod.number().min(1).nullish(),
+  "isActive": zod.boolean().default(createCouponBodyIsActiveDefault)
+})
+
+export const CreateCouponResponse = zod.object({
+  "id": zod.number(),
+  "code": zod.string(),
+  "discountType": zod.enum(['fixed', 'percentage']),
+  "discountValue": zod.number(),
+  "minimumSubtotal": zod.number(),
+  "maximumDiscountAmount": zod.number().nullable(),
+  "startsAt": zod.coerce.date().nullable(),
+  "expiresAt": zod.coerce.date().nullable(),
+  "maxRedemptions": zod.number().nullable(),
+  "maxRedemptionsPerCustomer": zod.number().nullable(),
+  "isActive": zod.boolean(),
+  "archivedAt": zod.coerce.date().nullable(),
+  "status": zod.enum(['active', 'inactive', 'expired', 'not_yet_active', 'archived']),
+  "usageCount": zod.number(),
+  "redemptionCount": zod.number()
+})
+
+
+/**
+ * @summary Validate a coupon against current server product prices (customer)
+ */
+export const validateCouponBodyCodeMax = 64;
+
+
+
+
+
+export const ValidateCouponBody = zod.object({
+  "code": zod.string().min(1).max(validateCouponBodyCodeMax),
+  "items": zod.array(zod.object({
+  "productId": zod.number(),
+  "weightKg": zod.number(),
+  "packOptionId": zod.string(),
+  "quantity": zod.number().min(1)
+})).min(1)
+})
+
+export const ValidateCouponResponse = zod.object({
+  "valid": zod.boolean(),
+  "reason": zod.union([zod.literal('invalid'),zod.literal('unavailable'),zod.literal('expired'),zod.literal('not_yet_active'),zod.literal('minimum_subtotal'),zod.literal('usage_limit'),zod.literal('customer_limit'),zod.literal(null)]).nullable(),
+  "message": zod.string(),
+  "couponCode": zod.string().nullable(),
+  "discountType": zod.union([zod.literal('fixed'),zod.literal('percentage'),zod.literal(null)]).nullable(),
+  "discountValue": zod.number().nullable(),
+  "merchandiseSubtotal": zod.number(),
+  "discountAmount": zod.number(),
+  "merchandiseAfterCoupon": zod.number()
+})
+
+
+/**
+ * @summary Update a coupon (admin)
+ */
+export const UpdateCouponParams = zod.object({
+  "id": zod.coerce.number()
+})
+
+export const updateCouponBodyCodeMin = 3;
+export const updateCouponBodyCodeMax = 32;
+
+
+export const updateCouponBodyCodeRegExp = new RegExp('^[A-Za-z0-9_-]+$');
+export const updateCouponBodyDiscountValueMin = 0.01;
+export const updateCouponBodyDiscountValueMultipleOf = 0.01;
+
+export const updateCouponBodyMinimumSubtotalMin = 0;
+export const updateCouponBodyMinimumSubtotalMultipleOf = 0.01;
+
+export const updateCouponBodyMaximumDiscountAmountMin = 0.01;
+export const updateCouponBodyMaximumDiscountAmountMultipleOf = 0.01;
+
+
+
+
+
+export const UpdateCouponBody = zod.object({
+  "code": zod.string().min(updateCouponBodyCodeMin).max(updateCouponBodyCodeMax).regex(updateCouponBodyCodeRegExp).optional(),
+  "discountType": zod.enum(['fixed', 'percentage']).optional(),
+  "discountValue": zod.number().min(updateCouponBodyDiscountValueMin).multipleOf(updateCouponBodyDiscountValueMultipleOf).optional(),
+  "minimumSubtotal": zod.number().min(updateCouponBodyMinimumSubtotalMin).multipleOf(updateCouponBodyMinimumSubtotalMultipleOf).optional(),
+  "maximumDiscountAmount": zod.number().min(updateCouponBodyMaximumDiscountAmountMin).multipleOf(updateCouponBodyMaximumDiscountAmountMultipleOf).nullish(),
+  "startsAt": zod.coerce.date().nullish(),
+  "expiresAt": zod.coerce.date().nullish(),
+  "maxRedemptions": zod.number().min(1).nullish(),
+  "maxRedemptionsPerCustomer": zod.number().min(1).nullish(),
+  "isActive": zod.boolean().optional()
+})
+
+export const UpdateCouponResponse = zod.object({
+  "id": zod.number(),
+  "code": zod.string(),
+  "discountType": zod.enum(['fixed', 'percentage']),
+  "discountValue": zod.number(),
+  "minimumSubtotal": zod.number(),
+  "maximumDiscountAmount": zod.number().nullable(),
+  "startsAt": zod.coerce.date().nullable(),
+  "expiresAt": zod.coerce.date().nullable(),
+  "maxRedemptions": zod.number().nullable(),
+  "maxRedemptionsPerCustomer": zod.number().nullable(),
+  "isActive": zod.boolean(),
+  "archivedAt": zod.coerce.date().nullable(),
+  "status": zod.enum(['active', 'inactive', 'expired', 'not_yet_active', 'archived']),
+  "usageCount": zod.number(),
+  "redemptionCount": zod.number()
+})
+
+
+/**
+ * @summary Archive an unused coupon (admin)
+ */
+export const ArchiveCouponParams = zod.object({
+  "id": zod.coerce.number()
+})
+
+export const ArchiveCouponResponse = zod.object({
+  "id": zod.number(),
+  "code": zod.string(),
+  "discountType": zod.enum(['fixed', 'percentage']),
+  "discountValue": zod.number(),
+  "minimumSubtotal": zod.number(),
+  "maximumDiscountAmount": zod.number().nullable(),
+  "startsAt": zod.coerce.date().nullable(),
+  "expiresAt": zod.coerce.date().nullable(),
+  "maxRedemptions": zod.number().nullable(),
+  "maxRedemptionsPerCustomer": zod.number().nullable(),
+  "isActive": zod.boolean(),
+  "archivedAt": zod.coerce.date().nullable(),
+  "status": zod.enum(['active', 'inactive', 'expired', 'not_yet_active', 'archived']),
+  "usageCount": zod.number(),
+  "redemptionCount": zod.number()
+})
+
+
+/**
  * @summary List orders (customer sees own, admin sees all)
  */
 export const listOrdersQuerySearchMax = 100;
@@ -591,6 +782,10 @@ export const ListOrdersResponseItem = zod.object({
   "distanceKm": zod.number(),
   "deliveryCharge": zod.number(),
   "subtotal": zod.number(),
+  "couponCode": zod.string().nullable(),
+  "couponDiscountType": zod.union([zod.literal('fixed'),zod.literal('percentage'),zod.literal(null)]).nullable(),
+  "couponDiscountValue": zod.number().nullable(),
+  "couponDiscount": zod.number(),
   "total": zod.number(),
   "paymentMethod": zod.enum(['cod', 'online']),
   "paymentStatus": zod.enum(['pending', 'paid']),
@@ -629,6 +824,14 @@ export const createOrderBodyRecipientNameMin = 2;
 export const createOrderBodyRecipientNameMax = 160;
 
 export const createOrderBodySubmissionKeyRegExp = new RegExp('^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}$');
+export const createOrderBodyCouponCodeMin = 3;
+export const createOrderBodyCouponCodeMax = 32;
+
+
+export const createOrderBodyCouponCodeRegExp = new RegExp('^[A-Za-z0-9_-]+$');
+export const createOrderBodyExpectedTotalMin = 0;
+export const createOrderBodyExpectedTotalMultipleOf = 0.01;
+
 
 
 
@@ -646,6 +849,8 @@ export const CreateOrderBody = zod.object({
   "recipientType": zod.enum(['self', 'other']),
   "recipientName": zod.string().min(createOrderBodyRecipientNameMin).max(createOrderBodyRecipientNameMax).optional(),
   "submissionKey": zod.string().regex(createOrderBodySubmissionKeyRegExp),
+  "couponCode": zod.string().min(createOrderBodyCouponCodeMin).max(createOrderBodyCouponCodeMax).regex(createOrderBodyCouponCodeRegExp).optional(),
+  "expectedTotal": zod.number().min(createOrderBodyExpectedTotalMin).multipleOf(createOrderBodyExpectedTotalMultipleOf).optional(),
   "items": zod.array(zod.object({
   "productId": zod.number(),
   "weightKg": zod.number(),
@@ -670,6 +875,10 @@ export const CreateOrderResponse = zod.object({
   "distanceKm": zod.number(),
   "deliveryCharge": zod.number(),
   "subtotal": zod.number(),
+  "couponCode": zod.string().nullable(),
+  "couponDiscountType": zod.union([zod.literal('fixed'),zod.literal('percentage'),zod.literal(null)]).nullable(),
+  "couponDiscountValue": zod.number().nullable(),
+  "couponDiscount": zod.number(),
   "total": zod.number(),
   "paymentMethod": zod.enum(['cod', 'online']),
   "paymentStatus": zod.enum(['pending', 'paid']),
@@ -760,6 +969,10 @@ export const CreateAdminOrderResponse = zod.object({
   "distanceKm": zod.number(),
   "deliveryCharge": zod.number(),
   "subtotal": zod.number(),
+  "couponCode": zod.string().nullable(),
+  "couponDiscountType": zod.union([zod.literal('fixed'),zod.literal('percentage'),zod.literal(null)]).nullable(),
+  "couponDiscountValue": zod.number().nullable(),
+  "couponDiscount": zod.number(),
   "total": zod.number(),
   "paymentMethod": zod.enum(['cod', 'online']),
   "paymentStatus": zod.enum(['pending', 'paid']),
@@ -901,6 +1114,10 @@ export const GetOrderResponse = zod.object({
   "distanceKm": zod.number(),
   "deliveryCharge": zod.number(),
   "subtotal": zod.number(),
+  "couponCode": zod.string().nullable(),
+  "couponDiscountType": zod.union([zod.literal('fixed'),zod.literal('percentage'),zod.literal(null)]).nullable(),
+  "couponDiscountValue": zod.number().nullable(),
+  "couponDiscount": zod.number(),
   "total": zod.number(),
   "paymentMethod": zod.enum(['cod', 'online']),
   "paymentStatus": zod.enum(['pending', 'paid']),
@@ -955,6 +1172,10 @@ export const AssignOrderResponse = zod.object({
   "distanceKm": zod.number(),
   "deliveryCharge": zod.number(),
   "subtotal": zod.number(),
+  "couponCode": zod.string().nullable(),
+  "couponDiscountType": zod.union([zod.literal('fixed'),zod.literal('percentage'),zod.literal(null)]).nullable(),
+  "couponDiscountValue": zod.number().nullable(),
+  "couponDiscount": zod.number(),
   "total": zod.number(),
   "paymentMethod": zod.enum(['cod', 'online']),
   "paymentStatus": zod.enum(['pending', 'paid']),
@@ -1009,6 +1230,10 @@ export const UpdateOrderStatusResponse = zod.object({
   "distanceKm": zod.number(),
   "deliveryCharge": zod.number(),
   "subtotal": zod.number(),
+  "couponCode": zod.string().nullable(),
+  "couponDiscountType": zod.union([zod.literal('fixed'),zod.literal('percentage'),zod.literal(null)]).nullable(),
+  "couponDiscountValue": zod.number().nullable(),
+  "couponDiscount": zod.number(),
   "total": zod.number(),
   "paymentMethod": zod.enum(['cod', 'online']),
   "paymentStatus": zod.enum(['pending', 'paid']),
@@ -1163,6 +1388,10 @@ export const CancelOrderResponse = zod.object({
   "distanceKm": zod.number(),
   "deliveryCharge": zod.number(),
   "subtotal": zod.number(),
+  "couponCode": zod.string().nullable(),
+  "couponDiscountType": zod.union([zod.literal('fixed'),zod.literal('percentage'),zod.literal(null)]).nullable(),
+  "couponDiscountValue": zod.number().nullable(),
+  "couponDiscount": zod.number(),
   "total": zod.number(),
   "paymentMethod": zod.enum(['cod', 'online']),
   "paymentStatus": zod.enum(['pending', 'paid']),
@@ -1247,6 +1476,10 @@ export const VerifyDeliveryOtpResponse = zod.object({
   "distanceKm": zod.number(),
   "deliveryCharge": zod.number(),
   "subtotal": zod.number(),
+  "couponCode": zod.string().nullable(),
+  "couponDiscountType": zod.union([zod.literal('fixed'),zod.literal('percentage'),zod.literal(null)]).nullable(),
+  "couponDiscountValue": zod.number().nullable(),
+  "couponDiscount": zod.number(),
   "total": zod.number(),
   "paymentMethod": zod.enum(['cod', 'online']),
   "paymentStatus": zod.enum(['pending', 'paid']),
@@ -1297,6 +1530,10 @@ export const MarkCashCollectedResponse = zod.object({
   "distanceKm": zod.number(),
   "deliveryCharge": zod.number(),
   "subtotal": zod.number(),
+  "couponCode": zod.string().nullable(),
+  "couponDiscountType": zod.union([zod.literal('fixed'),zod.literal('percentage'),zod.literal(null)]).nullable(),
+  "couponDiscountValue": zod.number().nullable(),
+  "couponDiscount": zod.number(),
   "total": zod.number(),
   "paymentMethod": zod.enum(['cod', 'online']),
   "paymentStatus": zod.enum(['pending', 'paid']),
@@ -1405,6 +1642,10 @@ export const ListDeliveriesForExecutiveResponseItem = zod.object({
   "distanceKm": zod.number(),
   "deliveryCharge": zod.number(),
   "subtotal": zod.number(),
+  "couponCode": zod.string().nullable(),
+  "couponDiscountType": zod.union([zod.literal('fixed'),zod.literal('percentage'),zod.literal(null)]).nullable(),
+  "couponDiscountValue": zod.number().nullable(),
+  "couponDiscount": zod.number(),
   "total": zod.number(),
   "paymentMethod": zod.enum(['cod', 'online']),
   "paymentStatus": zod.enum(['pending', 'paid']),
@@ -1456,6 +1697,10 @@ export const GetMyDeliveriesResponseItem = zod.object({
   "distanceKm": zod.number(),
   "deliveryCharge": zod.number(),
   "subtotal": zod.number(),
+  "couponCode": zod.string().nullable(),
+  "couponDiscountType": zod.union([zod.literal('fixed'),zod.literal('percentage'),zod.literal(null)]).nullable(),
+  "couponDiscountValue": zod.number().nullable(),
+  "couponDiscount": zod.number(),
   "total": zod.number(),
   "paymentMethod": zod.enum(['cod', 'online']),
   "paymentStatus": zod.enum(['pending', 'paid']),
@@ -1515,6 +1760,10 @@ export const GetMyAssignmentOffersResponseItem = zod.object({
   "distanceKm": zod.number(),
   "deliveryCharge": zod.number(),
   "subtotal": zod.number(),
+  "couponCode": zod.string().nullable(),
+  "couponDiscountType": zod.union([zod.literal('fixed'),zod.literal('percentage'),zod.literal(null)]).nullable(),
+  "couponDiscountValue": zod.number().nullable(),
+  "couponDiscount": zod.number(),
   "total": zod.number(),
   "paymentMethod": zod.enum(['cod', 'online']),
   "paymentStatus": zod.enum(['pending', 'paid']),

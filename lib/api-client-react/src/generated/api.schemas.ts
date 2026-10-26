@@ -291,6 +291,17 @@ export const OrderOrderSource = {
   admin: 'admin',
 } as const;
 
+/**
+ * @nullable
+ */
+export type OrderCouponDiscountType = typeof OrderCouponDiscountType[keyof typeof OrderCouponDiscountType] | null;
+
+
+export const OrderCouponDiscountType = {
+  fixed: 'fixed',
+  percentage: 'percentage',
+} as const;
+
 export type OrderPaymentMethod = typeof OrderPaymentMethod[keyof typeof OrderPaymentMethod];
 
 
@@ -338,6 +349,13 @@ export interface Order {
   distanceKm: number;
   deliveryCharge: number;
   subtotal: number;
+  /** @nullable */
+  couponCode: string | null;
+  /** @nullable */
+  couponDiscountType: OrderCouponDiscountType;
+  /** @nullable */
+  couponDiscountValue: number | null;
+  couponDiscount: number;
   total: number;
   paymentMethod: OrderPaymentMethod;
   paymentStatus: OrderPaymentStatus;
@@ -406,7 +424,216 @@ export interface OrderInput {
   recipientName?: string;
   /** @pattern ^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}$ */
   submissionKey: string;
+  /**
+     * @minLength 3
+     * @maxLength 32
+     * @pattern ^[A-Za-z0-9_-]+$
+     */
+  couponCode?: string;
+  /** @minimum 0 */
+  expectedTotal?: number;
   items: OrderItemInput[];
+}
+
+export type CouponDiscountType = typeof CouponDiscountType[keyof typeof CouponDiscountType];
+
+
+export const CouponDiscountType = {
+  fixed: 'fixed',
+  percentage: 'percentage',
+} as const;
+
+export type CouponStatus = typeof CouponStatus[keyof typeof CouponStatus];
+
+
+export const CouponStatus = {
+  active: 'active',
+  inactive: 'inactive',
+  expired: 'expired',
+  not_yet_active: 'not_yet_active',
+  archived: 'archived',
+} as const;
+
+export interface Coupon {
+  id: number;
+  code: string;
+  discountType: CouponDiscountType;
+  discountValue: number;
+  minimumSubtotal: number;
+  /** @nullable */
+  maximumDiscountAmount: number | null;
+  /** @nullable */
+  startsAt: string | null;
+  /** @nullable */
+  expiresAt: string | null;
+  /** @nullable */
+  maxRedemptions: number | null;
+  /** @nullable */
+  maxRedemptionsPerCustomer: number | null;
+  isActive: boolean;
+  /** @nullable */
+  archivedAt: string | null;
+  status: CouponStatus;
+  usageCount: number;
+  redemptionCount: number;
+}
+
+export type CouponInputDiscountType = typeof CouponInputDiscountType[keyof typeof CouponInputDiscountType];
+
+
+export const CouponInputDiscountType = {
+  fixed: 'fixed',
+  percentage: 'percentage',
+} as const;
+
+export interface CouponInput {
+  /**
+     * @minLength 3
+     * @maxLength 32
+     * @pattern ^[A-Za-z0-9_-]+$
+     */
+  code: string;
+  discountType: CouponInputDiscountType;
+  /** @minimum 0.01 */
+  discountValue: number;
+  /** @minimum 0 */
+  minimumSubtotal: number;
+  /**
+     * @minimum 0.01
+     * @nullable
+     */
+  maximumDiscountAmount?: number | null;
+  /** @nullable */
+  startsAt?: string | null;
+  /** @nullable */
+  expiresAt?: string | null;
+  /**
+     * @minimum 1
+     * @nullable
+     */
+  maxRedemptions?: number | null;
+  /**
+     * @minimum 1
+     * @nullable
+     */
+  maxRedemptionsPerCustomer?: number | null;
+  isActive?: boolean;
+}
+
+export type CouponUpdateDiscountType = typeof CouponUpdateDiscountType[keyof typeof CouponUpdateDiscountType];
+
+
+export const CouponUpdateDiscountType = {
+  fixed: 'fixed',
+  percentage: 'percentage',
+} as const;
+
+export interface CouponUpdate {
+  /**
+     * @minLength 3
+     * @maxLength 32
+     * @pattern ^[A-Za-z0-9_-]+$
+     */
+  code?: string;
+  discountType?: CouponUpdateDiscountType;
+  /** @minimum 0.01 */
+  discountValue?: number;
+  /** @minimum 0 */
+  minimumSubtotal?: number;
+  /**
+     * @minimum 0.01
+     * @nullable
+     */
+  maximumDiscountAmount?: number | null;
+  /** @nullable */
+  startsAt?: string | null;
+  /** @nullable */
+  expiresAt?: string | null;
+  /**
+     * @minimum 1
+     * @nullable
+     */
+  maxRedemptions?: number | null;
+  /**
+     * @minimum 1
+     * @nullable
+     */
+  maxRedemptionsPerCustomer?: number | null;
+  isActive?: boolean;
+}
+
+export interface CouponValidationInput {
+  /**
+     * @minLength 1
+     * @maxLength 64
+     */
+  code: string;
+  /** @minItems 1 */
+  items: OrderItemInput[];
+}
+
+/**
+ * @nullable
+ */
+export type CouponValidationReason = typeof CouponValidationReason[keyof typeof CouponValidationReason] | null;
+
+
+export const CouponValidationReason = {
+  invalid: 'invalid',
+  unavailable: 'unavailable',
+  expired: 'expired',
+  not_yet_active: 'not_yet_active',
+  minimum_subtotal: 'minimum_subtotal',
+  usage_limit: 'usage_limit',
+  customer_limit: 'customer_limit',
+} as const;
+
+/**
+ * @nullable
+ */
+export type CouponValidationDiscountType = typeof CouponValidationDiscountType[keyof typeof CouponValidationDiscountType] | null;
+
+
+export const CouponValidationDiscountType = {
+  fixed: 'fixed',
+  percentage: 'percentage',
+} as const;
+
+export interface CouponValidation {
+  valid: boolean;
+  /** @nullable */
+  reason: CouponValidationReason;
+  message: string;
+  /** @nullable */
+  couponCode: string | null;
+  /** @nullable */
+  discountType: CouponValidationDiscountType;
+  /** @nullable */
+  discountValue: number | null;
+  merchandiseSubtotal: number;
+  discountAmount: number;
+  merchandiseAfterCoupon: number;
+}
+
+export type OrderPricingReviewReason = typeof OrderPricingReviewReason[keyof typeof OrderPricingReviewReason];
+
+
+export const OrderPricingReviewReason = {
+  pricing_changed: 'pricing_changed',
+  coupon_unavailable: 'coupon_unavailable',
+} as const;
+
+export interface OrderPricingReview {
+  error: string;
+  reason: OrderPricingReviewReason;
+  /** @nullable */
+  couponMessage: string | null;
+  /** @nullable */
+  couponCode: string | null;
+  merchandiseSubtotal: number;
+  couponDiscount: number;
+  deliveryCharge: number;
+  total: number;
 }
 
 export type AdminOrderInputPaymentMethod = typeof AdminOrderInputPaymentMethod[keyof typeof AdminOrderInputPaymentMethod];

@@ -20,6 +20,9 @@ import {
   orderDeliveryOtpsTable,
   timeslotsTable,
   savedAddressesTable,
+  couponsTable,
+  couponRedemptionsTable,
+  type ProductPackOption,
 } from "@workspace/db";
 import { requireAuth, requireRole } from "../middlewares/auth";
 import {
@@ -33,6 +36,7 @@ import {
   ListOrdersResponse,
   CreateOrderBody,
   CreateOrderResponse,
+  type OrderPricingReview,
   CreateAdminOrderBody,
   CreateAdminOrderResponse,
   GetOrderParams,
@@ -66,6 +70,15 @@ import {
   GetMyAssignmentOffersResponse,
 } from "@workspace/api-zod";
 import { buildOrderResponse } from "./orderUtils";
+import {
+  centsToMoney,
+  getCouponDiscountCents,
+  getCouponFailureMessage,
+  getCouponFailureReason,
+  getEffectivePackPrice,
+  moneyToCents,
+  normalizeCouponCode,
+} from "../lib/couponPricing";
 import {
   deliverPushNotifications,
   notifyUsers,
@@ -376,6 +389,8 @@ router.post(
       paymentMethod,
       notes,
       items,
+      couponCode: requestedCouponCode,
+      expectedTotal,
     } = parsed.data;
     const [priorSubmission] = await db.select({ id: ordersTable.id }).from(ordersTable)
       .where(and(
@@ -452,41 +467,6 @@ router.post(
     const distanceKm = haversineKm(HUB_LAT, HUB_LNG, latitude, longitude);
     const deliveryCharge = calcDeliveryCharge(distanceKm);
 
-    // Calculate subtotal from products
-    const itemsWithPrices = await Promise.all(
-      items.map(async (item) => {
-        const [product] = await db
-          .select()
-          .from(productsTable)
-          .where(eq(productsTable.id, item.productId))
-          .limit(1);
-        if (!product || product.archivedAt || !product.inStock) {
-          throw new Error(`Product ${item.productId} is unavailable`);
-        }
-        const pack = product.packOptions.find((option) => option.id === item.packOptionId)
-          ?? (item.packOptionId === "default"
-            ? product.packOptions.find((option) => option.weightGrams === Math.round(item.weightKg * 1000))
-            : undefined);
-        if (!pack) throw new Error(`Pack option ${item.packOptionId} is unavailable`);
-        const quantity = item.quantity;
-        const weightKg = (pack.weightGrams / 1000) * quantity;
-        const total = Math.round(pack.price * 100) * quantity / 100;
-        return {
-          productId: item.productId,
-          weightKg,
-          pricePerKg: (pack.regularPrice ?? pack.price) / (pack.weightGrams / 1000),
-          packOptionId: pack.id,
-          packLabel: quantity > 1 ? `${pack.label} × ${quantity}` : pack.label,
-          unitPrice: pack.price,
-          total,
-        };
-      }),
-    );
-
-    const subtotalCents = itemsWithPrices.reduce((sum, item) => sum + Math.round(item.total * 100), 0);
-    const subtotal = subtotalCents / 100;
-    const total = subtotal + deliveryCharge;
-
     const transactionResult = await db.transaction(async (tx) => {
       await tx.execute(sql`select pg_advisory_xact_lock(hashtext(${`order-submit:${req.user!.userId}:${submissionKey}`}))`);
       const [existingOrder] = await tx.select().from(ordersTable)
@@ -496,7 +476,7 @@ router.post(
         ))
         .limit(1);
       if (existingOrder) {
-        return { order: existingOrder, notificationRows: [], duplicate: true, staleAddress: false };
+        return { order: existingOrder, notificationRows: [], duplicate: true, staleAddress: false, priceReview: null };
       }
 
       await tx.execute(sql`select pg_advisory_xact_lock(hashtext(${`saved-addresses:${req.user!.userId}`}))`);
@@ -513,8 +493,103 @@ router.post(
         currentAddress.latitude !== latitude ||
         currentAddress.longitude !== longitude
       ) {
-        return { order: null, notificationRows: [], duplicate: false, staleAddress: true };
+        return { order: null, notificationRows: [], duplicate: false, staleAddress: true, priceReview: null };
       }
+
+      let subtotalCents = 0;
+      const itemsWithPrices = [];
+      for (const item of items) {
+        const [product] = await tx
+          .select()
+          .from(productsTable)
+          .where(eq(productsTable.id, item.productId))
+          .for("update")
+          .limit(1);
+        if (!product || product.archivedAt || !product.inStock) {
+          throw new Error(`Product ${item.productId} is unavailable`);
+        }
+        const pack = product.packOptions.find((option: ProductPackOption) => option.id === item.packOptionId)
+          ?? (item.packOptionId === "default"
+            ? product.packOptions.find((option: ProductPackOption) => option.weightGrams === Math.round(item.weightKg * 1000))
+            : undefined);
+        if (!pack) throw new Error(`Pack option ${item.packOptionId} is unavailable`);
+        const unitPriceCents = moneyToCents(getEffectivePackPrice(pack));
+        const totalCents = unitPriceCents * item.quantity;
+        const quantity = item.quantity;
+        subtotalCents += totalCents;
+        itemsWithPrices.push({
+          productId: item.productId,
+          weightKg: (pack.weightGrams / 1000) * quantity,
+          pricePerKg: (pack.regularPrice ?? pack.price) / (pack.weightGrams / 1000),
+          packOptionId: pack.id,
+          packLabel: quantity > 1 ? `${pack.label} × ${quantity}` : pack.label,
+          unitPrice: centsToMoney(unitPriceCents),
+          total: centsToMoney(totalCents),
+        });
+      }
+      const subtotal = centsToMoney(subtotalCents);
+      let couponId: number | null = null;
+      let appliedCoupon: typeof couponsTable.$inferSelect | null = null;
+      let couponDiscountCents = 0;
+      let couponFailureMessage: string | null = null;
+      const normalizedCouponCode = requestedCouponCode
+        ? normalizeCouponCode(requestedCouponCode)
+        : null;
+      if (normalizedCouponCode) {
+        const [coupon] = await tx.select().from(couponsTable)
+          .where(eq(couponsTable.code, normalizedCouponCode))
+          .for("update")
+          .limit(1);
+        if (!coupon) {
+          couponFailureMessage = getCouponFailureMessage("invalid");
+        } else {
+          const [usage] = await tx.select({
+            total: sql<number>`count(*) filter (where ${couponRedemptionsTable.status} in ('reserved', 'redeemed'))::int`.mapWith(Number),
+            customer: sql<number>`count(*) filter (
+              where ${couponRedemptionsTable.customerId} = ${req.user!.userId}
+                and ${couponRedemptionsTable.status} in ('reserved', 'redeemed')
+            )::int`.mapWith(Number),
+          }).from(couponRedemptionsTable)
+            .where(eq(couponRedemptionsTable.couponId, coupon.id));
+          const failureReason = getCouponFailureReason(coupon, {
+            subtotalCents,
+            usageCount: usage?.total ?? 0,
+            customerUsageCount: usage?.customer ?? 0,
+          });
+          if (failureReason) {
+            couponFailureMessage = getCouponFailureMessage(failureReason);
+          } else {
+            appliedCoupon = coupon;
+            couponId = coupon.id;
+            couponDiscountCents = getCouponDiscountCents(coupon, subtotalCents);
+          }
+        }
+      }
+      const deliveryChargeCents = moneyToCents(deliveryCharge);
+      const totalCents = subtotalCents - couponDiscountCents + deliveryChargeCents;
+      const pricingReview: OrderPricingReview = {
+        error: couponFailureMessage ?? "The order total changed. Review the updated price before placing it.",
+        reason: couponFailureMessage ? "coupon_unavailable" : "pricing_changed",
+        couponMessage: couponFailureMessage,
+        couponCode: appliedCoupon?.code ?? null,
+        merchandiseSubtotal: subtotal,
+        couponDiscount: centsToMoney(couponDiscountCents),
+        deliveryCharge: centsToMoney(deliveryChargeCents),
+        total: centsToMoney(totalCents),
+      };
+      if (
+        couponFailureMessage ||
+        (expectedTotal !== undefined && moneyToCents(expectedTotal) !== totalCents)
+      ) {
+        return {
+          order: null,
+          notificationRows: [],
+          duplicate: false,
+          staleAddress: false,
+          priceReview: pricingReview,
+        };
+      }
+      const total = centsToMoney(totalCents);
 
       const [order] = await tx
         .insert(ordersTable)
@@ -531,6 +606,11 @@ router.post(
           distanceKm,
           deliveryCharge,
           subtotal,
+          couponId,
+          couponCodeSnapshot: appliedCoupon?.code ?? null,
+          couponDiscountTypeSnapshot: appliedCoupon?.discountType ?? null,
+          couponDiscountValueSnapshot: appliedCoupon?.discountValue ?? null,
+          couponDiscount: centsToMoney(couponDiscountCents),
           total,
           paymentMethod,
           paymentStatus: paymentMethod === "online" ? "paid" : "pending",
@@ -539,6 +619,14 @@ router.post(
         })
         .returning();
 
+      if (appliedCoupon) {
+        await tx.insert(couponRedemptionsTable).values({
+          couponId: appliedCoupon.id,
+          orderId: order.id,
+          customerId: req.user!.userId,
+          status: "reserved",
+        });
+      }
       await createDeliveryOtp(tx, order.id, deliveryDate);
       await tx
         .insert(orderItemsTable)
@@ -571,8 +659,12 @@ router.post(
         [...admins.map((admin) => admin.id), req.user!.userId],
         notification,
       );
-      return { order, notificationRows, duplicate: false, staleAddress: false };
+      return { order, notificationRows, duplicate: false, staleAddress: false, priceReview: null };
     });
+    if (transactionResult.priceReview) {
+      res.status(409).json(transactionResult.priceReview);
+      return;
+    }
     if (transactionResult.staleAddress || !transactionResult.order) {
       res.status(409).json({ error: "This address changed while the order was being confirmed. Review the current address and try again." });
       return;
@@ -1606,6 +1698,15 @@ router.patch(
             ),
           );
       }
+      await tx
+        .update(couponRedemptionsTable)
+        .set({ status: "released", releasedAt: new Date() })
+        .where(
+          and(
+            eq(couponRedemptionsTable.orderId, currentOrder.id),
+            eq(couponRedemptionsTable.status, "reserved"),
+          ),
+        );
       const customerNotificationRows = await persistNotifications(
         tx,
         currentOrder.customerId === null ? [] : [currentOrder.customerId],
@@ -1952,6 +2053,15 @@ router.post(
           throw new Error("DELIVERY_VERIFY_CONFLICT");
         }
 
+        await tx
+          .update(couponRedemptionsTable)
+          .set({ status: "redeemed", redeemedAt: now })
+          .where(
+            and(
+              eq(couponRedemptionsTable.orderId, order.id),
+              eq(couponRedemptionsTable.status, "reserved"),
+            ),
+          );
         await recordStatusChange(
           tx,
           order.id,

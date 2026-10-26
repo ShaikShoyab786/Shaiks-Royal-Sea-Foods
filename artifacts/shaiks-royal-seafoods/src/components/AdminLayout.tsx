@@ -9,6 +9,7 @@ import {
   PackageSearch,
   Settings,
   ShoppingBag,
+  TicketPercent,
   Users,
 } from 'lucide-react';
 import { OrderStatus, getListOrdersQueryKey, useListOrders } from '@workspace/api-client-react';
@@ -18,6 +19,7 @@ const adminLinks = [
   { href: '/admin', label: 'Dashboard', icon: LayoutDashboard },
   { href: '/admin/orders', label: 'Orders', icon: PackageSearch },
   { href: '/admin/products', label: 'Products', icon: ShoppingBag },
+  { href: '/admin/coupons', label: 'Coupons', icon: TicketPercent },
   { href: '/admin/executives', label: 'Executives', icon: Users },
   { href: '/admin/timeslots', label: 'Time Slots', icon: Clock },
   { href: '/admin/reports', label: 'Reports', icon: BarChart3 },

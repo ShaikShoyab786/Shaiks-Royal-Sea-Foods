@@ -251,6 +251,12 @@ export default function OrderTrackingPage() {
                   <span className="text-muted-foreground">Subtotal</span>
                   <span>₹{order.subtotal}</span>
                 </div>
+                {order.couponDiscount > 0 && (
+                  <div className="flex justify-between text-sm text-success">
+                    <span>Coupon {order.couponCode}</span>
+                    <span>−₹{order.couponDiscount}</span>
+                  </div>
+                )}
                 <div className="flex justify-between text-sm">
                   <span className="text-muted-foreground">Delivery Charge ({order.distanceKm} km)</span>
                   <span>₹{order.deliveryCharge}</span>

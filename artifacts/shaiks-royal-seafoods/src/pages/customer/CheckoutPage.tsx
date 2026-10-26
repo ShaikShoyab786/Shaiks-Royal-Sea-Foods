@@ -12,12 +12,15 @@ import {
   getGetMeQueryKey,
   getListSavedAddressesQueryKey,
   useCreateOrder,
+  useValidateCoupon,
   useGetMe,
   useListSavedAddresses,
   useListProducts,
   useListTimeslots,
   useSetPrimarySavedAddress,
   type SavedAddress,
+  type CouponValidation,
+  type OrderPricingReview,
   OrderInputPaymentMethod,
 } from '@workspace/api-client-react';
 import { useQueryClient } from '@tanstack/react-query';
@@ -34,7 +37,7 @@ import { RadioGroup, RadioGroupItem } from '@/components/ui/radio-group';
 import { Separator } from '@/components/ui/separator';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
 import { Checkbox } from '@/components/ui/checkbox';
-import { Loader2, MapPin, CheckCircle2, AlertCircle, ShoppingBag, Check, UserRound, UsersRound, ExternalLink } from 'lucide-react';
+import { Loader2, MapPin, CheckCircle2, AlertCircle, ShoppingBag, Check, UserRound, UsersRound, ExternalLink, TicketPercent, X } from 'lucide-react';
 import { SavedAddressBook } from '@/components/customer/SavedAddressBook';
 import { calcDeliveryCharge, haversineKm, HUB_LAT, HUB_LNG } from '@workspace/delivery';
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog';
@@ -109,6 +112,9 @@ export default function CheckoutPage() {
   const [makeSelectedPrimary, setMakeSelectedPrimary] = useState(false);
   const [confirmationOpen, setConfirmationOpen] = useState(false);
   const [pendingOrder, setPendingOrder] = useState<z.infer<typeof checkoutSchema> | null>(null);
+  const [couponCodeInput, setCouponCodeInput] = useState('');
+  const [appliedCoupon, setAppliedCoupon] = useState<CouponValidation | null>(null);
+  const [pricingReview, setPricingReview] = useState<OrderPricingReview | null>(null);
   const submissionKeyRef = useRef<string | null>(null);
 
   const { data: timeslots, isLoading: loadingTimeslots } = useListTimeslots();
@@ -129,6 +135,7 @@ export default function CheckoutPage() {
     },
   });
   const createOrderMutation = useCreateOrder();
+  const validateCouponMutation = useValidateCoupon();
   const setPrimaryAddressMutation = useSetPrimarySavedAddress();
   const profile = profileData ?? authUser;
   const addresses = addressesQuery.data ?? [];
@@ -136,7 +143,10 @@ export default function CheckoutPage() {
 
   const subtotal = getTotal();
   const deliveryCharge = calcDeliveryCharge(distanceKm);
-  const total = subtotal + deliveryCharge;
+  const displayedSubtotal = pricingReview?.merchandiseSubtotal ?? appliedCoupon?.merchandiseSubtotal ?? subtotal;
+  const couponDiscount = pricingReview?.couponDiscount ?? appliedCoupon?.discountAmount ?? 0;
+  const displayedDeliveryCharge = pricingReview?.deliveryCharge ?? deliveryCharge;
+  const total = pricingReview?.total ?? Math.max(0, displayedSubtotal - couponDiscount) + displayedDeliveryCharge;
 
   const today = format(new Date(), 'yyyy-MM-dd');
   const tomorrow = format(addDays(new Date(), 1), 'yyyy-MM-dd');
@@ -217,6 +227,48 @@ export default function CheckoutPage() {
     setLocationConfirmed(hasCoordinates);
   };
 
+  const couponItems = () => items.map(item => ({
+    productId: item.product.id,
+    weightKg: item.weightKg,
+    packOptionId: item.pack.id,
+    quantity: item.quantity,
+  }));
+
+  const applyCoupon = async () => {
+    const code = couponCodeInput.trim();
+    if (!code) {
+      toast.error('Enter a coupon code first.');
+      return;
+    }
+    if (items.length === 0) {
+      toast.error('Add products to your cart before applying a coupon.');
+      return;
+    }
+    try {
+      const result = await validateCouponMutation.mutateAsync({
+        data: { code, items: couponItems() },
+      });
+      if (!result.valid) {
+        setAppliedCoupon(null);
+        setPricingReview(null);
+        toast.error(result.message);
+        return;
+      }
+      setAppliedCoupon(result);
+      setPricingReview(null);
+      setCouponCodeInput(result.couponCode ?? code);
+      toast.success(result.message);
+    } catch (error: any) {
+      toast.error(error?.data?.error || 'Could not check this coupon. Please try again.');
+    }
+  };
+
+  const removeCoupon = () => {
+    setAppliedCoupon(null);
+    setPricingReview(null);
+    setCouponCodeInput('');
+  };
+
   const placeOrder = (values: z.infer<typeof checkoutSchema>) => {
     if (!selectedAddress || !locationConfirmed || !hasValidCoordinates(values.latitude, values.longitude)) {
       toast.error('Choose an address with a confirmed map pin before placing the order.');
@@ -228,12 +280,9 @@ export default function CheckoutPage() {
       ...values,
       recipientName: values.recipientType === 'other' ? values.recipientName?.trim() : undefined,
       submissionKey,
-      items: items.map(item => ({
-        productId: item.product.id,
-        weightKg: item.weightKg,
-        packOptionId: item.pack.id,
-         quantity: item.quantity,
-      })),
+      couponCode: appliedCoupon?.couponCode ?? undefined,
+      expectedTotal: Number(total.toFixed(2)),
+      items: couponItems(),
     };
 
     createOrderMutation.mutate({ data: orderData }, {
@@ -248,6 +297,27 @@ export default function CheckoutPage() {
         setLocation(`/orders/${res.id}`);
       },
       onError: (err: any) => {
+        const updatedQuote = err?.data as OrderPricingReview | undefined;
+        if (updatedQuote && typeof updatedQuote.total === 'number') {
+          setConfirmationOpen(false);
+          setPendingOrder(null);
+          submissionKeyRef.current = null;
+          setPricingReview(updatedQuote);
+          if (!updatedQuote.couponCode) {
+            setAppliedCoupon(null);
+          } else {
+            setAppliedCoupon(current => current ? {
+              ...current,
+              couponCode: updatedQuote.couponCode,
+              merchandiseSubtotal: updatedQuote.merchandiseSubtotal,
+              discountAmount: updatedQuote.couponDiscount,
+              merchandiseAfterCoupon: updatedQuote.merchandiseSubtotal - updatedQuote.couponDiscount,
+            } : current);
+          }
+          void queryClient.invalidateQueries({ queryKey: ['/api/products'] });
+          toast.error(updatedQuote.couponMessage || updatedQuote.error);
+          return;
+        }
         toast.error(err?.data?.error || 'Failed to place order');
       },
     });
@@ -620,17 +690,79 @@ export default function CheckoutPage() {
                       ))}
                     </div>
 
+                    <div className="mb-5 rounded-xl border border-border/70 bg-background/40 p-3">
+                      <label htmlFor="checkout-coupon-code" className="mb-2 flex items-center gap-2 text-sm font-medium">
+                        <TicketPercent className="h-4 w-4 text-primary" />
+                        Coupon code
+                      </label>
+                      <div className="flex gap-2">
+                        <Input
+                          id="checkout-coupon-code"
+                          value={couponCodeInput}
+                          maxLength={32}
+                          autoComplete="off"
+                          placeholder="Enter code"
+                          onChange={(event) => {
+                            const nextCode = event.target.value;
+                            setCouponCodeInput(nextCode);
+                            if (appliedCoupon && nextCode.trim().toUpperCase() !== appliedCoupon.couponCode) {
+                              setAppliedCoupon(null);
+                              setPricingReview(null);
+                            }
+                          }}
+                          onKeyDown={(event) => {
+                            if (event.key === 'Enter') {
+                              event.preventDefault();
+                              void applyCoupon();
+                            }
+                          }}
+                        />
+                        <Button
+                          type="button"
+                          variant="outline"
+                          onClick={() => void applyCoupon()}
+                          disabled={validateCouponMutation.isPending || items.length === 0}
+                        >
+                          {validateCouponMutation.isPending
+                            ? <Loader2 className="h-4 w-4 animate-spin" />
+                            : 'Apply'}
+                        </Button>
+                      </div>
+                      {appliedCoupon && (
+                        <div className="mt-2 flex items-start justify-between gap-2 text-sm text-success">
+                          <p>{appliedCoupon.message}</p>
+                          <Button type="button" variant="ghost" size="icon" className="h-7 w-7 shrink-0" aria-label="Remove coupon" onClick={removeCoupon}>
+                            <X className="h-4 w-4" />
+                          </Button>
+                        </div>
+                      )}
+                      {pricingReview?.couponMessage && !appliedCoupon && (
+                        <p role="alert" className="mt-2 text-sm text-destructive">{pricingReview.couponMessage}</p>
+                      )}
+                      {pricingReview?.reason === 'pricing_changed' && (
+                        <p role="status" className="mt-2 text-sm text-amber-700">
+                          Prices were updated. Review the new total before placing your order.
+                        </p>
+                      )}
+                    </div>
+
                     <Separator className="bg-border/50 my-4" />
 
                     <div className="space-y-3 text-sm mb-6">
                       <div className="flex justify-between">
                         <span className="text-muted-foreground">Subtotal</span>
-                        <span className="font-medium">₹{subtotal}</span>
+                        <span className="font-medium">{formatRupees(displayedSubtotal)}</span>
                       </div>
+                      {couponDiscount > 0 && (
+                        <div className="flex justify-between text-success">
+                          <span>Coupon {appliedCoupon?.couponCode ?? pricingReview?.couponCode}</span>
+                          <span>−{formatRupees(couponDiscount)}</span>
+                        </div>
+                      )}
                       <div className="flex justify-between">
                         <span className="text-muted-foreground">Delivery Charge</span>
                         <span className="font-medium">
-                          {!locationConfirmed ? 'Pending' : `₹${deliveryCharge}`}
+                          {!locationConfirmed ? 'Pending' : formatRupees(displayedDeliveryCharge)}
                         </span>
                       </div>
                     </div>
@@ -640,7 +772,7 @@ export default function CheckoutPage() {
                     <div className="flex justify-between items-center mb-8">
                       <span className="font-bold font-serif text-lg">Total</span>
                       <span className="font-bold font-serif text-primary text-3xl">
-                        ₹{locationConfirmed ? total : subtotal}
+                        {formatRupees(locationConfirmed ? total : Math.max(0, displayedSubtotal - couponDiscount))}
                       </span>
                     </div>
 
@@ -725,11 +857,17 @@ export default function CheckoutPage() {
                 )}
               </div>
               <div className="space-y-2 rounded-xl border border-border p-4 text-sm">
-                <div className="flex justify-between"><span className="text-muted-foreground">Items subtotal</span><span>₹{subtotal}</span></div>
+                <div className="flex justify-between"><span className="text-muted-foreground">Items subtotal</span><span>{formatRupees(displayedSubtotal)}</span></div>
+                {couponDiscount > 0 && (
+                  <div className="flex justify-between text-success">
+                    <span>Coupon {appliedCoupon?.couponCode ?? pricingReview?.couponCode}</span>
+                    <span>−{formatRupees(couponDiscount)}</span>
+                  </div>
+                )}
                 <div className="flex justify-between"><span className="text-muted-foreground">Delivery distance from hub</span><span>{distanceKm.toFixed(1)} km</span></div>
-                <div className="flex justify-between"><span className="text-muted-foreground">Delivery fee</span><span>₹{deliveryCharge}</span></div>
+                <div className="flex justify-between"><span className="text-muted-foreground">Delivery fee</span><span>{formatRupees(displayedDeliveryCharge)}</span></div>
                 <Separator className="my-2" />
-                <div className="flex justify-between text-base font-bold"><span>Total payable</span><span className="text-primary">₹{total}</span></div>
+                <div className="flex justify-between text-base font-bold"><span>Total payable</span><span className="text-primary">{formatRupees(total)}</span></div>
               </div>
               {makeSelectedPrimary && !selectedAddress.isPrimary && (
                 <p className="text-sm text-muted-foreground">This address will become your primary address for future orders.</p>
