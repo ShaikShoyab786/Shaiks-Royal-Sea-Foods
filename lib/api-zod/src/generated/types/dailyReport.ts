@@ -15,11 +15,18 @@ export interface DailyReport {
   cancelledOrders: number;
   rejectedOrders: number;
   totalRevenue: number;
+  originalProductSubtotal: number;
+  totalCouponDiscounts: number;
+  discountedProductSales: number;
+  finalOrderValue: number;
   manualSalesRevenue: number;
   manualSalesCount: number;
   codRevenue: number;
   onlineRevenue: number;
   totalDeliveryCharges: number;
+  codCashExpected: number;
+  codCashCollected: number;
+  codCashOutstanding: number;
   topProducts: ProductStat[];
   morningSlotOrders: number;
   afternoonSlotOrders: number;

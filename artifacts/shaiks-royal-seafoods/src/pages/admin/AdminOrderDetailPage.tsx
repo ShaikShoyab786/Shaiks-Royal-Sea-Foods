@@ -284,7 +284,7 @@ export default function AdminOrderDetailPage() {
                       <th className="px-6 py-3 font-medium">Product</th>
                       <th className="px-6 py-3 font-medium">Price</th>
                       <th className="px-6 py-3 font-medium">Qty</th>
-                      <th className="px-6 py-3 font-medium text-right">Total</th>
+                      <th className="px-6 py-3 font-medium text-right">{order.couponDiscount > 0 ? 'Line total before coupon' : 'Total'}</th>
                     </tr>
                   </thead>
                   <tbody className="divide-y divide-border/50">
@@ -395,23 +395,31 @@ export default function AdminOrderDetailPage() {
                 <Separator className="bg-border/50" />
                 
                 <div className="flex justify-between items-center text-sm">
-                  <span className="text-muted-foreground">Subtotal</span>
+                  <span className="text-muted-foreground">Original product subtotal</span>
                   <span>₹{order.subtotal}</span>
                 </div>
-                {order.couponDiscount > 0 && (
-                  <div className="flex justify-between items-center text-sm text-success">
-                    <span>Coupon {order.couponCode}</span>
-                    <span>−₹{order.couponDiscount}</span>
-                  </div>
-                )}
+                <div className={`flex justify-between items-center text-sm ${order.couponDiscount > 0 ? 'text-success' : 'text-muted-foreground'}`}>
+                  <span>{order.couponCode ? `Coupon ${order.couponCode}` : 'Coupon discount'}</span>
+                  <span>−₹{order.couponDiscount}</span>
+                </div>
+                <div className="flex justify-between items-center text-sm">
+                  <span className="text-muted-foreground">Discounted product subtotal</span>
+                  <span>₹{Math.max(0, order.subtotal - order.couponDiscount)}</span>
+                </div>
                 <div className="flex justify-between items-center text-sm">
                   <span className="text-muted-foreground">Delivery Fee</span>
                   <span>₹{order.deliveryCharge}</span>
                 </div>
                 <div className="flex justify-between items-center pt-2">
-                  <span className="font-serif font-bold text-lg">Total</span>
+                  <span className="font-serif font-bold text-lg">Final payable</span>
                   <span className="font-serif font-bold text-2xl text-primary">₹{order.total}</span>
                 </div>
+                {order.paymentMethod === 'cod' && (order.cashCollected || !['cancelled', 'rejected'].includes(order.status)) && (
+                  <div className="flex justify-between items-center rounded-md border border-primary/20 bg-primary/5 px-3 py-2 text-sm font-semibold">
+                    <span>{order.cashCollected ? 'COD cash collected' : 'COD cash to collect'}</span>
+                    <span>₹{order.total}</span>
+                  </div>
+                )}
               </CardContent>
             </Card>
 

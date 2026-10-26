@@ -138,7 +138,8 @@ export default function ExecutiveOrderDetailPage() {
   if (isLoading || !order) return <div className="p-8 text-center text-muted-foreground">Loading details...</div>;
 
   const isCOD = order.paymentMethod === 'cod';
-  const needsCollection = isCOD && !order.cashCollected;
+  const canShowCODCollection = isCOD && (order.cashCollected || !['cancelled', 'rejected'].includes(order.status));
+  const needsCollection = canShowCODCollection && !order.cashCollected;
   const isDelivered = order.status === 'delivered';
 
   return (
@@ -290,23 +291,48 @@ export default function ExecutiveOrderDetailPage() {
 
         {/* Payment Required Card */}
         <Card className={`bg-card border-2 shadow-lg ${needsCollection && !isDelivered ? 'border-primary shadow-[0_0_20px_rgba(212,175,55,0.15)]' : 'border-border/50'}`}>
-          <CardContent className="p-5 flex items-center justify-between">
-            <div>
-              <p className="text-xs uppercase tracking-wider text-muted-foreground mb-1">To Collect</p>
-              <h3 className={`text-2xl font-bold font-serif flex items-center ${isCOD && !order.cashCollected ? 'text-primary' : 'text-foreground'}`}>
-                <IndianRupee className="h-5 w-5" />{isCOD ? order.total : '0 (Paid)'}
-              </h3>
+          <CardContent className="space-y-3 p-5">
+            <div className="flex items-start justify-between gap-3">
+              <div>
+                <p className="text-xs uppercase tracking-wider text-muted-foreground mb-1">
+                  {isCOD ? canShowCODCollection ? order.cashCollected ? 'COD cash collected' : 'COD cash to collect' : 'COD order total' : 'Online payment'}
+                </p>
+                <h3 className={`text-2xl font-bold font-serif flex items-center ${needsCollection ? 'text-primary' : 'text-foreground'}`}>
+                  <IndianRupee className="h-5 w-5" />{order.total}
+                </h3>
+              </div>
+              {canShowCODCollection && (
+                order.cashCollected ? (
+                  <div className="flex items-center text-green-500 text-sm font-bold bg-green-500/10 px-3 py-1.5 rounded-full border border-green-500/20">
+                    <CheckCircle2 className="h-4 w-4 mr-1" /> Collected
+                  </div>
+                ) : (
+                  <div className="text-xs text-muted-foreground text-right max-w-32">Confirm cash only after OTP verification</div>
+                )
+              )}
             </div>
-            
-            {isCOD && (
-              order.cashCollected ? (
-                <div className="flex items-center text-green-500 text-sm font-bold bg-green-500/10 px-3 py-1.5 rounded-full border border-green-500/20">
-                  <CheckCircle2 className="h-4 w-4 mr-1" /> Collected
-                </div>
-              ) : (
-                <div className="text-xs text-muted-foreground text-right max-w-32">Recorded with code verification</div>
-              )
-            )}
+            <div className="space-y-2 border-t border-border/50 pt-3 text-sm">
+              <div className="flex justify-between gap-3">
+                <span className="text-muted-foreground">Original product subtotal</span>
+                <span>₹{order.subtotal}</span>
+              </div>
+              <div className={`flex justify-between gap-3 ${order.couponDiscount > 0 ? 'text-green-600' : 'text-muted-foreground'}`}>
+                <span>{order.couponCode ? `Coupon ${order.couponCode}` : 'Coupon discount'}</span>
+                <span>−₹{order.couponDiscount}</span>
+              </div>
+              <div className="flex justify-between gap-3">
+                <span className="text-muted-foreground">Discounted product subtotal</span>
+                <span>₹{Math.max(0, order.subtotal - order.couponDiscount)}</span>
+              </div>
+              <div className="flex justify-between gap-3">
+                <span className="text-muted-foreground">Delivery fee</span>
+                <span>₹{order.deliveryCharge}</span>
+              </div>
+              <div className="flex justify-between gap-3 border-t border-border/50 pt-2 font-semibold">
+                <span>Final customer payable</span>
+                <span>₹{order.total}</span>
+              </div>
+            </div>
           </CardContent>
         </Card>
 

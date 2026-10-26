@@ -993,11 +993,18 @@ export interface DailyReport {
   cancelledOrders: number;
   rejectedOrders: number;
   totalRevenue: number;
+  originalProductSubtotal: number;
+  totalCouponDiscounts: number;
+  discountedProductSales: number;
+  finalOrderValue: number;
   manualSalesRevenue: number;
   manualSalesCount: number;
   codRevenue: number;
   onlineRevenue: number;
   totalDeliveryCharges: number;
+  codCashExpected: number;
+  codCashCollected: number;
+  codCashOutstanding: number;
   topProducts: ProductStat[];
   morningSlotOrders: number;
   afternoonSlotOrders: number;
@@ -1014,6 +1021,14 @@ export interface OrderSummary {
   pendingOrders: number;
   todayOrders: number;
   todayRevenue: number;
+  todayOriginalProductSubtotal: number;
+  todayCouponDiscounts: number;
+  todayDiscountedProductSales: number;
+  todayDeliveryFees: number;
+  todayFinalOrderValue: number;
+  todayCodCashExpected: number;
+  todayCodCashCollected: number;
+  todayCodCashOutstanding: number;
   weekOrders: number;
   weekRevenue: number;
 }

@@ -55,6 +55,30 @@ export default function AdminDashboard() {
           ))}
         </div>
 
+        <Card className="mb-8 bg-card border-border/50">
+          <CardHeader className="pb-3">
+            <CardTitle className="font-serif text-lg">Today’s order financials</CardTitle>
+            <p className="text-xs text-muted-foreground">Order values only; manual sales are included in the combined revenue above.</p>
+          </CardHeader>
+          <CardContent className="grid grid-cols-2 gap-x-6 gap-y-4 sm:grid-cols-4">
+            {[
+              ['Original product subtotal', summary?.todayOriginalProductSubtotal],
+              ['Coupon discounts', summary?.todayCouponDiscounts],
+              ['Discounted product sales', summary?.todayDiscountedProductSales],
+              ['Delivery fees charged', summary?.todayDeliveryFees],
+              ['Final order value', summary?.todayFinalOrderValue],
+              ['COD cash expected', summary?.todayCodCashExpected],
+              ['COD cash collected', summary?.todayCodCashCollected],
+              ['COD cash outstanding', summary?.todayCodCashOutstanding],
+            ].map(([label, value]) => (
+              <div key={label} className="min-w-0">
+                <p className="text-xs text-muted-foreground">{label}</p>
+                <p className="mt-1 font-semibold">{loadingSummary ? '…' : `₹${value ?? 0}`}</p>
+              </div>
+            ))}
+          </CardContent>
+        </Card>
+
         <div className="grid grid-cols-1 xl:grid-cols-3 gap-8">
           <Card className="xl:col-span-2 bg-card border-border/50">
             <CardHeader className="flex flex-row items-center justify-between border-b border-border/50 pb-4">

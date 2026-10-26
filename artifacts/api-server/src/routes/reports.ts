@@ -45,9 +45,16 @@ router.get("/reports/daily", requireAuth, requireRole("admin"), async (req, res)
       cancelledOrders: sql<number>`count(*) filter (where ${ordersTable.status} = 'cancelled')::int`,
       rejectedOrders: sql<number>`count(*) filter (where ${ordersTable.status} = 'rejected')::int`,
       totalRevenue: sql<number>`coalesce(sum(${ordersTable.total}) filter (where ${SALES_EXCLUDED_STATUSES}), 0)::float`,
+      originalProductSubtotal: sql<number>`coalesce(sum(${ordersTable.subtotal}) filter (where ${SALES_EXCLUDED_STATUSES}), 0)::float`,
+      totalCouponDiscounts: sql<number>`coalesce(sum(${ordersTable.couponDiscount}) filter (where ${SALES_EXCLUDED_STATUSES}), 0)::float`,
+      discountedProductSales: sql<number>`coalesce(sum(${ordersTable.subtotal} - ${ordersTable.couponDiscount}) filter (where ${SALES_EXCLUDED_STATUSES}), 0)::float`,
+      finalOrderValue: sql<number>`coalesce(sum(${ordersTable.total}) filter (where ${SALES_EXCLUDED_STATUSES}), 0)::float`,
       codRevenue: sql<number>`coalesce(sum(${ordersTable.total}) filter (where ${ordersTable.paymentMethod} = 'cod' and ${SALES_EXCLUDED_STATUSES}), 0)::float`,
       onlineRevenue: sql<number>`coalesce(sum(${ordersTable.total}) filter (where ${ordersTable.paymentMethod} = 'online' and ${SALES_EXCLUDED_STATUSES}), 0)::float`,
       totalDeliveryCharges: sql<number>`coalesce(sum(${ordersTable.deliveryCharge}) filter (where ${SALES_EXCLUDED_STATUSES}), 0)::float`,
+      codCashExpected: sql<number>`coalesce(sum(${ordersTable.total}) filter (where ${ordersTable.paymentMethod} = 'cod' and ${SALES_EXCLUDED_STATUSES}), 0)::float`,
+      codCashCollected: sql<number>`coalesce(sum(${ordersTable.total}) filter (where ${ordersTable.paymentMethod} = 'cod' and ${ordersTable.cashCollected} = true and ${SALES_EXCLUDED_STATUSES}), 0)::float`,
+      codCashOutstanding: sql<number>`coalesce(sum(${ordersTable.total}) filter (where ${ordersTable.paymentMethod} = 'cod' and ${ordersTable.cashCollected} = false and ${SALES_EXCLUDED_STATUSES}), 0)::float`,
       morningSlotOrders: sql<number>`count(*) filter (where ${ordersTable.timeslotId} = 1 and ${SALES_EXCLUDED_STATUSES})::int`,
       afternoonSlotOrders: sql<number>`count(*) filter (where ${ordersTable.timeslotId} = 2 and ${SALES_EXCLUDED_STATUSES})::int`,
     })
@@ -146,6 +153,14 @@ router.get("/reports/summary", requireAuth, requireRole("admin"), async (_req, r
     .select({
       todayOrders: sql<number>`count(*)::int`,
       todayRevenue: sql<number>`coalesce(sum(${ordersTable.total}) filter (where ${SALES_EXCLUDED_STATUSES}), 0)::float`,
+      todayOriginalProductSubtotal: sql<number>`coalesce(sum(${ordersTable.subtotal}) filter (where ${SALES_EXCLUDED_STATUSES}), 0)::float`,
+      todayCouponDiscounts: sql<number>`coalesce(sum(${ordersTable.couponDiscount}) filter (where ${SALES_EXCLUDED_STATUSES}), 0)::float`,
+      todayDiscountedProductSales: sql<number>`coalesce(sum(${ordersTable.subtotal} - ${ordersTable.couponDiscount}) filter (where ${SALES_EXCLUDED_STATUSES}), 0)::float`,
+      todayDeliveryFees: sql<number>`coalesce(sum(${ordersTable.deliveryCharge}) filter (where ${SALES_EXCLUDED_STATUSES}), 0)::float`,
+      todayFinalOrderValue: sql<number>`coalesce(sum(${ordersTable.total}) filter (where ${SALES_EXCLUDED_STATUSES}), 0)::float`,
+      todayCodCashExpected: sql<number>`coalesce(sum(${ordersTable.total}) filter (where ${ordersTable.paymentMethod} = 'cod' and ${SALES_EXCLUDED_STATUSES}), 0)::float`,
+      todayCodCashCollected: sql<number>`coalesce(sum(${ordersTable.total}) filter (where ${ordersTable.paymentMethod} = 'cod' and ${ordersTable.cashCollected} = true and ${SALES_EXCLUDED_STATUSES}), 0)::float`,
+      todayCodCashOutstanding: sql<number>`coalesce(sum(${ordersTable.total}) filter (where ${ordersTable.paymentMethod} = 'cod' and ${ordersTable.cashCollected} = false and ${SALES_EXCLUDED_STATUSES}), 0)::float`,
     })
     .from(ordersTable)
     .where(sql`${ordersTable.deliveryDate} = ${today}`);
@@ -170,6 +185,14 @@ router.get("/reports/summary", requireAuth, requireRole("admin"), async (_req, r
       pendingOrders: overall?.pendingOrders ?? 0,
       todayOrders: todayStats?.todayOrders ?? 0,
       todayRevenue: (todayStats?.todayRevenue ?? 0) + (manualToday?.revenue ?? 0),
+      todayOriginalProductSubtotal: todayStats?.todayOriginalProductSubtotal ?? 0,
+      todayCouponDiscounts: todayStats?.todayCouponDiscounts ?? 0,
+      todayDiscountedProductSales: todayStats?.todayDiscountedProductSales ?? 0,
+      todayDeliveryFees: todayStats?.todayDeliveryFees ?? 0,
+      todayFinalOrderValue: todayStats?.todayFinalOrderValue ?? 0,
+      todayCodCashExpected: todayStats?.todayCodCashExpected ?? 0,
+      todayCodCashCollected: todayStats?.todayCodCashCollected ?? 0,
+      todayCodCashOutstanding: todayStats?.todayCodCashOutstanding ?? 0,
       weekOrders: weekStats?.weekOrders ?? 0,
       weekRevenue: (weekStats?.weekRevenue ?? 0) + (manualWeek?.revenue ?? 0),
     })

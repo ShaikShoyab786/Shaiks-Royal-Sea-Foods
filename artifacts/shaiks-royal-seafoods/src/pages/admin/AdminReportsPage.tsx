@@ -65,6 +65,7 @@ export default function AdminReportsPage() {
                 <CardContent className="p-6">
                   <p className="text-xs uppercase tracking-wider text-muted-foreground mb-1">Total Revenue</p>
                   <h3 className="font-sans text-3xl font-bold text-primary">₹{report.totalRevenue}</h3>
+                  <p className="mt-1 text-xs text-muted-foreground">Final order values plus manual sales</p>
                   <div className="flex items-center gap-2 mt-4 text-xs">
                     <span className="bg-secondary/50 px-2 py-1 rounded text-muted-foreground flex gap-1 items-center">
                       <IndianRupee className="h-3 w-3" /> COD: ₹{report.codRevenue}
@@ -87,9 +88,9 @@ export default function AdminReportsPage() {
               </Card>
               <Card className="bg-card border-border/50 border-t-4 border-t-border">
                 <CardContent className="p-6">
-                  <p className="text-xs uppercase tracking-wider text-muted-foreground mb-1">Delivery Fee Collected</p>
+                  <p className="text-xs uppercase tracking-wider text-muted-foreground mb-1">Delivery Fees Charged</p>
                   <h3 className="font-sans text-3xl font-bold">₹{report.totalDeliveryCharges}</h3>
-                  <p className="text-xs text-muted-foreground mt-4">100% passed to executives for fuel</p>
+                  <p className="text-xs text-muted-foreground mt-4">Fuel incentive is earned when delivery is completed</p>
                 </CardContent>
               </Card>
               <Card className="bg-card border-border/50 border-t-4 border-t-destructive">
@@ -108,13 +109,37 @@ export default function AdminReportsPage() {
               </Card>
             </div>
 
+            <Card className="bg-card border-border/50">
+              <CardHeader className="border-b border-border/50 pb-4">
+                <CardTitle className="font-serif text-lg">Daily financial breakdown</CardTitle>
+                <p className="text-sm text-muted-foreground">Cancelled and rejected orders are excluded from sales and COD totals.</p>
+              </CardHeader>
+              <CardContent className="grid grid-cols-2 gap-x-6 gap-y-5 p-6 sm:grid-cols-3 lg:grid-cols-4">
+                {[
+                  ['Original product subtotal', report.originalProductSubtotal],
+                  ['Coupon discounts', report.totalCouponDiscounts],
+                  ['Discounted product sales', report.discountedProductSales],
+                  ['Delivery fees charged', report.totalDeliveryCharges],
+                  ['Final order value', report.finalOrderValue],
+                  ['COD cash expected', report.codCashExpected],
+                  ['COD cash collected', report.codCashCollected],
+                  ['COD cash outstanding', report.codCashOutstanding],
+                ].map(([label, value]) => (
+                  <div key={label}>
+                    <p className="text-xs text-muted-foreground">{label}</p>
+                    <p className="mt-1 font-semibold">₹{value}</p>
+                  </div>
+                ))}
+              </CardContent>
+            </Card>
+
             {/* Charts Row */}
             <div className="grid grid-cols-1 lg:grid-cols-2 gap-8">
               
               <Card className="bg-card border-border/50">
                 <CardHeader className="border-b border-border/50 pb-4">
                   <CardTitle className="font-serif text-lg flex items-center gap-2">
-                    <TrendingUp className="h-5 w-5 text-primary" /> Top Products (By Revenue)
+                    <TrendingUp className="h-5 w-5 text-primary" /> Top Products (Gross item value before coupon)
                   </CardTitle>
                 </CardHeader>
                 <CardContent className="p-6 h-[300px]">
@@ -127,7 +152,7 @@ export default function AdminReportsPage() {
                         <Tooltip 
                           cursor={{fill: 'rgba(22,140,145,.08)'}}
                           contentStyle={{ backgroundColor: '#FFFFFF', borderColor: '#D4A437', color: '#334155', borderRadius: 10 }}
-                          formatter={(value) => [`₹${value}`, 'Revenue']}
+                          formatter={(value) => [`₹${value}`, 'Pre-coupon item value']}
                         />
                         <Bar dataKey="totalRevenue" fill="#D4A437" radius={[0, 4, 4, 0]} barSize={20} />
                       </BarChart>

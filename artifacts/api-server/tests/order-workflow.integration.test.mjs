@@ -191,6 +191,12 @@ test("order workflow accepts only valid role-owned transitions and records match
       "/reports/summary",
     );
     assert.equal(summaryBeforeAdminOrder.status, 200);
+    const dailyBeforeAdminOrder = await request(
+      "admin",
+      "GET",
+      "/reports/daily?date=2030-01-15",
+    );
+    assert.equal(dailyBeforeAdminOrder.status, 200);
 
     const adminCreatedOrder = await request("admin", "POST", "/admin/orders", {
       customerName: `Admin-created customer ${fixtureKey}`,
@@ -209,6 +215,23 @@ test("order workflow accepts only valid role-owned transitions and records match
     assert.equal(adminCreatedOrder.body.customerName, `Admin-created customer ${fixtureKey}`);
     adminCreatedOrderId = adminCreatedOrder.body.id;
     adminCreatedCustomerId = adminCreatedOrder.body.customerId;
+    const dailyAfterAdminOrder = await request(
+      "admin",
+      "GET",
+      "/reports/daily?date=2030-01-15",
+    );
+    assert.equal(dailyAfterAdminOrder.status, 200);
+    const adminOrderDelta = (field) => Math.round(
+      (dailyAfterAdminOrder.body[field] - dailyBeforeAdminOrder.body[field]) * 100,
+    ) / 100;
+    assert.equal(adminOrderDelta("originalProductSubtotal"), adminCreatedOrder.body.subtotal);
+    assert.equal(adminOrderDelta("totalCouponDiscounts"), 0);
+    assert.equal(adminOrderDelta("discountedProductSales"), adminCreatedOrder.body.subtotal);
+    assert.equal(adminOrderDelta("totalDeliveryCharges"), adminCreatedOrder.body.deliveryCharge);
+    assert.equal(adminOrderDelta("finalOrderValue"), adminCreatedOrder.body.total);
+    assert.equal(adminOrderDelta("codCashExpected"), adminCreatedOrder.body.total);
+    assert.equal(adminOrderDelta("codCashCollected"), 0);
+    assert.equal(adminOrderDelta("codCashOutstanding"), adminCreatedOrder.body.total);
     const summaryAfterAdminOrder = await request(
       "admin",
       "GET",
@@ -1470,6 +1493,12 @@ test("order workflow accepts only valid role-owned transitions and records match
     assert.equal(couponQuote.body.discountAmount, 50);
     assert.equal(couponQuote.body.merchandiseAfterCoupon, 400);
 
+    const reportBeforeCouponOrder = await request(
+      "admin",
+      "GET",
+      "/reports/daily?date=2030-01-15",
+    );
+    assert.equal(reportBeforeCouponOrder.status, 200);
     const firstCouponOrder = await createOrder("customer", {
       couponCode,
       submissionKey: randomUUID(),
@@ -1482,6 +1511,22 @@ test("order workflow accepts only valid role-owned transitions and records match
       firstCouponOrder.body.total,
       Math.round((firstCouponOrder.body.subtotal - firstCouponOrder.body.couponDiscount + firstCouponOrder.body.deliveryCharge) * 100) / 100,
     );
+    const reportAfterCouponOrder = await request(
+      "admin",
+      "GET",
+      "/reports/daily?date=2030-01-15",
+    );
+    assert.equal(reportAfterCouponOrder.status, 200);
+    const reportDelta = (field) => Math.round(
+      (reportAfterCouponOrder.body[field] - reportBeforeCouponOrder.body[field]) * 100,
+    ) / 100;
+    assert.equal(reportDelta("originalProductSubtotal"), 450);
+    assert.equal(reportDelta("totalCouponDiscounts"), 50);
+    assert.equal(reportDelta("discountedProductSales"), 400);
+    assert.equal(reportDelta("finalOrderValue"), firstCouponOrder.body.total);
+    assert.equal(reportDelta("codCashExpected"), firstCouponOrder.body.total);
+    assert.equal(reportDelta("codCashCollected"), 0);
+    assert.equal(reportDelta("codCashOutstanding"), firstCouponOrder.body.total);
     let couponOrderId = firstCouponOrder.body.id;
     let redemptionRows = await database.query(
       "SELECT status FROM coupon_redemptions WHERE order_id = $1",
@@ -1503,6 +1548,21 @@ test("order workflow accepts only valid role-owned transitions and records match
       `/orders/${couponOrderId}/cancel`,
     );
     assert.equal(couponCancellation.status, 200, JSON.stringify(couponCancellation.body));
+    const reportAfterCouponCancellation = await request(
+      "admin",
+      "GET",
+      "/reports/daily?date=2030-01-15",
+    );
+    assert.equal(reportAfterCouponCancellation.status, 200);
+    const cancellationDelta = (field) => Math.round(
+      (reportAfterCouponCancellation.body[field] - reportAfterCouponOrder.body[field]) * 100,
+    ) / 100;
+    assert.equal(cancellationDelta("originalProductSubtotal"), -450);
+    assert.equal(cancellationDelta("totalCouponDiscounts"), -50);
+    assert.equal(cancellationDelta("discountedProductSales"), -400);
+    assert.equal(cancellationDelta("finalOrderValue"), -firstCouponOrder.body.total);
+    assert.equal(cancellationDelta("codCashExpected"), -firstCouponOrder.body.total);
+    assert.equal(cancellationDelta("codCashOutstanding"), -firstCouponOrder.body.total);
     redemptionRows = await database.query(
       "SELECT status FROM coupon_redemptions WHERE order_id = $1",
       [couponOrderId],
@@ -1555,6 +1615,11 @@ test("order workflow accepts only valid role-owned transitions and records match
       { status: "out_for_delivery" },
     );
     assert.equal(couponTripStarted.status, 200, JSON.stringify(couponTripStarted.body));
+    const reportBeforeCashCollection = await request(
+      "admin",
+      "GET",
+      "/reports/daily?date=2030-01-15",
+    );
     const couponDeliveryCode = await request(
       "customer",
       "GET",
@@ -1576,6 +1641,16 @@ test("order workflow accepts only valid role-owned transitions and records match
     );
     assert.equal(couponDelivered.status, 200, JSON.stringify(couponDelivered.body));
     assert.equal(couponDelivered.body.status, "delivered");
+    const reportAfterCashCollection = await request(
+      "admin",
+      "GET",
+      "/reports/daily?date=2030-01-15",
+    );
+    const collectedDelta = (field) => Math.round(
+      (reportAfterCashCollection.body[field] - reportBeforeCashCollection.body[field]) * 100,
+    ) / 100;
+    assert.equal(collectedDelta("codCashCollected"), couponDelivered.body.total);
+    assert.equal(collectedDelta("codCashOutstanding"), -couponDelivered.body.total);
     redemptionRows = await database.query(
       "SELECT status FROM coupon_redemptions WHERE order_id = $1",
       [couponOrderId],

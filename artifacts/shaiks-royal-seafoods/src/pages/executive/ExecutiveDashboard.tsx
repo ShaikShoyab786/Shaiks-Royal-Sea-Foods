@@ -123,12 +123,12 @@ export default function ExecutiveDashboard() {
   const cashToCollect = activeDeliveries
     .filter(d => d.paymentMethod === 'cod' && !d.cashCollected)
     .reduce((sum, d) => sum + d.total, 0);
-  const cashToDrop = completedToday
+  const cashCollectedToday = completedToday
     .filter(d => d.paymentMethod === 'cod' && d.cashCollected)
     .reduce((sum, d) => sum + d.total, 0);
   const fuelEarned = completedToday.reduce((sum, d) => sum + d.deliveryCharge, 0);
   const summaryFuelEarned = summaryDeliveries.reduce((sum, d) => sum + d.deliveryCharge, 0);
-  const summaryCashToSubmit = summaryDeliveries
+  const summaryCodCashCollected = summaryDeliveries
     .filter(d => d.paymentMethod === 'cod' && d.cashCollected)
     .reduce((sum, d) => sum + d.total, 0);
   const summaryOnlinePaid = summaryDeliveries
@@ -182,9 +182,9 @@ export default function ExecutiveDashboard() {
           <Card className="bg-card border-border/50 col-span-2">
             <CardContent className="p-4 flex justify-around items-center">
               <div className="text-center">
-                <p className="text-[10px] uppercase tracking-wider text-muted-foreground mb-1">Cash to Drop</p>
+                <p className="text-[10px] uppercase tracking-wider text-muted-foreground mb-1">Cash collected</p>
                 <p className="text-xl font-bold text-primary flex items-center justify-center gap-1">
-                  <IndianRupee className="h-4 w-4" />{cashToDrop}
+                  <IndianRupee className="h-4 w-4" />{cashCollectedToday}
                 </p>
                 <p className="mt-1 text-[10px] text-muted-foreground" data-testid="text-cash-to-collect">
                   ₹{cashToCollect} COD to collect
@@ -253,7 +253,9 @@ export default function ExecutiveDashboard() {
                         </a>
                       </div>
                       <div className="mt-3 border-t border-border/50 pt-3">
-                        <p className="mb-2 text-xs font-semibold uppercase tracking-wide text-muted-foreground">Order items</p>
+                        <p className="mb-2 text-xs font-semibold uppercase tracking-wide text-muted-foreground">
+                          Order items{order.couponDiscount > 0 ? ' · item amounts before coupon' : ''}
+                        </p>
                         <ul className="space-y-1">
                           {order.items.map((item) => (
                             <li key={item.id} className="flex justify-between gap-3">
@@ -262,6 +264,24 @@ export default function ExecutiveDashboard() {
                             </li>
                           ))}
                         </ul>
+                        <div className="mt-2 space-y-1 border-t border-border/50 pt-2 text-sm">
+                          <p className={`flex justify-between gap-3 ${order.couponDiscount > 0 ? 'text-green-600' : 'text-muted-foreground'}`}>
+                            <span>{order.couponCode ? `Coupon ${order.couponCode}` : 'Coupon discount'}</span>
+                            <span>−₹{order.couponDiscount}</span>
+                          </p>
+                          <p className="flex justify-between gap-3">
+                            <span>Discounted product subtotal</span>
+                            <span>₹{Math.max(0, order.subtotal - order.couponDiscount)}</span>
+                          </p>
+                        </div>
+                        <p className="mt-2 flex justify-between gap-3 border-t border-border/50 pt-2 text-sm">
+                          <span>Delivery fee</span>
+                          <span>₹{order.deliveryCharge}</span>
+                        </p>
+                        <p className="mt-1 flex justify-between gap-3 text-sm font-semibold">
+                          <span>{order.paymentMethod === 'cod' ? 'COD cash to collect' : 'Final customer payable'}</span>
+                          <span>₹{order.total}</span>
+                        </p>
                       </div>
                       <p className="mt-3 border-t border-border/50 pt-3 text-sm font-semibold text-green-600">
                         Petrol incentive: ₹{order.deliveryCharge}
@@ -451,8 +471,8 @@ export default function ExecutiveDashboard() {
             </Card>
             <Card className="border-border/50 bg-card">
               <CardContent className="p-4">
-                <p className="text-xs text-muted-foreground">COD cash to submit</p>
-                <p className="mt-1 text-xl font-bold text-primary">₹{summaryCashToSubmit}</p>
+                <p className="text-xs text-muted-foreground">COD cash collected</p>
+                <p className="mt-1 text-xl font-bold text-primary">₹{summaryCodCashCollected}</p>
               </CardContent>
             </Card>
             <Card className="border-border/50 bg-card">

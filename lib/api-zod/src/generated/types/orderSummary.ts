@@ -17,6 +17,14 @@ export interface OrderSummary {
   pendingOrders: number;
   todayOrders: number;
   todayRevenue: number;
+  todayOriginalProductSubtotal: number;
+  todayCouponDiscounts: number;
+  todayDiscountedProductSales: number;
+  todayDeliveryFees: number;
+  todayFinalOrderValue: number;
+  todayCodCashExpected: number;
+  todayCodCashCollected: number;
+  todayCodCashOutstanding: number;
   weekOrders: number;
   weekRevenue: number;
 }

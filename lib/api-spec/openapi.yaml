@@ -2632,6 +2632,14 @@ components:
           type: integer
         totalRevenue:
           type: number
+        originalProductSubtotal:
+          type: number
+        totalCouponDiscounts:
+          type: number
+        discountedProductSales:
+          type: number
+        finalOrderValue:
+          type: number
         manualSalesRevenue:
           type: number
         manualSalesCount:
@@ -2641,6 +2649,12 @@ components:
         onlineRevenue:
           type: number
         totalDeliveryCharges:
+          type: number
+        codCashExpected:
+          type: number
+        codCashCollected:
+          type: number
+        codCashOutstanding:
           type: number
         topProducts:
           type: array
@@ -2658,11 +2672,18 @@ components:
         - cancelledOrders
         - rejectedOrders
         - totalRevenue
+        - originalProductSubtotal
+        - totalCouponDiscounts
+        - discountedProductSales
+        - finalOrderValue
         - manualSalesRevenue
         - manualSalesCount
         - codRevenue
         - onlineRevenue
         - totalDeliveryCharges
+        - codCashExpected
+        - codCashCollected
+        - codCashOutstanding
         - topProducts
         - morningSlotOrders
         - afternoonSlotOrders
@@ -2707,6 +2728,22 @@ components:
           type: integer
         todayRevenue:
           type: number
+        todayOriginalProductSubtotal:
+          type: number
+        todayCouponDiscounts:
+          type: number
+        todayDiscountedProductSales:
+          type: number
+        todayDeliveryFees:
+          type: number
+        todayFinalOrderValue:
+          type: number
+        todayCodCashExpected:
+          type: number
+        todayCodCashCollected:
+          type: number
+        todayCodCashOutstanding:
+          type: number
         weekOrders:
           type: integer
         weekRevenue:
@@ -2722,5 +2759,13 @@ components:
         - pendingOrders
         - todayOrders
         - todayRevenue
+        - todayOriginalProductSubtotal
+        - todayCouponDiscounts
+        - todayDiscountedProductSales
+        - todayDeliveryFees
+        - todayFinalOrderValue
+        - todayCodCashExpected
+        - todayCodCashCollected
+        - todayCodCashOutstanding
         - weekOrders
         - weekRevenue
