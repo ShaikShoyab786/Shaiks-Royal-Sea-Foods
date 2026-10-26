@@ -5,6 +5,7 @@ import { useAuthStore } from '../store/useAuthStore';
 import { useCartStore } from '../store/useCartStore';
 import { LogoutConfirmation } from './LogoutConfirmation';
 import { useSiteIdentity } from '@/lib/site-identity';
+import { InstallAppButton } from '@/components/PwaInstallExperience';
 
 export function Navbar() {
   const [isOpen, setIsOpen] = useState(false);
@@ -50,9 +51,11 @@ export function Navbar() {
             </div>
           </div>
 
-          <div className="hidden md:flex items-center space-x-6">
+          <div className="hidden md:flex items-center space-x-3 lg:space-x-5">
+            <InstallAppButton compact className="lg:hidden" />
+            <InstallAppButton className="hidden lg:inline-flex" />
             {user ? (
-              <div className="flex items-center gap-6">
+              <div className="flex items-center gap-3 lg:gap-5">
                 <Link href="/account" className="flex items-center gap-2 text-sm font-medium text-muted-foreground hover:text-primary transition-colors duration-200">
                   <UserIcon className="h-4 w-4" />
                   My Account
@@ -110,6 +113,9 @@ export function Navbar() {
       {isOpen && (
         <div className="md:hidden border-t border-border/50 bg-background/95 backdrop-blur">
           <div className="space-y-1 px-4 pb-3 pt-2">
+            <div className="px-3 py-2">
+              <InstallAppButton className="w-full justify-start" onClick={() => setIsOpen(false)} />
+            </div>
             <Link href="/products" className="block rounded-md px-3 py-2 text-base font-medium text-foreground hover:bg-muted hover:text-primary transition-colors">
               Shop Premium
             </Link>

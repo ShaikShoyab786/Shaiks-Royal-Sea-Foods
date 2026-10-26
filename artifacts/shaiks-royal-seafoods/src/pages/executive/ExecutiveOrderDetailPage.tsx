@@ -24,6 +24,7 @@ import { Badge } from '@/components/ui/badge';
 import { Checkbox } from '@/components/ui/checkbox';
 import { Form, FormControl, FormField, FormItem, FormMessage } from '@/components/ui/form';
 import { ArrowLeft, MapPin, Phone, IndianRupee, Navigation, CheckCircle2, Box } from 'lucide-react';
+import { InstallAppButton } from '@/components/PwaInstallExperience';
 
 const deliveryCodeSchema = z.object({ code: z.string().optional() });
 
@@ -151,6 +152,7 @@ export default function ExecutiveOrderDetailPage() {
           </Button>
         </Link>
         <h1 className="font-serif text-lg font-bold">Order #{order.id}</h1>
+        <InstallAppButton compact />
         <Badge variant="outline" className={`ml-auto uppercase text-[10px] ${order.status === 'out_for_delivery' ? 'bg-orange-500/20 text-orange-500 border-orange-500/30' : order.status === 'delivered' ? 'bg-green-500/20 text-green-500 border-green-500/30' : 'bg-indigo-500/20 text-indigo-500 border-indigo-500/30'}`}>
           {order.status === 'assigned' ? 'Accepted · Packed' : order.status.replace(/_/g, ' ')}
         </Badge>

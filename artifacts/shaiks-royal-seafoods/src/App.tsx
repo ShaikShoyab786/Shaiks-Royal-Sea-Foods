@@ -18,6 +18,7 @@ import NotificationsPage from '@/pages/NotificationsPage';
 import { NotificationRuntime } from '@/components/NotificationRuntime';
 import { ThemeRuntime } from '@/components/ThemeRuntime';
 import { SiteIdentityRuntime } from '@/components/SiteIdentityRuntime';
+import { PwaInstallExperience } from '@/components/PwaInstallExperience';
 
 // Admin
 import AdminLoginPage from '@/pages/admin/AdminLoginPage';
@@ -81,7 +82,9 @@ function App() {
     <QueryClientProvider client={queryClient}>
       <TooltipProvider>
         <WouterRouter base={import.meta.env.BASE_URL.replace(/\/$/, '')}>
-          <Router />
+          <PwaInstallExperience>
+            <Router />
+          </PwaInstallExperience>
         </WouterRouter>
         <NotificationRuntime />
         <ThemeRuntime />

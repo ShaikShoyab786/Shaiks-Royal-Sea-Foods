@@ -14,6 +14,7 @@ import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, D
 import { Textarea } from '@/components/ui/textarea';
 import { MapPin, Navigation, IndianRupee, LogOut, PackageCheck, Phone, Bell, CalendarDays, Wallet } from 'lucide-react';
 import { LogoutConfirmation } from '@/components/LogoutConfirmation';
+import { InstallAppButton } from '@/components/PwaInstallExperience';
 import { useQueryClient } from '@tanstack/react-query';
 import { toast } from 'sonner';
 
@@ -143,21 +144,24 @@ export default function ExecutiveDashboard() {
           <h1 className="font-serif text-xl font-bold text-primary">{t('executivePortalTitle')}</h1>
           <p className="text-xs text-muted-foreground">Hi, {user?.name}</p>
         </div>
-        <LogoutConfirmation
-          trigger={
-            <Button
-              variant="ghost"
-              size="icon"
-              aria-label="Log out"
-              className="text-muted-foreground hover:text-destructive hover:bg-destructive/10"
-            >
-              <LogOut className="h-5 w-5" />
-            </Button>
-          }
-        />
-        <Link href="/notifications" aria-label="Notifications" className="rounded-md p-2 text-muted-foreground hover:bg-secondary hover:text-primary">
-          <Bell className="h-5 w-5" />
-        </Link>
+        <div className="flex items-center gap-1">
+          <InstallAppButton compact />
+          <LogoutConfirmation
+            trigger={
+              <Button
+                variant="ghost"
+                size="icon"
+                aria-label="Log out"
+                className="text-muted-foreground hover:text-destructive hover:bg-destructive/10"
+              >
+                <LogOut className="h-5 w-5" />
+              </Button>
+            }
+          />
+          <Link href="/notifications" aria-label="Notifications" className="rounded-md p-2 text-muted-foreground hover:bg-secondary hover:text-primary">
+            <Bell className="h-5 w-5" />
+          </Link>
+        </div>
       </header>
 
       <div className="p-4 flex-1 space-y-6">

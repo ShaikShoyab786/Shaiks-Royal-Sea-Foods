@@ -7,6 +7,7 @@ uri = "file://attached_assets/generated_audio/sound_effect_order_placed.mp3"
 type = "audio"
 title = "order-placed"
 description = "Generated sound effect: A refined checkout success chime for a premium seafood delivery service: three gentle golden bell notes rising slightly, reassuring and not loud, no voice, under 1 second."
+logical_id = "98c0a3e3-59e7-446d-9b5c-e45b6a5ada12"
 
 [[outputs]]
 id = "CwCRN92Blj4I_ss_x2BU8"
@@ -14,6 +15,7 @@ uri = "file://attached_assets/generated_audio/sound_effect_admin_new_order.mp3"
 type = "audio"
 title = "admin-new-order"
 description = "Generated sound effect: A clear but calm new-order notification for a store administrator: a distinctive double chime with a soft low pulse, attention-getting but not alarm-like, no voice, under 1 se…"
+logical_id = "f04fe16a-40c1-4d76-af7d-ad54cf5e7677"
 
 [[outputs]]
 id = "OdELA-OOD50O64Y5NXEPE"
@@ -21,6 +23,7 @@ uri = "file://attached_assets/generated_audio/sound_effect_customer_order_update
 type = "audio"
 title = "customer-order-update"
 description = "Generated sound effect: A subtle customer order status update sound: one warm, soft glass-bell note with a gentle fading tail, calm and unobtrusive, no voice, under 0.6 seconds."
+logical_id = "9fe82dec-9a58-49da-8315-a0bbc2394668"
 
 [[outputs]]
 id = "17gRlehiQQj37Vc5rF8v3"
@@ -28,6 +31,7 @@ uri = "file://attached_assets/generated_audio/sound_effect_executive_offer.mp3"
 type = "audio"
 title = "executive-offer"
 description = "Generated sound effect: A brief delivery assignment offer notification for a field executive: bright two-note chime with a light percussive accent, clear and professional, no voice, under 1 second."
+logical_id = "60cce76c-9fd8-4a4e-ba3d-88bde7b2b98a"
 
 [[outputs]]
 id = "f3CuLg4eYz1DNst6DYcrD"
@@ -35,3 +39,18 @@ uri = "file://attached_assets/generated_audio/sound_effect_cart_added.mp3"
 type = "audio"
 title = "cart-added"
 description = "Generated sound effect: A short, soft premium e-commerce add-to-cart sound: two warm wooden marimba notes with a subtle muted click, clean and friendly, no voice, under 0.6 seconds."
+logical_id = "27766209-8ea1-4be7-a3f0-888bd31618aa"
+
+[[outputs]]
+id = "XEvdtZm91PVEvbX9YWlO2"
+uri = "file://attached_assets/royal-sea-foods-app-qr.png"
+type = "image"
+title = "Royal Sea Foods storefront QR code"
+description = "1000 × 1000 QR image for https://shaiksroyalseafoods.replit.app/. The final PNG was decoded and verified against this exact URL. Use it after the PWA changes are published."
+logical_id = "083556a8-26d4-4cc5-827c-eccf13cd6a2d"
+content_hash = "sha256:063ced9a81e4024a61cbb7d9897b521d45005ff5df9bdf8fa3a4822a3a1998ce"
+size = 1423
+mtime_ms = 1793042371509
+storage_uri = "gcs://replit-rams-assets-pike/rams/assets/repl:4fc27b0f-4e2f-420e-a880-8303ed8ee7c5/083556a8-26d4-4cc5-827c-eccf13cd6a2d/d8c6f76e-c274-4955-83ae-fea69f3b33be"
+storage_version_token = "1793042649199506"
+content_type = "image/png"

@@ -14,6 +14,7 @@ import {
 } from 'lucide-react';
 import { OrderStatus, getListOrdersQueryKey, useListOrders } from '@workspace/api-client-react';
 import { LogoutConfirmation } from './LogoutConfirmation';
+import { InstallAppButton } from './PwaInstallExperience';
 
 const adminLinks = [
   { href: '/admin', label: 'Dashboard', icon: LayoutDashboard },
@@ -113,7 +114,8 @@ export function AdminSidebar({
           />
         ))}
       </nav>
-      <div className="border-t border-border/50 p-4">
+      <div className="space-y-2 border-t border-border/50 p-4">
+        <InstallAppButton className="w-full justify-start" />
         <LogoutConfirmation
           trigger={
             <button
@@ -147,21 +149,24 @@ export function AdminLayout({ children }: { children: React.ReactNode }) {
       <AdminSidebar location={location} pendingOrderCount={pendingOrderCount} />
       <main className="flex min-h-screen min-w-0 flex-col lg:flex-1">
         <div className="border-b border-border/50 bg-card lg:hidden">
-          <div className="flex items-center justify-between px-4 py-3">
+          <div className="flex items-center justify-between gap-3 px-4 py-3">
             <Link href="/admin" className="font-serif font-bold">
               Royal <span className="text-primary italic">Admin</span>
             </Link>
-            <LogoutConfirmation
-              trigger={
-                <button
-                  aria-label="Sign out"
-                  data-testid="button-admin-mobile-sign-out"
-                  className="rounded-md p-2 text-muted-foreground hover:bg-destructive/10 hover:text-destructive"
-                >
-                  <LogOut className="h-5 w-5" />
-                </button>
-              }
-            />
+            <div className="flex items-center gap-2">
+              <InstallAppButton compact />
+              <LogoutConfirmation
+                trigger={
+                  <button
+                    aria-label="Sign out"
+                    data-testid="button-admin-mobile-sign-out"
+                    className="rounded-md p-2 text-muted-foreground hover:bg-destructive/10 hover:text-destructive"
+                  >
+                    <LogOut className="h-5 w-5" />
+                  </button>
+                }
+              />
+            </div>
           </div>
           <nav
             aria-label="Mobile admin navigation"
