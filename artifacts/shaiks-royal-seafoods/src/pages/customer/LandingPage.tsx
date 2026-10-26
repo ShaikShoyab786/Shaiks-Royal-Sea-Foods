@@ -9,6 +9,8 @@ import { useListProducts, useGetContent, type EventCta } from '@workspace/api-cl
 import { RoyalStandardSection } from '@/components/RoyalStandardSection';
 import { JourneySection } from '@/components/JourneySection';
 import { useSiteIdentity, type FooterBackgroundSettings } from '@/lib/site-identity';
+import { getPacks } from '@/store/useCartStore';
+import { formatRupees, getPackPricing } from '@/lib/productPricing';
 
 export default function LandingPage() {
   const t = usePageContent();
@@ -189,10 +191,33 @@ export default function LandingPage() {
                     </h3>
                     <p className="text-xs text-muted-foreground mb-2 line-clamp-2 flex-1 leading-relaxed">{product.description}</p>
 
-                    <div className="flex items-center justify-between pt-2.5 border-t border-border/40">
-                      <div>
-                        <span className="text-lg font-bold text-primary"><span className="text-[10px] text-muted-foreground mr-1">from</span>₹{Math.min(...(product.packOptions?.length ? product.packOptions.map((p: any) => p.price) : [product.pricePerKg]))}</span>
-                      </div>
+                    <div className="flex flex-col gap-1.5 pt-2.5 border-t border-border/40">
+                      {(() => {
+                        const packs = getPacks(product);
+                        const lowestPack = packs.reduce((lowest, pack) =>
+                          getPackPricing(pack).sellingPrice < getPackPricing(lowest).sellingPrice ? pack : lowest,
+                        );
+                        const pricing = getPackPricing(lowestPack);
+                        return (
+                          <>
+                            <div className="flex flex-wrap items-baseline gap-x-2">
+                              <span className="text-lg font-bold text-primary">
+                                <span className="mr-1 text-[10px] text-muted-foreground">from</span>
+                                {formatRupees(pricing.sellingPrice)}
+                              </span>
+                              {pricing.discountEnabled && (
+                                <del className="text-xs text-muted-foreground">{formatRupees(pricing.regularPrice)}</del>
+                              )}
+                            </div>
+                            {pricing.discountEnabled && (
+                              <div className="flex flex-wrap items-center gap-x-2 text-[10px] font-semibold text-emerald-700 dark:text-emerald-300">
+                                <span>{pricing.discountPercent}% OFF</span>
+                                <span>Save {formatRupees(pricing.savings)} on {lowestPack.label}</span>
+                              </div>
+                            )}
+                          </>
+                        );
+                      })()}
                       <span className="text-[10px] text-primary/70 font-medium group-hover:text-primary transition-colors duration-200">
                         Click to order →
                       </span>

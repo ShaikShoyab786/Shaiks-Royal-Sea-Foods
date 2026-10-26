@@ -35,6 +35,7 @@ test("validates coordinate boundaries before saving orders and preserves custome
   let savedAddressId;
   let productId;
   let timeslotId;
+  let firstDiscountedOrderId;
   let server;
 
   try {
@@ -66,8 +67,8 @@ test("validates coordinate boundaries before saving orders and preserves custome
 
     const productResult = await database.query(
       `INSERT INTO products (name, description, price_per_kg, weight_kg, pack_options, in_stock, category)
-       VALUES ('Integration test seafood', 'Temporary integration-test product', 450, 1,
-         '[{"id":"test-pack","label":"1 kg","weightGrams":1000,"price":450}]'::jsonb,
+       VALUES ('Integration test seafood', 'Temporary integration-test product', 1000, 1,
+         '[{"id":"test-pack","label":"1 kg","weightGrams":1000,"price":600,"regularPrice":1000,"offerPrice":600,"discountEnabled":true}]'::jsonb,
          true, 'seafood')
        RETURNING id`,
     );
@@ -189,7 +190,42 @@ test("validates coordinate boundaries before saving orders and preserves custome
       assert.ok(Math.abs(persistedOrder.rows[0].longitude - HUB_LNG) < 1e-5);
       assert.ok(Math.abs(persistedOrder.rows[0].distance_km - responseBody.distanceKm) < 1e-6);
       assert.equal(persistedOrder.rows[0].delivery_charge, expectedCharge);
+      if (!firstDiscountedOrderId) firstDiscountedOrderId = responseBody.id;
+      const persistedItem = await database.query(
+        `SELECT unit_price, total, price_per_kg
+         FROM order_items WHERE order_id = $1 AND product_id = $2`,
+        [responseBody.id, productId],
+      );
+      assert.equal(persistedItem.rowCount, 1);
+      assert.equal(persistedItem.rows[0].unit_price, 600);
+      assert.equal(persistedItem.rows[0].total, 600);
+      assert.ok(
+        Math.abs(persistedItem.rows[0].price_per_kg - 1000) < 0.01,
+        "the order snapshot keeps the regular reference rate",
+      );
     }
+
+    await database.query(
+      `UPDATE products
+       SET pack_options = '[{"id":"test-pack","label":"1 kg","weightGrams":1000,"price":500,"regularPrice":1000,"offerPrice":500,"discountEnabled":true}]'::jsonb
+       WHERE id = $1`,
+      [productId],
+    );
+    const afterDiscountChange = await createOrder(HUB_LAT, HUB_LNG);
+    const afterDiscountChangeBody = await afterDiscountChange.json();
+    assert.equal(afterDiscountChange.status, 201, JSON.stringify(afterDiscountChangeBody));
+    const newOrderItem = await database.query(
+      "SELECT unit_price, total FROM order_items WHERE order_id = $1 AND product_id = $2",
+      [afterDiscountChangeBody.id, productId],
+    );
+    assert.equal(newOrderItem.rows[0].unit_price, 500, "new orders use the current server-side offer");
+    assert.equal(newOrderItem.rows[0].total, 500);
+    const oldOrderItem = await database.query(
+      "SELECT unit_price, total FROM order_items WHERE order_id = $1 AND product_id = $2",
+      [firstDiscountedOrderId, productId],
+    );
+    assert.equal(oldOrderItem.rows[0].unit_price, 600, "changing a product offer must not rewrite old orders");
+    assert.equal(oldOrderItem.rows[0].total, 600);
 
     const checkoutLocations = [
       ["manually confirmed coordinates", 16.5062, 80.648],

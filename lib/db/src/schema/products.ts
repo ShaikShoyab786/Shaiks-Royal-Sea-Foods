@@ -2,6 +2,17 @@ import { pgTable, text, serial, timestamp, boolean, real, jsonb } from "drizzle-
 import { createInsertSchema } from "drizzle-zod";
 import { z } from "zod/v4";
 
+export type ProductPackOption = {
+  id: string;
+  label: string;
+  weightGrams: number;
+  /** Active server-calculated selling price; retained for existing clients and order creation. */
+  price: number;
+  regularPrice?: number;
+  offerPrice?: number;
+  discountEnabled?: boolean;
+};
+
 export const productsTable = pgTable("products", {
   id: serial("id").primaryKey(),
   name: text("name").notNull(),
@@ -9,7 +20,7 @@ export const productsTable = pgTable("products", {
   imageUrl: text("image_url"),
   pricePerKg: real("price_per_kg").notNull(),
   weightKg: real("weight_kg").notNull().default(1.0),
-  packOptions: jsonb("pack_options").$type<Array<{ id: string; label: string; weightGrams: number; price: number }>>().notNull().default([]),
+  packOptions: jsonb("pack_options").$type<ProductPackOption[]>().notNull().default([]),
   inStock: boolean("in_stock").notNull().default(true),
   archivedAt: timestamp("archived_at", { withTimezone: true }),
   category: text("category").notNull().default("seafood"),

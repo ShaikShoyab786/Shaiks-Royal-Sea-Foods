@@ -453,7 +453,6 @@ router.post(
     const deliveryCharge = calcDeliveryCharge(distanceKm);
 
     // Calculate subtotal from products
-    let subtotal = 0;
     const itemsWithPrices = await Promise.all(
       items.map(async (item) => {
         const [product] = await db
@@ -471,12 +470,11 @@ router.post(
         if (!pack) throw new Error(`Pack option ${item.packOptionId} is unavailable`);
         const quantity = item.quantity;
         const weightKg = (pack.weightGrams / 1000) * quantity;
-        const total = pack.price * quantity;
-        subtotal += total;
+        const total = Math.round(pack.price * 100) * quantity / 100;
         return {
           productId: item.productId,
           weightKg,
-          pricePerKg: total / weightKg,
+          pricePerKg: (pack.regularPrice ?? pack.price) / (pack.weightGrams / 1000),
           packOptionId: pack.id,
           packLabel: quantity > 1 ? `${pack.label} × ${quantity}` : pack.label,
           unitPrice: pack.price,
@@ -485,6 +483,8 @@ router.post(
       }),
     );
 
+    const subtotalCents = itemsWithPrices.reduce((sum, item) => sum + Math.round(item.total * 100), 0);
+    const subtotal = subtotalCents / 100;
     const total = subtotal + deliveryCharge;
 
     const transactionResult = await db.transaction(async (tx) => {
@@ -705,7 +705,7 @@ router.post(
           throw new AdminOrderInputError("Choose an active delivery time slot");
         }
 
-        let subtotal = 0;
+        let subtotalCents = 0;
         const itemsWithPrices = [];
         for (const item of input.items) {
           const [product] = await tx
@@ -727,12 +727,13 @@ router.post(
             );
           }
           const weightKg = (pack.weightGrams / 1000) * item.quantity;
-          const total = pack.price * item.quantity;
-          subtotal += total;
+          const totalCents = Math.round(pack.price * 100) * item.quantity;
+          const total = totalCents / 100;
+          subtotalCents += totalCents;
           itemsWithPrices.push({
             productId: item.productId,
             weightKg,
-            pricePerKg: total / weightKg,
+            pricePerKg: (pack.regularPrice ?? pack.price) / (pack.weightGrams / 1000),
             packOptionId: pack.id,
             packLabel: item.quantity > 1 ? `${pack.label} × ${item.quantity}` : pack.label,
             unitPrice: pack.price,
@@ -740,6 +741,7 @@ router.post(
           });
         }
 
+        const subtotal = subtotalCents / 100;
         const [order] = await tx
           .insert(ordersTable)
           .values({

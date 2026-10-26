@@ -29,6 +29,7 @@ import { z } from 'zod';
 import { AlertDialog, AlertDialogAction, AlertDialogCancel, AlertDialogContent, AlertDialogDescription, AlertDialogFooter, AlertDialogHeader, AlertDialogTitle } from '@/components/ui/alert-dialog';
 import { Plus, Edit2, Trash2, X, Package, IndianRupee, Upload, ImageIcon, Loader2 } from 'lucide-react';
 import { useAuthStore } from '@/store/useAuthStore';
+import { formatRupees, getPackPricing, roundCurrency } from '@/lib/productPricing';
 
 const productSchema = z.object({
   name: z.string().min(1, 'Name is required'),
@@ -50,7 +51,16 @@ export default function AdminProductsPage() {
   const createProduct = useCreateProduct();
   const deleteProduct = useDeleteProduct();
   const [deleting, setDeleting] = useState<any>(null);
-  const newPack = (label = '', weightGrams = 1000, price = 0): PackOption => ({ id: `pk-${Date.now().toString(36)}${Math.random().toString(36).slice(2, 6)}`, label, weightGrams, price });
+  const [packValidationAttempted, setPackValidationAttempted] = useState(false);
+  const newPack = (label = '', weightGrams = 1000, price = 0): PackOption => ({
+    id: `pk-${Date.now().toString(36)}${Math.random().toString(36).slice(2, 6)}`,
+    label,
+    weightGrams,
+    price,
+    regularPrice: price,
+    offerPrice: price,
+    discountEnabled: false,
+  });
   const [packs, setPacks] = useState<PackOption[]>([newPack('1 kg', 1000, 0)]);
   const patchPack = (id: string, patch: Partial<PackOption>) => setPacks(ps => ps.map(p => p.id === id ? { ...p, ...patch } : p));
   const confirmDelete = () => {
@@ -77,18 +87,27 @@ export default function AdminProductsPage() {
 
   const openEdit = (product: any) => {
     setEditingProduct(product);
+    setPackValidationAttempted(false);
     setPreviewUrl(product.imageUrl || '');
     form.reset({
       name: product.name, description: product.description,
       category: product.category, pricePerKg: product.pricePerKg,
       weightKg: product.weightKg, imageUrl: product.imageUrl || '', inStock: product.inStock,
     });
-    setPacks(product.packOptions?.length ? product.packOptions.map((p: PackOption) => ({ ...p })) : [newPack('1 kg', 1000, product.pricePerKg)]);
+    setPacks(product.packOptions?.length
+      ? product.packOptions.map((p: PackOption) => ({
+          ...p,
+          regularPrice: p.regularPrice ?? p.price,
+          offerPrice: p.offerPrice ?? p.price,
+          discountEnabled: p.discountEnabled ?? false,
+        }))
+      : [newPack('1 kg', 1000, product.pricePerKg)]);
     setIsDialogOpen(true);
   };
 
   const openCreate = () => {
     setEditingProduct(null);
+    setPackValidationAttempted(false);
     setPreviewUrl('');
     form.reset({ name: '', description: '', category: 'Premium Catch', pricePerKg: 0, weightKg: 1, imageUrl: '', inStock: true });
     setPacks([newPack('1 kg', 1000, 0)]);
@@ -113,11 +132,28 @@ export default function AdminProductsPage() {
   };
 
   const onSubmit = (raw: z.infer<typeof productSchema>) => {
-    const clean = packs.map(p => ({ ...p, label: p.label.trim(), weightGrams: Math.round(Number(p.weightGrams)), price: Number(p.price) }));
-    if (clean.length === 0 || clean.some(p => !p.label || !(p.weightGrams >= 1) || !(p.price >= 0) || Number.isNaN(p.price))) {
-      toast.error('Every pack needs a label, weight in grams and price');
+    setPackValidationAttempted(true);
+    const firstInvalidPack = packs.find((pack) => getPackValidationMessage(pack));
+    if (packs.length === 0 || firstInvalidPack) {
+      toast.error(firstInvalidPack
+        ? `${firstInvalidPack.label.trim() || 'Pack'}: ${getPackValidationMessage(firstInvalidPack)}`
+        : 'Add at least one pack option');
       return;
     }
+    const clean = packs.map((p) => {
+      const regularPrice = roundCurrency(Number(p.regularPrice ?? p.price));
+      const offerPrice = roundCurrency(Number(p.offerPrice ?? p.price));
+      const discountEnabled = p.discountEnabled ?? false;
+      return {
+        ...p,
+        label: p.label.trim(),
+        weightGrams: Math.round(Number(p.weightGrams)),
+        regularPrice,
+        offerPrice,
+        discountEnabled,
+        price: discountEnabled ? offerPrice : regularPrice,
+      };
+    });
     const one = clean.find(p => p.weightGrams === 1000);
     const values = { ...raw, packOptions: clean, pricePerKg: one ? one.price : Math.round(clean[0].price / clean[0].weightGrams * 1000), weightKg: raw.weightKg };
     if (editingProduct) {
@@ -145,6 +181,25 @@ export default function AdminProductsPage() {
         }
       );
     }
+  };
+
+  const getPackValidationMessage = (pack: PackOption) => {
+    const regularPrice = Number(pack.regularPrice ?? pack.price);
+    const offerPrice = Number(pack.offerPrice ?? pack.price);
+    const weightGrams = Number(pack.weightGrams);
+    const isCurrencyAmount = (value: number) =>
+      Number.isFinite(value) &&
+      value >= 0 &&
+      Math.abs(value * 100 - Math.round(value * 100)) < 1e-7;
+
+    if (!pack.label.trim()) return 'enter a pack label';
+    if (!Number.isInteger(weightGrams) || weightGrams < 1) return 'enter a whole-number weight greater than zero';
+    if (!isCurrencyAmount(regularPrice) || regularPrice <= 0) return 'regular price must be greater than ₹0 with at most two decimals';
+    if (!isCurrencyAmount(offerPrice)) return 'offer price must be non-negative with at most two decimals';
+    if (pack.discountEnabled && (offerPrice <= 0 || offerPrice >= regularPrice)) {
+      return 'enabled offer price must be greater than ₹0 and lower than the regular price';
+    }
+    return '';
   };
 
   const toggleStock = (id: number, currentStatus: boolean) => {
@@ -262,18 +317,63 @@ export default function AdminProductsPage() {
                       <Plus className="h-3.5 w-3.5 mr-1" /> Add pack
                     </Button>
                   </div>
-                  <div className="grid grid-cols-[1fr_88px_96px_32px] gap-2 text-[10px] uppercase tracking-wider text-muted-foreground px-1">
-                    <span>Label</span><span>Grams</span><span>Price (Rs)</span><span />
-                  </div>
                   {packs.map((p, idx) => (
-                    <div key={p.id} className="grid grid-cols-[1fr_88px_96px_32px] gap-2 items-center animate-in fade-in slide-in-from-top-1 duration-200">
-                      <Input value={p.label} placeholder="e.g. 750 g" data-testid={`input-pack-label-${idx}`} onChange={e => patchPack(p.id, { label: e.target.value })} />
-                      <Input type="number" min={1} value={p.weightGrams} data-testid={`input-pack-grams-${idx}`} onChange={e => patchPack(p.id, { weightGrams: e.target.value as any })} />
-                      <Input type="number" min={0} value={p.price} data-testid={`input-pack-price-${idx}`} onChange={e => patchPack(p.id, { price: e.target.value as any })} />
-                      <Button type="button" variant="ghost" size="icon" className="h-8 w-8 text-destructive hover:bg-destructive/10" disabled={packs.length === 1}
-                        data-testid={`button-remove-pack-${idx}`} onClick={() => setPacks(ps => ps.filter(x => x.id !== p.id))}>
-                        <X className="h-4 w-4" />
-                      </Button>
+                    <div key={p.id} className="space-y-3 rounded-xl border border-border/60 bg-background/40 p-3 animate-in fade-in slide-in-from-top-1 duration-200">
+                      <div className="grid grid-cols-[minmax(0,1fr)_112px_36px] items-end gap-2">
+                        <div className="space-y-1.5">
+                          <label className="text-xs font-medium text-muted-foreground">Pack label</label>
+                          <Input value={p.label} placeholder="e.g. 750 g" data-testid={`input-pack-label-${idx}`} onChange={e => patchPack(p.id, { label: e.target.value })} />
+                        </div>
+                        <div className="space-y-1.5">
+                          <label className="text-xs font-medium text-muted-foreground">Weight (g)</label>
+                          <Input type="number" min={1} step={1} value={p.weightGrams} data-testid={`input-pack-grams-${idx}`} onChange={e => patchPack(p.id, { weightGrams: e.target.value as any })} />
+                        </div>
+                        <Button type="button" variant="ghost" size="icon" className="h-9 w-9 text-destructive hover:bg-destructive/10" disabled={packs.length === 1}
+                          aria-label={`Remove ${p.label || `pack ${idx + 1}`}`}
+                          data-testid={`button-remove-pack-${idx}`} onClick={() => setPacks(ps => ps.filter(x => x.id !== p.id))}>
+                          <X className="h-4 w-4" />
+                        </Button>
+                      </div>
+                      <div className="grid grid-cols-2 gap-3">
+                        <div className="space-y-1.5">
+                          <label className="text-xs font-medium text-muted-foreground">Regular price (₹)</label>
+                          <Input type="number" min={0} step="0.01" value={p.regularPrice ?? p.price} data-testid={`input-pack-regular-price-${idx}`} onChange={e => patchPack(p.id, { regularPrice: e.target.value as any })} />
+                        </div>
+                        <div className="space-y-1.5">
+                          <label className="text-xs font-medium text-muted-foreground">Offer price (₹)</label>
+                          <Input type="number" min={0} step="0.01" value={p.offerPrice ?? p.price} data-testid={`input-pack-offer-price-${idx}`} onChange={e => patchPack(p.id, { offerPrice: e.target.value as any })} />
+                        </div>
+                      </div>
+                      <div className="flex items-center justify-between gap-3 border-t border-border/50 pt-3">
+                        <div>
+                          <p className="text-sm font-medium">Enable discount</p>
+                          <p className="text-xs text-muted-foreground">Offer price applies to this pack only</p>
+                        </div>
+                        <Switch
+                          checked={p.discountEnabled ?? false}
+                          onCheckedChange={(checked) => patchPack(p.id, { discountEnabled: checked })}
+                          aria-label={`Enable discount for ${p.label || `pack ${idx + 1}`}`}
+                        />
+                      </div>
+                      {(() => {
+                        const pricing = getPackPricing(p);
+                        return pricing.discountEnabled ? (
+                          <div className="flex flex-wrap items-center gap-x-2 gap-y-1 text-xs text-emerald-700 dark:text-emerald-300">
+                            <span className="font-semibold">{pricing.discountPercent}% OFF</span>
+                            <span>Save {formatRupees(pricing.savings)}</span>
+                            <span>· Customer pays {formatRupees(pricing.sellingPrice)}</span>
+                          </div>
+                        ) : (
+                          <p className="text-xs text-muted-foreground">
+                            Customer pays {formatRupees(pricing.sellingPrice)} while the discount is off.
+                          </p>
+                        );
+                      })()}
+                      {packValidationAttempted && getPackValidationMessage(p) && (
+                        <p role="alert" className="text-xs font-medium text-destructive">
+                          {getPackValidationMessage(p)}
+                        </p>
+                      )}
                     </div>
                   ))}
                 </div>

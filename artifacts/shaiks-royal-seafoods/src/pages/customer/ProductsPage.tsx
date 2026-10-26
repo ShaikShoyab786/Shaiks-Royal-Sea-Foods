@@ -11,12 +11,13 @@ import { Skeleton } from '@/components/ui/skeleton';
 import { Plus, Minus, ShoppingBag, Info } from 'lucide-react';
 import { showCartToast } from '@/components/CartToast';
 import { useLocation } from 'wouter';
+import { formatRupees, getPackPricing } from '@/lib/productPricing';
 
 export default function ProductsPage() {
   const t = usePageContent();
     const [, navigate] = useLocation();
   const { data: products, isLoading } = useListProducts();
-  const { items, addItem, removeItem, updateQuantity } = useCartStore();
+  const { items, addItem, removeItem, updateQuantity, syncCatalog } = useCartStore();
 
   const { data: productsHero } = useGetContent<ProductsHero>('products_hero');
   const [heroIn, setHeroIn] = useState(false);
@@ -24,6 +25,9 @@ export default function ProductsPage() {
 
   const { token, user } = useAuthStore();
   const [selected, setSelected] = useState<Record<number, string>>({});
+  useEffect(() => {
+    if (products) syncCatalog(products);
+  }, [products, syncCatalog]);
   const packFor = (product: any) => {
     const packs = getPacks(product);
     return packs.find(p => p.id === selected[product.id]) ?? packs[0];
@@ -219,8 +223,27 @@ export default function ProductsPage() {
                 <CardFooter className="mt-auto flex flex-col items-stretch gap-2 border-t border-border/50 bg-card p-3 pt-2 sm:flex-row sm:items-center sm:justify-between sm:p-4 sm:pt-0">
                   <div className="flex items-baseline justify-between gap-2 sm:block">
                     <p className="mb-0.5 text-[9px] uppercase tracking-wider text-muted-foreground sm:text-[10px]">{packFor(product).label}</p>
-                    <p className="font-serif text-xl font-bold text-primary sm:text-2xl">₹{packFor(product).price}</p>
+                    <div className="flex flex-wrap items-baseline justify-end gap-x-2 sm:justify-start">
+                      <p className="font-serif text-xl font-bold text-primary sm:text-2xl">
+                        {formatRupees(getPackPricing(packFor(product)).sellingPrice)}
+                      </p>
+                      {getPackPricing(packFor(product)).discountEnabled && (
+                        <del className="text-xs text-muted-foreground">
+                          {formatRupees(getPackPricing(packFor(product)).regularPrice)}
+                        </del>
+                      )}
+                    </div>
                   </div>
+                  {getPackPricing(packFor(product)).discountEnabled && (
+                    <div className="flex flex-wrap items-center gap-1.5 text-[10px] sm:text-xs">
+                      <span className="rounded-full bg-emerald-600/10 px-2 py-0.5 font-bold text-emerald-700 dark:text-emerald-300">
+                        {getPackPricing(packFor(product)).discountPercent}% OFF
+                      </span>
+                      <span className="font-medium text-emerald-700 dark:text-emerald-300">
+                        Save {formatRupees(getPackPricing(packFor(product)).savings)}
+                      </span>
+                    </div>
+                  )}
 
                   {getQuantity(product.id, packFor(product).id) > 0 ? (
                     <div className="flex items-center justify-between gap-2 self-center rounded-full border border-primary/30 bg-background p-0.5 sm:self-auto">

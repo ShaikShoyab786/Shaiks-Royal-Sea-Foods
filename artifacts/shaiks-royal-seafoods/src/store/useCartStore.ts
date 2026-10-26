@@ -47,6 +47,7 @@ interface CartState {
   addItem: (product: Product, pack: PackOption, quantity?: number) => void;
   removeItem: (productId: number, packId: string) => void;
   updateQuantity: (productId: number, packId: string, quantity: number) => void;
+  syncCatalog: (products: Product[]) => void;
   clearCart: () => void;
   getTotal: () => number;
 }
@@ -76,6 +77,17 @@ export const useCartStore = create<CartState>((set, get) => ({
       persist(items);
       return { items };
     }),
+  syncCatalog: (products) =>
+    set((state) => {
+      const catalog = new Map(products.map((product) => [product.id, product]));
+      const items = state.items.map((item) => {
+        const product = catalog.get(item.product.id);
+        const pack = product && getPacks(product).find((candidate) => candidate.id === item.pack.id);
+        return product && pack ? build(product, pack, item.quantity) : item;
+      });
+      persist(items);
+      return { items };
+    }),
   clearCart: () => { localStorage.removeItem('cart_items'); set({ items: [] }); },
-  getTotal: () => get().items.reduce((t, i) => t + i.pack.price * i.quantity, 0),
+  getTotal: () => get().items.reduce((totalCents, item) => totalCents + Math.round(item.pack.price * 100) * item.quantity, 0) / 100,
 }));

@@ -14,6 +14,7 @@ import {
   useCreateOrder,
   useGetMe,
   useListSavedAddresses,
+  useListProducts,
   useListTimeslots,
   useSetPrimarySavedAddress,
   type SavedAddress,
@@ -37,6 +38,7 @@ import { Loader2, MapPin, CheckCircle2, AlertCircle, ShoppingBag, Check, UserRou
 import { SavedAddressBook } from '@/components/customer/SavedAddressBook';
 import { calcDeliveryCharge, haversineKm, HUB_LAT, HUB_LNG } from '@workspace/delivery';
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog';
+import { formatRupees } from '@/lib/productPricing';
 
 const checkoutSchema = z.object({
   deliveryAddress: z.string().min(10, 'Please provide a complete address'),
@@ -99,7 +101,7 @@ export default function CheckoutPage() {
   const t = usePageContent();
   const { user: authUser, token } = useRequireAuth();
   const [, setLocation] = useLocation();
-  const { items, getTotal, clearCart } = useCartStore();
+  const { items, getTotal, clearCart, syncCatalog } = useCartStore();
   const queryClient = useQueryClient();
   const [distanceKm, setDistanceKm] = useState<number>(0);
   const [locationConfirmed, setLocationConfirmed] = useState(false);
@@ -110,6 +112,10 @@ export default function CheckoutPage() {
   const submissionKeyRef = useRef<string | null>(null);
 
   const { data: timeslots, isLoading: loadingTimeslots } = useListTimeslots();
+  const { data: catalog } = useListProducts();
+  useEffect(() => {
+    if (catalog) syncCatalog(catalog);
+  }, [catalog, syncCatalog]);
   const { data: profileData } = useGetMe({
     query: {
       enabled: Boolean(token),
@@ -609,7 +615,7 @@ export default function CheckoutPage() {
                             <span className="font-mono bg-secondary/50 px-2 py-1 rounded text-xs">{item.quantity}×</span>
                             <span className="truncate max-w-[150px]">{item.product.name} <span className="text-muted-foreground">{item.pack.label}</span></span>
                           </div>
-                          <span className="font-medium text-right min-w-[60px]">₹{item.pack.price * item.quantity}</span>
+                          <span className="font-medium text-right min-w-[60px]">{formatRupees(item.pack.price * item.quantity)}</span>
                         </div>
                       ))}
                     </div>

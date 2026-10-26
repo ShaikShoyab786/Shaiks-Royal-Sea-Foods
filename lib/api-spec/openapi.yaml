@@ -1536,6 +1536,18 @@ components:
         price:
           type: number
           minimum: 0
+          multipleOf: 0.01
+          description: Current customer selling price, maintained by the server as regular price or active offer price.
+        regularPrice:
+          type: number
+          minimum: 0
+          multipleOf: 0.01
+        offerPrice:
+          type: number
+          minimum: 0
+          multipleOf: 0.01
+        discountEnabled:
+          type: boolean
       required:
         - id
         - label

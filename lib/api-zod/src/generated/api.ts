@@ -297,6 +297,13 @@ export const SetPrimarySavedAddressResponse = zod.object({
  */
 
 export const listProductsResponsePackOptionsItemPriceMin = 0;
+export const listProductsResponsePackOptionsItemPriceMultipleOf = 0.01;
+
+export const listProductsResponsePackOptionsItemRegularPriceMin = 0;
+export const listProductsResponsePackOptionsItemRegularPriceMultipleOf = 0.01;
+
+export const listProductsResponsePackOptionsItemOfferPriceMin = 0;
+export const listProductsResponsePackOptionsItemOfferPriceMultipleOf = 0.01;
 
 
 
@@ -311,7 +318,10 @@ export const ListProductsResponseItem = zod.object({
   "id": zod.string(),
   "label": zod.string(),
   "weightGrams": zod.number().min(1),
-  "price": zod.number().min(listProductsResponsePackOptionsItemPriceMin)
+  "price": zod.number().min(listProductsResponsePackOptionsItemPriceMin).multipleOf(listProductsResponsePackOptionsItemPriceMultipleOf).describe('Current customer selling price, maintained by the server as regular price or active offer price.'),
+  "regularPrice": zod.number().min(listProductsResponsePackOptionsItemRegularPriceMin).multipleOf(listProductsResponsePackOptionsItemRegularPriceMultipleOf).optional(),
+  "offerPrice": zod.number().min(listProductsResponsePackOptionsItemOfferPriceMin).multipleOf(listProductsResponsePackOptionsItemOfferPriceMultipleOf).optional(),
+  "discountEnabled": zod.boolean().optional()
 })),
   "inStock": zod.boolean(),
   "category": zod.string(),
@@ -325,6 +335,13 @@ export const ListProductsResponse = zod.array(ListProductsResponseItem)
  */
 
 export const createProductBodyPackOptionsItemPriceMin = 0;
+export const createProductBodyPackOptionsItemPriceMultipleOf = 0.01;
+
+export const createProductBodyPackOptionsItemRegularPriceMin = 0;
+export const createProductBodyPackOptionsItemRegularPriceMultipleOf = 0.01;
+
+export const createProductBodyPackOptionsItemOfferPriceMin = 0;
+export const createProductBodyPackOptionsItemOfferPriceMultipleOf = 0.01;
 
 
 
@@ -339,7 +356,10 @@ export const CreateProductBody = zod.object({
   "id": zod.string(),
   "label": zod.string(),
   "weightGrams": zod.number().min(1),
-  "price": zod.number().min(createProductBodyPackOptionsItemPriceMin)
+  "price": zod.number().min(createProductBodyPackOptionsItemPriceMin).multipleOf(createProductBodyPackOptionsItemPriceMultipleOf).describe('Current customer selling price, maintained by the server as regular price or active offer price.'),
+  "regularPrice": zod.number().min(createProductBodyPackOptionsItemRegularPriceMin).multipleOf(createProductBodyPackOptionsItemRegularPriceMultipleOf).optional(),
+  "offerPrice": zod.number().min(createProductBodyPackOptionsItemOfferPriceMin).multipleOf(createProductBodyPackOptionsItemOfferPriceMultipleOf).optional(),
+  "discountEnabled": zod.boolean().optional()
 })).min(1),
   "inStock": zod.boolean().optional(),
   "category": zod.string()
@@ -347,6 +367,13 @@ export const CreateProductBody = zod.object({
 
 
 export const createProductResponsePackOptionsItemPriceMin = 0;
+export const createProductResponsePackOptionsItemPriceMultipleOf = 0.01;
+
+export const createProductResponsePackOptionsItemRegularPriceMin = 0;
+export const createProductResponsePackOptionsItemRegularPriceMultipleOf = 0.01;
+
+export const createProductResponsePackOptionsItemOfferPriceMin = 0;
+export const createProductResponsePackOptionsItemOfferPriceMultipleOf = 0.01;
 
 
 
@@ -361,7 +388,10 @@ export const CreateProductResponse = zod.object({
   "id": zod.string(),
   "label": zod.string(),
   "weightGrams": zod.number().min(1),
-  "price": zod.number().min(createProductResponsePackOptionsItemPriceMin)
+  "price": zod.number().min(createProductResponsePackOptionsItemPriceMin).multipleOf(createProductResponsePackOptionsItemPriceMultipleOf).describe('Current customer selling price, maintained by the server as regular price or active offer price.'),
+  "regularPrice": zod.number().min(createProductResponsePackOptionsItemRegularPriceMin).multipleOf(createProductResponsePackOptionsItemRegularPriceMultipleOf).optional(),
+  "offerPrice": zod.number().min(createProductResponsePackOptionsItemOfferPriceMin).multipleOf(createProductResponsePackOptionsItemOfferPriceMultipleOf).optional(),
+  "discountEnabled": zod.boolean().optional()
 })),
   "inStock": zod.boolean(),
   "category": zod.string(),
@@ -378,6 +408,13 @@ export const GetProductParams = zod.object({
 
 
 export const getProductResponsePackOptionsItemPriceMin = 0;
+export const getProductResponsePackOptionsItemPriceMultipleOf = 0.01;
+
+export const getProductResponsePackOptionsItemRegularPriceMin = 0;
+export const getProductResponsePackOptionsItemRegularPriceMultipleOf = 0.01;
+
+export const getProductResponsePackOptionsItemOfferPriceMin = 0;
+export const getProductResponsePackOptionsItemOfferPriceMultipleOf = 0.01;
 
 
 
@@ -392,7 +429,10 @@ export const GetProductResponse = zod.object({
   "id": zod.string(),
   "label": zod.string(),
   "weightGrams": zod.number().min(1),
-  "price": zod.number().min(getProductResponsePackOptionsItemPriceMin)
+  "price": zod.number().min(getProductResponsePackOptionsItemPriceMin).multipleOf(getProductResponsePackOptionsItemPriceMultipleOf).describe('Current customer selling price, maintained by the server as regular price or active offer price.'),
+  "regularPrice": zod.number().min(getProductResponsePackOptionsItemRegularPriceMin).multipleOf(getProductResponsePackOptionsItemRegularPriceMultipleOf).optional(),
+  "offerPrice": zod.number().min(getProductResponsePackOptionsItemOfferPriceMin).multipleOf(getProductResponsePackOptionsItemOfferPriceMultipleOf).optional(),
+  "discountEnabled": zod.boolean().optional()
 })),
   "inStock": zod.boolean(),
   "category": zod.string(),
@@ -409,6 +449,13 @@ export const UpdateProductParams = zod.object({
 
 
 export const updateProductBodyPackOptionsItemPriceMin = 0;
+export const updateProductBodyPackOptionsItemPriceMultipleOf = 0.01;
+
+export const updateProductBodyPackOptionsItemRegularPriceMin = 0;
+export const updateProductBodyPackOptionsItemRegularPriceMultipleOf = 0.01;
+
+export const updateProductBodyPackOptionsItemOfferPriceMin = 0;
+export const updateProductBodyPackOptionsItemOfferPriceMultipleOf = 0.01;
 
 
 
@@ -423,7 +470,10 @@ export const UpdateProductBody = zod.object({
   "id": zod.string(),
   "label": zod.string(),
   "weightGrams": zod.number().min(1),
-  "price": zod.number().min(updateProductBodyPackOptionsItemPriceMin)
+  "price": zod.number().min(updateProductBodyPackOptionsItemPriceMin).multipleOf(updateProductBodyPackOptionsItemPriceMultipleOf).describe('Current customer selling price, maintained by the server as regular price or active offer price.'),
+  "regularPrice": zod.number().min(updateProductBodyPackOptionsItemRegularPriceMin).multipleOf(updateProductBodyPackOptionsItemRegularPriceMultipleOf).optional(),
+  "offerPrice": zod.number().min(updateProductBodyPackOptionsItemOfferPriceMin).multipleOf(updateProductBodyPackOptionsItemOfferPriceMultipleOf).optional(),
+  "discountEnabled": zod.boolean().optional()
 })).min(1).optional(),
   "inStock": zod.boolean().optional(),
   "category": zod.string().optional()
@@ -431,6 +481,13 @@ export const UpdateProductBody = zod.object({
 
 
 export const updateProductResponsePackOptionsItemPriceMin = 0;
+export const updateProductResponsePackOptionsItemPriceMultipleOf = 0.01;
+
+export const updateProductResponsePackOptionsItemRegularPriceMin = 0;
+export const updateProductResponsePackOptionsItemRegularPriceMultipleOf = 0.01;
+
+export const updateProductResponsePackOptionsItemOfferPriceMin = 0;
+export const updateProductResponsePackOptionsItemOfferPriceMultipleOf = 0.01;
 
 
 
@@ -445,7 +502,10 @@ export const UpdateProductResponse = zod.object({
   "id": zod.string(),
   "label": zod.string(),
   "weightGrams": zod.number().min(1),
-  "price": zod.number().min(updateProductResponsePackOptionsItemPriceMin)
+  "price": zod.number().min(updateProductResponsePackOptionsItemPriceMin).multipleOf(updateProductResponsePackOptionsItemPriceMultipleOf).describe('Current customer selling price, maintained by the server as regular price or active offer price.'),
+  "regularPrice": zod.number().min(updateProductResponsePackOptionsItemRegularPriceMin).multipleOf(updateProductResponsePackOptionsItemRegularPriceMultipleOf).optional(),
+  "offerPrice": zod.number().min(updateProductResponsePackOptionsItemOfferPriceMin).multipleOf(updateProductResponsePackOptionsItemOfferPriceMultipleOf).optional(),
+  "discountEnabled": zod.boolean().optional()
 })),
   "inStock": zod.boolean(),
   "category": zod.string(),

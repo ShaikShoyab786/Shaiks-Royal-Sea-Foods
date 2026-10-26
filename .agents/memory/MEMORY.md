@@ -7,3 +7,4 @@
 - [App Storage sidecar auth](app-storage-sidecar.md) — use Replit’s sidecar signer and direct browser PUTs; default Google SDK credentials are unavailable in this app runtime
 - [Executive cash summary](executive-cash-accounting.md) — cash-to-submit is verified COD receipts; actual handovers are not tracked yet
 - [Hero image composition](hero-image-composition.md) — Shop Premium’s photo includes baked-in left-side text; fade that zone without washing out seafood on the right
+- [Product discount snapshots](product-discounts.md) — keep per-pack regular/offer prices in pack options; order price fields snapshot the sale and regular reference without a migration

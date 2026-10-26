@@ -1,4 +1,5 @@
 import React from 'react';
+import { useListProducts } from '@workspace/api-client-react';
 import { usePageContent } from '@/lib/pageContent';
 import { PageImageBanner } from '@/components/PageImageBanner';
 import { Navbar } from '@/components/Navbar';
@@ -8,10 +9,15 @@ import { Button } from '@/components/ui/button';
 import { Card, CardContent } from '@/components/ui/card';
 import { Minus, Plus, Trash2, ArrowRight, ShoppingBag } from 'lucide-react';
 import { Separator } from '@/components/ui/separator';
+import { formatRupees, getPackPricing } from '@/lib/productPricing';
 
 export default function CartPage() {
   const t = usePageContent();
-    const { items, updateQuantity, removeItem, getTotal } = useCartStore();
+  const { data: catalog } = useListProducts();
+  const { items, updateQuantity, removeItem, getTotal, syncCatalog } = useCartStore();
+  React.useEffect(() => {
+    if (catalog) syncCatalog(catalog);
+  }, [catalog, syncCatalog]);
   const subtotal = getTotal();
   const estimatedDelivery = items.length > 0 ? "Calculated at checkout" : "₹0";
 
@@ -63,10 +69,17 @@ export default function CartPage() {
                       <div className="flex justify-between items-start mb-4">
                         <div>
                           <h3 className="font-serif text-xl font-bold mb-1">{item.product.name}</h3>
-                          <p className="text-muted-foreground text-sm">{item.pack.label} pack · ₹{item.pack.price} each</p>
+                          <p className="text-muted-foreground text-sm">
+                            {item.pack.label} pack · {formatRupees(getPackPricing(item.pack).sellingPrice)} each
+                          </p>
+                          {getPackPricing(item.pack).discountEnabled && (
+                            <p className="text-xs font-medium text-emerald-700 dark:text-emerald-300">
+                              {formatRupees(getPackPricing(item.pack).regularPrice)} regular · Save {formatRupees(getPackPricing(item.pack).savings)} each
+                            </p>
+                          )}
                         </div>
                         <p className="font-serif text-xl font-bold text-primary">
-                          ₹{item.pack.price * item.quantity}
+                          {formatRupees(item.pack.price * item.quantity)}
                         </p>
                       </div>
                       

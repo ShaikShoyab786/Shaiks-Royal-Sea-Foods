@@ -202,8 +202,16 @@ export interface PackOption {
   label: string;
   /** @minimum 1 */
   weightGrams: number;
-  /** @minimum 0 */
+  /**
+     * Current customer selling price, maintained by the server as regular price or active offer price.
+     * @minimum 0
+     */
   price: number;
+  /** @minimum 0 */
+  regularPrice?: number;
+  /** @minimum 0 */
+  offerPrice?: number;
+  discountEnabled?: boolean;
 }
 
 export interface Product {
