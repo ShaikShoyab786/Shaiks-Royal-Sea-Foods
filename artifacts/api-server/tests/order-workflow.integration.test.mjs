@@ -27,8 +27,9 @@ test("order workflow accepts only valid role-owned transitions and records match
 
   const database = new Pool({ connectionString: process.env.DATABASE_URL });
   const fixtureKey = randomUUID();
-  const executiveTestPhone = `9${fixtureKey.replaceAll("-", "").slice(0, 9)}`;
-  const adminOrderTestPhone = `8${fixtureKey.replaceAll("-", "").slice(0, 9)}`;
+  const fixtureDigits = fixtureKey.replaceAll("-", "");
+  const executiveTestPhone = `9${String(Number.parseInt(fixtureDigits.slice(0, 8), 16) % 1_000_000_000).padStart(9, "0")}`;
+  const adminOrderTestPhone = `8${String(Number.parseInt(fixtureDigits.slice(8, 16), 16) % 1_000_000_000).padStart(9, "0")}`;
   const notificationFailureFunction = `test_order_notification_failure_${fixtureKey.replaceAll("-", "")}`;
   const notificationFailureTrigger = `${notificationFailureFunction}_trigger`;
   const offerRaceFunction = `test_order_offer_race_${fixtureKey.replaceAll("-", "")}`;
@@ -602,7 +603,7 @@ test("order workflow accepts only valid role-owned transitions and records match
 
     const packedOrder = await request("customer", "GET", `/orders/${orderId}`);
     assert.equal(packedOrder.body.status, "assigned");
-    assert.equal(packedOrder.body.executivePhone, "919876543210");
+    assert.equal(packedOrder.body.executivePhone, executiveTestPhone);
     assert.equal(packedOrder.body.deliveryCodeRequested, true);
 
     const activeOrderOnDifferentDashboardDate = await request(
@@ -650,7 +651,7 @@ test("order workflow accepts only valid role-owned transitions and records match
     assert.equal(acceptedOrder.status, 200);
     assert.equal(acceptedOrder.body.status, "out_for_delivery");
     assert.equal(acceptedOrder.body.executiveId, userIds.executiveB);
-    assert.equal(acceptedOrder.body.executivePhone, "919876543210");
+    assert.equal(acceptedOrder.body.executivePhone, executiveTestPhone);
     assert.equal(acceptedOrder.body.deliveryCodeRequested, true);
     assert.equal(acceptedOrder.body.deliveryCodeVerified, false);
 
