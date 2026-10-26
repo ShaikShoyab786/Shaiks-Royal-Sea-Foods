@@ -1,4 +1,5 @@
-import { pgTable, serial, integer, text, boolean, timestamp, real, pgEnum } from "drizzle-orm/pg-core";
+import { pgTable, serial, integer, text, boolean, timestamp, real, pgEnum, uniqueIndex } from "drizzle-orm/pg-core";
+import { sql } from "drizzle-orm";
 import { usersTable } from "./users";
 import { timeslotsTable } from "./timeslots";
 
@@ -16,6 +17,7 @@ export const ordersTable = pgTable("orders", {
   timeslotId: integer("timeslot_id").notNull().references(() => timeslotsTable.id),
   deliveryDate: text("delivery_date").notNull(),
   deliveryPhone: text("delivery_phone").notNull(),
+  recipientName: text("recipient_name"),
   deliveryAddress: text("delivery_address").notNull(),
   latitude: real("latitude").notNull(),
   longitude: real("longitude").notNull(),
@@ -28,8 +30,13 @@ export const ordersTable = pgTable("orders", {
   status: orderStatusEnum("status").notNull().default("pending"),
   cashCollected: boolean("cash_collected").notNull().default(false),
   notes: text("notes"),
+  submissionKey: text("submission_key"),
   createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
   updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow().$onUpdate(() => new Date()),
-});
+}, (table) => [
+  uniqueIndex("orders_submission_key_unique_idx")
+    .on(table.customerId, table.submissionKey)
+    .where(sql`${table.submissionKey} IS NOT NULL`),
+]);
 
 export type Order = typeof ordersTable.$inferSelect;

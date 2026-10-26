@@ -33,6 +33,9 @@ test("order workflow accepts only valid role-owned transitions and records match
   const offerRaceTrigger = `${offerRaceFunction}_trigger`;
   const userIds = {};
   let adminIds = [];
+  let savedAddressId;
+  let savedAddressLatitude;
+  let savedAddressLongitude;
   let productId;
   let timeslotId;
   let adminCreatedOrderId;
@@ -73,6 +76,16 @@ test("order workflow accepts only valid role-owned transitions and records match
       "UPDATE users SET phone = $1 WHERE id = $2",
       ["919876543210", userIds.executiveB],
     );
+    const savedAddress = await database.query(
+      `INSERT INTO saved_addresses
+        (user_id, label, address, latitude, longitude, is_primary)
+       VALUES ($1, 'Home', '22 Lake View Road, Vijayawada', 16.5193, 80.6212, true)
+       RETURNING id, latitude, longitude`,
+      [userIds.customer],
+    );
+    savedAddressId = savedAddress.rows[0].id;
+    savedAddressLatitude = savedAddress.rows[0].latitude;
+    savedAddressLongitude = savedAddress.rows[0].longitude;
 
     const product = await database.query(
       `INSERT INTO products (name, description, price_per_kg, weight_kg, pack_options, in_stock, category)
@@ -141,16 +154,23 @@ test("order workflow accepts only valid role-owned transitions and records match
       return { status: response.status, body: responseBody };
     }
 
-    async function createOrder(userKey = "customer") {
+    async function createOrder(userKey = "customer", options = {}) {
+      const submissionKey = options.submissionKey ?? randomUUID();
       return request(userKey, "POST", "/orders", {
         timeslotId,
         deliveryDate: "2030-01-15",
         mobileNumber: "+91 91234-56789",
         deliveryAddress: "22 Lake View Road, Vijayawada",
-        latitude: 16.5193,
-        longitude: 80.6212,
+        latitude: savedAddressLatitude,
+        longitude: savedAddressLongitude,
+        savedAddressId,
+        savedAddressVersion: 1,
+        recipientType: "other",
+        recipientName: "Delivery Recipient",
+        submissionKey,
         paymentMethod: "cod",
         items: [{ productId, weightKg: 1, packOptionId: "test-pack", quantity: 1 }],
+        ...options,
       });
     }
 
@@ -322,11 +342,16 @@ test("order workflow accepts only valid role-owned transitions and records match
       );
     }
 
-    const placed = await createOrder();
+    const placementSubmissionKey = randomUUID();
+    const placed = await createOrder("customer", { submissionKey: placementSubmissionKey });
     assert.equal(placed.status, 201, JSON.stringify(placed.body));
     const orderId = placed.body.id;
     assert.equal(placed.body.status, "pending");
+    assert.equal(placed.body.recipientName, "Delivery Recipient");
     assert.equal(placed.body.deliveryCodeRequested, true);
+    const duplicatePlacement = await createOrder("customer", { submissionKey: placementSubmissionKey });
+    assert.equal(duplicatePlacement.status, 200, JSON.stringify(duplicatePlacement.body));
+    assert.equal(duplicatePlacement.body.id, orderId, "retries with the same key must return the original order");
     const customerCodeAtPlacement = await request(
       "customer",
       "GET",

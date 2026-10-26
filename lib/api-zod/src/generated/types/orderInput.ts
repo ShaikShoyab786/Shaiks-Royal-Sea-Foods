@@ -6,6 +6,7 @@
  * OpenAPI spec version: 0.1.0
  */
 import type { OrderInputPaymentMethod } from './orderInputPaymentMethod';
+import type { OrderInputRecipientType } from './orderInputRecipientType';
 import type { OrderItemInput } from './orderItemInput';
 
 export interface OrderInput {
@@ -21,5 +22,15 @@ export interface OrderInput {
   longitude: number;
   paymentMethod: OrderInputPaymentMethod;
   notes?: string;
+  savedAddressId: number;
+  savedAddressVersion: number;
+  recipientType: OrderInputRecipientType;
+  /**
+     * @minLength 2
+     * @maxLength 160
+     */
+  recipientName?: string;
+  /** @pattern ^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}$ */
+  submissionKey: string;
   items: OrderItemInput[];
 }

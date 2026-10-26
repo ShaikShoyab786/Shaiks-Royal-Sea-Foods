@@ -19,6 +19,7 @@ import {
   orderStatusHistoryTable,
   orderDeliveryOtpsTable,
   timeslotsTable,
+  savedAddressesTable,
 } from "@workspace/db";
 import { requireAuth, requireRole } from "../middlewares/auth";
 import {
@@ -365,13 +366,41 @@ router.post(
       timeslotId,
       mobileNumber,
       deliveryAddress: rawDeliveryAddress,
-      latitude,
-      longitude,
+      latitude: submittedLatitude,
+      longitude: submittedLongitude,
+      savedAddressId,
+      savedAddressVersion,
+      recipientType,
+      recipientName: rawRecipientName,
+      submissionKey,
       paymentMethod,
       notes,
       items,
     } = parsed.data;
-    const deliveryAddress = rawDeliveryAddress.trim();
+    const [savedAddress] = await db.select().from(savedAddressesTable)
+      .where(and(
+        eq(savedAddressesTable.id, savedAddressId),
+        eq(savedAddressesTable.userId, req.user!.userId),
+      ))
+      .limit(1);
+    if (!savedAddress) {
+      res.status(400).json({ error: "Choose one of your saved delivery addresses" });
+      return;
+    }
+    if (
+      savedAddress.version !== savedAddressVersion ||
+      savedAddress.address !== rawDeliveryAddress.trim() ||
+      savedAddress.latitude == null ||
+      savedAddress.longitude == null ||
+      savedAddress.latitude !== submittedLatitude ||
+      savedAddress.longitude !== submittedLongitude
+    ) {
+      res.status(409).json({ error: "This address changed or needs map confirmation. Refresh it and confirm the pin before ordering." });
+      return;
+    }
+    const deliveryAddress = savedAddress.address;
+    const latitude = savedAddress.latitude;
+    const longitude = savedAddress.longitude;
     if (deliveryAddress.length < 10) {
       res.status(400).json({ error: "Enter a complete delivery address before placing the order" });
       return;
@@ -393,6 +422,11 @@ router.post(
     const deliveryPhone = normalizeIndianPhone(mobileNumber);
     if (!deliveryPhone) {
       res.status(400).json({ error: "Enter a valid Indian mobile number" });
+      return;
+    }
+    const recipientName = recipientType === "other" ? rawRecipientName?.trim() : null;
+    if (recipientType === "other" && (!recipientName || recipientName.length < 2)) {
+      res.status(400).json({ error: "Enter the recipient's name" });
       return;
     }
     // Orval coerces format:date to Date object; convert back to YYYY-MM-DD string for DB
@@ -440,14 +474,44 @@ router.post(
 
     const total = subtotal + deliveryCharge;
 
-    const { order, notificationRows } = await db.transaction(async (tx) => {
+    const transactionResult = await db.transaction(async (tx) => {
+      await tx.execute(sql`select pg_advisory_xact_lock(hashtext(${`order-submit:${req.user!.userId}:${submissionKey}`}))`);
+      const [existingOrder] = await tx.select().from(ordersTable)
+        .where(and(
+          eq(ordersTable.customerId, req.user!.userId),
+          eq(ordersTable.submissionKey, submissionKey),
+        ))
+        .limit(1);
+      if (existingOrder) {
+        return { order: existingOrder, notificationRows: [], duplicate: true, staleAddress: false };
+      }
+
+      await tx.execute(sql`select pg_advisory_xact_lock(hashtext(${`saved-addresses:${req.user!.userId}`}))`);
+      const [currentAddress] = await tx.select().from(savedAddressesTable)
+        .where(and(
+          eq(savedAddressesTable.id, savedAddressId),
+          eq(savedAddressesTable.userId, req.user!.userId),
+        ))
+        .limit(1);
+      if (
+        !currentAddress ||
+        currentAddress.version !== savedAddressVersion ||
+        currentAddress.address !== deliveryAddress ||
+        currentAddress.latitude !== latitude ||
+        currentAddress.longitude !== longitude
+      ) {
+        return { order: null, notificationRows: [], duplicate: false, staleAddress: true };
+      }
+
       const [order] = await tx
         .insert(ordersTable)
         .values({
           customerId: req.user!.userId,
+          submissionKey,
           timeslotId,
           deliveryDate,
           deliveryPhone,
+          recipientName,
           deliveryAddress,
           latitude,
           longitude,
@@ -494,12 +558,17 @@ router.post(
         [...admins.map((admin) => admin.id), req.user!.userId],
         notification,
       );
-      return { order, notificationRows };
+      return { order, notificationRows, duplicate: false, staleAddress: false };
     });
-    await deliverPushNotifications(notificationRows);
+    if (transactionResult.staleAddress || !transactionResult.order) {
+      res.status(409).json({ error: "This address changed while the order was being confirmed. Review the current address and try again." });
+      return;
+    }
+    const { order, notificationRows, duplicate } = transactionResult;
+    if (!duplicate) await deliverPushNotifications(notificationRows);
 
     const orderData = await buildOrderResponse(order.id);
-    res.status(201).json(CreateOrderResponse.parse(orderData));
+    res.status(duplicate ? 200 : 201).json(CreateOrderResponse.parse(orderData));
   },
 );
 

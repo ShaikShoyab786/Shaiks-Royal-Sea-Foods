@@ -172,6 +172,127 @@ export const UpdateMyProfileResponse = zod.object({
 
 
 /**
+ * @summary List the current customer's saved delivery addresses
+ */
+export const ListSavedAddressesResponseItem = zod.object({
+  "id": zod.number(),
+  "label": zod.enum(['Home', 'Office', 'Other']),
+  "address": zod.string(),
+  "latitude": zod.number().nullable(),
+  "longitude": zod.number().nullable(),
+  "isPrimary": zod.boolean(),
+  "version": zod.number(),
+  "createdAt": zod.coerce.date(),
+  "updatedAt": zod.coerce.date()
+})
+export const ListSavedAddressesResponse = zod.array(ListSavedAddressesResponseItem)
+
+
+/**
+ * @summary Save a map-confirmed delivery address
+ */
+export const createSavedAddressBodyAddressMin = 10;
+export const createSavedAddressBodyAddressMax = 500;
+
+export const createSavedAddressBodyLatitudeMin = -90;
+export const createSavedAddressBodyLatitudeMax = 90;
+
+export const createSavedAddressBodyLongitudeMin = -180;
+export const createSavedAddressBodyLongitudeMax = 180;
+
+
+
+export const CreateSavedAddressBody = zod.object({
+  "label": zod.enum(['Home', 'Office', 'Other']),
+  "address": zod.string().min(createSavedAddressBodyAddressMin).max(createSavedAddressBodyAddressMax),
+  "latitude": zod.number().min(createSavedAddressBodyLatitudeMin).max(createSavedAddressBodyLatitudeMax),
+  "longitude": zod.number().min(createSavedAddressBodyLongitudeMin).max(createSavedAddressBodyLongitudeMax),
+  "isPrimary": zod.boolean().optional()
+})
+
+export const CreateSavedAddressResponse = zod.object({
+  "id": zod.number(),
+  "label": zod.enum(['Home', 'Office', 'Other']),
+  "address": zod.string(),
+  "latitude": zod.number().nullable(),
+  "longitude": zod.number().nullable(),
+  "isPrimary": zod.boolean(),
+  "version": zod.number(),
+  "createdAt": zod.coerce.date(),
+  "updatedAt": zod.coerce.date()
+})
+
+
+/**
+ * @summary Update a saved delivery address with a newly confirmed pin
+ */
+export const UpdateSavedAddressParams = zod.object({
+  "id": zod.coerce.number()
+})
+
+export const updateSavedAddressBodyAddressMin = 10;
+export const updateSavedAddressBodyAddressMax = 500;
+
+export const updateSavedAddressBodyLatitudeMin = -90;
+export const updateSavedAddressBodyLatitudeMax = 90;
+
+export const updateSavedAddressBodyLongitudeMin = -180;
+export const updateSavedAddressBodyLongitudeMax = 180;
+
+
+
+export const UpdateSavedAddressBody = zod.object({
+  "label": zod.enum(['Home', 'Office', 'Other']),
+  "address": zod.string().min(updateSavedAddressBodyAddressMin).max(updateSavedAddressBodyAddressMax),
+  "latitude": zod.number().min(updateSavedAddressBodyLatitudeMin).max(updateSavedAddressBodyLatitudeMax),
+  "longitude": zod.number().min(updateSavedAddressBodyLongitudeMin).max(updateSavedAddressBodyLongitudeMax),
+  "isPrimary": zod.boolean().optional()
+})
+
+export const UpdateSavedAddressResponse = zod.object({
+  "id": zod.number(),
+  "label": zod.enum(['Home', 'Office', 'Other']),
+  "address": zod.string(),
+  "latitude": zod.number().nullable(),
+  "longitude": zod.number().nullable(),
+  "isPrimary": zod.boolean(),
+  "version": zod.number(),
+  "createdAt": zod.coerce.date(),
+  "updatedAt": zod.coerce.date()
+})
+
+
+/**
+ * @summary Delete a saved delivery address
+ */
+export const DeleteSavedAddressParams = zod.object({
+  "id": zod.coerce.number()
+})
+
+export const DeleteSavedAddressResponse = zod.void()
+
+
+/**
+ * @summary Make a saved delivery address primary
+ */
+export const SetPrimarySavedAddressParams = zod.object({
+  "id": zod.coerce.number()
+})
+
+export const SetPrimarySavedAddressResponse = zod.object({
+  "id": zod.number(),
+  "label": zod.enum(['Home', 'Office', 'Other']),
+  "address": zod.string(),
+  "latitude": zod.number().nullable(),
+  "longitude": zod.number().nullable(),
+  "isPrimary": zod.boolean(),
+  "version": zod.number(),
+  "createdAt": zod.coerce.date(),
+  "updatedAt": zod.coerce.date()
+})
+
+
+/**
  * @summary List all products
  */
 
@@ -404,6 +525,7 @@ export const ListOrdersResponseItem = zod.object({
   "timeslotLabel": zod.string(),
   "deliveryDate": zod.coerce.date(),
   "deliveryAddress": zod.string(),
+  "recipientName": zod.string().nullable(),
   "latitude": zod.number(),
   "longitude": zod.number(),
   "distanceKm": zod.number(),
@@ -443,6 +565,10 @@ export const ListOrdersResponse = zod.array(ListOrdersResponseItem)
 export const createOrderBodyMobileNumberMin = 10;
 export const createOrderBodyMobileNumberMax = 16;
 
+export const createOrderBodyRecipientNameMin = 2;
+export const createOrderBodyRecipientNameMax = 160;
+
+export const createOrderBodySubmissionKeyRegExp = new RegExp('^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}$');
 
 
 
@@ -455,6 +581,11 @@ export const CreateOrderBody = zod.object({
   "longitude": zod.number(),
   "paymentMethod": zod.enum(['cod', 'online']),
   "notes": zod.string().optional(),
+  "savedAddressId": zod.number(),
+  "savedAddressVersion": zod.number(),
+  "recipientType": zod.enum(['self', 'other']),
+  "recipientName": zod.string().min(createOrderBodyRecipientNameMin).max(createOrderBodyRecipientNameMax).optional(),
+  "submissionKey": zod.string().regex(createOrderBodySubmissionKeyRegExp),
   "items": zod.array(zod.object({
   "productId": zod.number(),
   "weightKg": zod.number(),
@@ -473,6 +604,7 @@ export const CreateOrderResponse = zod.object({
   "timeslotLabel": zod.string(),
   "deliveryDate": zod.coerce.date(),
   "deliveryAddress": zod.string(),
+  "recipientName": zod.string().nullable(),
   "latitude": zod.number(),
   "longitude": zod.number(),
   "distanceKm": zod.number(),
@@ -562,6 +694,7 @@ export const CreateAdminOrderResponse = zod.object({
   "timeslotLabel": zod.string(),
   "deliveryDate": zod.coerce.date(),
   "deliveryAddress": zod.string(),
+  "recipientName": zod.string().nullable(),
   "latitude": zod.number(),
   "longitude": zod.number(),
   "distanceKm": zod.number(),
@@ -702,6 +835,7 @@ export const GetOrderResponse = zod.object({
   "timeslotLabel": zod.string(),
   "deliveryDate": zod.coerce.date(),
   "deliveryAddress": zod.string(),
+  "recipientName": zod.string().nullable(),
   "latitude": zod.number(),
   "longitude": zod.number(),
   "distanceKm": zod.number(),
@@ -755,6 +889,7 @@ export const AssignOrderResponse = zod.object({
   "timeslotLabel": zod.string(),
   "deliveryDate": zod.coerce.date(),
   "deliveryAddress": zod.string(),
+  "recipientName": zod.string().nullable(),
   "latitude": zod.number(),
   "longitude": zod.number(),
   "distanceKm": zod.number(),
@@ -808,6 +943,7 @@ export const UpdateOrderStatusResponse = zod.object({
   "timeslotLabel": zod.string(),
   "deliveryDate": zod.coerce.date(),
   "deliveryAddress": zod.string(),
+  "recipientName": zod.string().nullable(),
   "latitude": zod.number(),
   "longitude": zod.number(),
   "distanceKm": zod.number(),
@@ -961,6 +1097,7 @@ export const CancelOrderResponse = zod.object({
   "timeslotLabel": zod.string(),
   "deliveryDate": zod.coerce.date(),
   "deliveryAddress": zod.string(),
+  "recipientName": zod.string().nullable(),
   "latitude": zod.number(),
   "longitude": zod.number(),
   "distanceKm": zod.number(),
@@ -1044,6 +1181,7 @@ export const VerifyDeliveryOtpResponse = zod.object({
   "timeslotLabel": zod.string(),
   "deliveryDate": zod.coerce.date(),
   "deliveryAddress": zod.string(),
+  "recipientName": zod.string().nullable(),
   "latitude": zod.number(),
   "longitude": zod.number(),
   "distanceKm": zod.number(),
@@ -1093,6 +1231,7 @@ export const MarkCashCollectedResponse = zod.object({
   "timeslotLabel": zod.string(),
   "deliveryDate": zod.coerce.date(),
   "deliveryAddress": zod.string(),
+  "recipientName": zod.string().nullable(),
   "latitude": zod.number(),
   "longitude": zod.number(),
   "distanceKm": zod.number(),
@@ -1200,6 +1339,7 @@ export const ListDeliveriesForExecutiveResponseItem = zod.object({
   "timeslotLabel": zod.string(),
   "deliveryDate": zod.coerce.date(),
   "deliveryAddress": zod.string(),
+  "recipientName": zod.string().nullable(),
   "latitude": zod.number(),
   "longitude": zod.number(),
   "distanceKm": zod.number(),
@@ -1250,6 +1390,7 @@ export const GetMyDeliveriesResponseItem = zod.object({
   "timeslotLabel": zod.string(),
   "deliveryDate": zod.coerce.date(),
   "deliveryAddress": zod.string(),
+  "recipientName": zod.string().nullable(),
   "latitude": zod.number(),
   "longitude": zod.number(),
   "distanceKm": zod.number(),
@@ -1308,6 +1449,7 @@ export const GetMyAssignmentOffersResponseItem = zod.object({
   "timeslotLabel": zod.string(),
   "deliveryDate": zod.coerce.date(),
   "deliveryAddress": zod.string(),
+  "recipientName": zod.string().nullable(),
   "latitude": zod.number(),
   "longitude": zod.number(),
   "distanceKm": zod.number(),

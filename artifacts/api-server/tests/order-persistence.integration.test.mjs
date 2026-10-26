@@ -1,4 +1,5 @@
 import assert from "node:assert/strict";
+import { randomUUID } from "node:crypto";
 import { createRequire } from "node:module";
 import { test } from "node:test";
 import jwt from "jsonwebtoken";
@@ -31,6 +32,7 @@ test("validates coordinate boundaries before saving orders and preserves custome
   };
 
   let customerId;
+  let savedAddressId;
   let productId;
   let timeslotId;
   let server;
@@ -53,6 +55,14 @@ test("validates coordinate boundaries before saving orders and preserves custome
       ],
     );
     customerId = customerResult.rows[0].id;
+    const savedAddressResult = await database.query(
+      `INSERT INTO saved_addresses
+        (user_id, label, address, latitude, longitude, is_primary)
+       VALUES ($1, 'Home', $2, $3, $4, true)
+       RETURNING id`,
+      [customerId, profile.default_address, profile.default_latitude, profile.default_longitude],
+    );
+    savedAddressId = savedAddressResult.rows[0].id;
 
     const productResult = await database.query(
       `INSERT INTO products (name, description, price_per_kg, weight_kg, pack_options, in_stock, category)
@@ -82,14 +92,27 @@ test("validates coordinate boundaries before saving orders and preserves custome
       { userId: customerId, role: "customer" },
       process.env.SESSION_SECRET ?? "shaiks-royal-seafoods-secret",
     );
-    const createOrder = (latitude, longitude, deliveryAddress = "22 Lake View Road, Vijayawada", clientDeliveryCharge) => {
+    const createOrder = async (latitude, longitude, deliveryAddress = "22 Lake View Road, Vijayawada", clientDeliveryCharge) => {
+      const canonicalAddress = await database.query(
+        `UPDATE saved_addresses
+         SET address = $1, latitude = $2, longitude = $3, version = version + 1, updated_at = now()
+         WHERE id = $4 AND user_id = $5
+         RETURNING latitude, longitude, version`,
+        [deliveryAddress, latitude, longitude, savedAddressId, customerId],
+      );
+      const confirmedLatitude = canonicalAddress.rows[0].latitude;
+      const confirmedLongitude = canonicalAddress.rows[0].longitude;
       const body = {
         timeslotId,
         deliveryDate: "2030-01-15",
         mobileNumber: "+91 91234-56789",
         deliveryAddress,
-        latitude,
-        longitude,
+        latitude: confirmedLatitude,
+        longitude: confirmedLongitude,
+        savedAddressId,
+        savedAddressVersion: canonicalAddress.rows[0].version,
+        recipientType: "self",
+        submissionKey: randomUUID(),
         paymentMethod: "cod",
         items: [{ productId, weightKg: 1, packOptionId: "test-pack", quantity: 1 }],
       };

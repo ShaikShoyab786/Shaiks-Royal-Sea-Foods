@@ -61,6 +61,9 @@ import type {
   PushConfiguration,
   PushSubscriptionDeleteInput,
   PushSubscriptionInput,
+  SavedAddress,
+  SavedAddressInput,
+  SavedAddressList,
   Timeslot,
   TimeslotUpdate,
   UploadUrlRequest,
@@ -531,6 +534,368 @@ export const useUpdateMyProfile = <TError = ErrorType<ErrorResponse>,
         TContext
       > => {
       return useMutation(getUpdateMyProfileMutationOptions(options));
+    }
+
+export const getListSavedAddressesUrl = () => {
+
+
+
+
+  return `/api/addresses`
+}
+
+/**
+ * @summary List the current customer's saved delivery addresses
+ */
+export const listSavedAddresses = async ( options?: RequestInit): Promise<SavedAddressList> => {
+
+  return customFetch<SavedAddressList>(getListSavedAddressesUrl(),
+  {
+    ...options,
+    method: 'GET'
+
+
+  }
+);}
+
+
+
+
+
+export const getListSavedAddressesQueryKey = () => {
+    return [
+    `/api/addresses`
+    ] as const;
+    }
+
+
+export const getListSavedAddressesQueryOptions = <TData = Awaited<ReturnType<typeof listSavedAddresses>>, TError = ErrorType<ErrorResponse>>( options?: { query?:UseQueryOptions<Awaited<ReturnType<typeof listSavedAddresses>>, TError, TData>, request?: SecondParameter<typeof customFetch>}
+) => {
+
+const {query: queryOptions, request: requestOptions} = options ?? {};
+
+  const queryKey =  queryOptions?.queryKey ?? getListSavedAddressesQueryKey();
+
+
+
+    const queryFn: QueryFunction<Awaited<ReturnType<typeof listSavedAddresses>>> = ({ signal }) => listSavedAddresses({ signal, ...requestOptions });
+
+
+
+
+
+   return  { queryKey, queryFn, ...queryOptions} as UseQueryOptions<Awaited<ReturnType<typeof listSavedAddresses>>, TError, TData> & { queryKey: QueryKey }
+}
+
+export type ListSavedAddressesQueryResult = NonNullable<Awaited<ReturnType<typeof listSavedAddresses>>>
+export type ListSavedAddressesQueryError = ErrorType<ErrorResponse>
+
+
+/**
+ * @summary List the current customer's saved delivery addresses
+ */
+
+export function useListSavedAddresses<TData = Awaited<ReturnType<typeof listSavedAddresses>>, TError = ErrorType<ErrorResponse>>(
+  options?: { query?:UseQueryOptions<Awaited<ReturnType<typeof listSavedAddresses>>, TError, TData>, request?: SecondParameter<typeof customFetch>}
+
+ ):  UseQueryResult<TData, TError> & { queryKey: QueryKey } {
+
+  const queryOptions = getListSavedAddressesQueryOptions(options)
+
+  const query = useQuery(queryOptions) as  UseQueryResult<TData, TError> & { queryKey: QueryKey };
+
+  return withQueryKey(query, queryOptions.queryKey);
+}
+
+
+
+
+
+
+
+export const getCreateSavedAddressUrl = () => {
+
+
+
+
+  return `/api/addresses`
+}
+
+/**
+ * @summary Save a map-confirmed delivery address
+ */
+export const createSavedAddress = async (savedAddressInput: SavedAddressInput, options?: RequestInit): Promise<SavedAddress> => {
+
+  return customFetch<SavedAddress>(getCreateSavedAddressUrl(),
+  {
+    ...options,
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json', ...options?.headers },
+    body: JSON.stringify(savedAddressInput)
+  }
+);}
+
+
+
+
+
+export const getCreateSavedAddressMutationOptions = <TError = ErrorType<ErrorResponse>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof createSavedAddress>>, TError,{data: BodyType<SavedAddressInput>}, TContext>, request?: SecondParameter<typeof customFetch>}
+): UseMutationOptions<Awaited<ReturnType<typeof createSavedAddress>>, TError,{data: BodyType<SavedAddressInput>}, TContext> => {
+
+const mutationKey = ['createSavedAddress'];
+const {mutation: mutationOptions, request: requestOptions} = options ?
+      options.mutation && 'mutationKey' in options.mutation && options.mutation.mutationKey ?
+      options
+      : {...options, mutation: {...options.mutation, mutationKey}}
+      : {mutation: { mutationKey, }, request: undefined};
+
+
+
+
+      const mutationFn: MutationFunction<Awaited<ReturnType<typeof createSavedAddress>>, {data: BodyType<SavedAddressInput>}> = (props) => {
+          const {data} = props ?? {};
+
+          return  createSavedAddress(data,requestOptions)
+        }
+
+
+
+
+
+
+  return  { mutationFn, ...mutationOptions }}
+
+    export type CreateSavedAddressMutationResult = NonNullable<Awaited<ReturnType<typeof createSavedAddress>>>
+    export type CreateSavedAddressMutationBody = BodyType<SavedAddressInput>
+    export type CreateSavedAddressMutationError = ErrorType<ErrorResponse>
+
+    /**
+ * @summary Save a map-confirmed delivery address
+ */
+export const useCreateSavedAddress = <TError = ErrorType<ErrorResponse>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof createSavedAddress>>, TError,{data: BodyType<SavedAddressInput>}, TContext>, request?: SecondParameter<typeof customFetch>}
+ ): UseMutationResult<
+        Awaited<ReturnType<typeof createSavedAddress>>,
+        TError,
+        {data: BodyType<SavedAddressInput>},
+        TContext
+      > => {
+      return useMutation(getCreateSavedAddressMutationOptions(options));
+    }
+
+export const getUpdateSavedAddressUrl = (id: number,) => {
+
+
+
+
+  return `/api/addresses/${id}`
+}
+
+/**
+ * @summary Update a saved delivery address with a newly confirmed pin
+ */
+export const updateSavedAddress = async (id: number,
+    savedAddressInput: SavedAddressInput, options?: RequestInit): Promise<SavedAddress> => {
+
+  return customFetch<SavedAddress>(getUpdateSavedAddressUrl(id),
+  {
+    ...options,
+    method: 'PATCH',
+    headers: { 'Content-Type': 'application/json', ...options?.headers },
+    body: JSON.stringify(savedAddressInput)
+  }
+);}
+
+
+
+
+
+export const getUpdateSavedAddressMutationOptions = <TError = ErrorType<ErrorResponse>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof updateSavedAddress>>, TError,{id: number;data: BodyType<SavedAddressInput>}, TContext>, request?: SecondParameter<typeof customFetch>}
+): UseMutationOptions<Awaited<ReturnType<typeof updateSavedAddress>>, TError,{id: number;data: BodyType<SavedAddressInput>}, TContext> => {
+
+const mutationKey = ['updateSavedAddress'];
+const {mutation: mutationOptions, request: requestOptions} = options ?
+      options.mutation && 'mutationKey' in options.mutation && options.mutation.mutationKey ?
+      options
+      : {...options, mutation: {...options.mutation, mutationKey}}
+      : {mutation: { mutationKey, }, request: undefined};
+
+
+
+
+      const mutationFn: MutationFunction<Awaited<ReturnType<typeof updateSavedAddress>>, {id: number;data: BodyType<SavedAddressInput>}> = (props) => {
+          const {id,data} = props ?? {};
+
+          return  updateSavedAddress(id,data,requestOptions)
+        }
+
+
+
+
+
+
+  return  { mutationFn, ...mutationOptions }}
+
+    export type UpdateSavedAddressMutationResult = NonNullable<Awaited<ReturnType<typeof updateSavedAddress>>>
+    export type UpdateSavedAddressMutationBody = BodyType<SavedAddressInput>
+    export type UpdateSavedAddressMutationError = ErrorType<ErrorResponse>
+
+    /**
+ * @summary Update a saved delivery address with a newly confirmed pin
+ */
+export const useUpdateSavedAddress = <TError = ErrorType<ErrorResponse>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof updateSavedAddress>>, TError,{id: number;data: BodyType<SavedAddressInput>}, TContext>, request?: SecondParameter<typeof customFetch>}
+ ): UseMutationResult<
+        Awaited<ReturnType<typeof updateSavedAddress>>,
+        TError,
+        {id: number;data: BodyType<SavedAddressInput>},
+        TContext
+      > => {
+      return useMutation(getUpdateSavedAddressMutationOptions(options));
+    }
+
+export const getDeleteSavedAddressUrl = (id: number,) => {
+
+
+
+
+  return `/api/addresses/${id}`
+}
+
+/**
+ * @summary Delete a saved delivery address
+ */
+export const deleteSavedAddress = async (id: number, options?: RequestInit): Promise<void> => {
+
+  return customFetch<void>(getDeleteSavedAddressUrl(id),
+  {
+    ...options,
+    method: 'DELETE'
+
+
+  }
+);}
+
+
+
+
+
+export const getDeleteSavedAddressMutationOptions = <TError = ErrorType<ErrorResponse>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof deleteSavedAddress>>, TError,{id: number}, TContext>, request?: SecondParameter<typeof customFetch>}
+): UseMutationOptions<Awaited<ReturnType<typeof deleteSavedAddress>>, TError,{id: number}, TContext> => {
+
+const mutationKey = ['deleteSavedAddress'];
+const {mutation: mutationOptions, request: requestOptions} = options ?
+      options.mutation && 'mutationKey' in options.mutation && options.mutation.mutationKey ?
+      options
+      : {...options, mutation: {...options.mutation, mutationKey}}
+      : {mutation: { mutationKey, }, request: undefined};
+
+
+
+
+      const mutationFn: MutationFunction<Awaited<ReturnType<typeof deleteSavedAddress>>, {id: number}> = (props) => {
+          const {id} = props ?? {};
+
+          return  deleteSavedAddress(id,requestOptions)
+        }
+
+
+
+
+
+
+  return  { mutationFn, ...mutationOptions }}
+
+    export type DeleteSavedAddressMutationResult = NonNullable<Awaited<ReturnType<typeof deleteSavedAddress>>>
+
+    export type DeleteSavedAddressMutationError = ErrorType<ErrorResponse>
+
+    /**
+ * @summary Delete a saved delivery address
+ */
+export const useDeleteSavedAddress = <TError = ErrorType<ErrorResponse>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof deleteSavedAddress>>, TError,{id: number}, TContext>, request?: SecondParameter<typeof customFetch>}
+ ): UseMutationResult<
+        Awaited<ReturnType<typeof deleteSavedAddress>>,
+        TError,
+        {id: number},
+        TContext
+      > => {
+      return useMutation(getDeleteSavedAddressMutationOptions(options));
+    }
+
+export const getSetPrimarySavedAddressUrl = (id: number,) => {
+
+
+
+
+  return `/api/addresses/${id}/primary`
+}
+
+/**
+ * @summary Make a saved delivery address primary
+ */
+export const setPrimarySavedAddress = async (id: number, options?: RequestInit): Promise<SavedAddress> => {
+
+  return customFetch<SavedAddress>(getSetPrimarySavedAddressUrl(id),
+  {
+    ...options,
+    method: 'POST'
+
+
+  }
+);}
+
+
+
+
+
+export const getSetPrimarySavedAddressMutationOptions = <TError = ErrorType<ErrorResponse>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof setPrimarySavedAddress>>, TError,{id: number}, TContext>, request?: SecondParameter<typeof customFetch>}
+): UseMutationOptions<Awaited<ReturnType<typeof setPrimarySavedAddress>>, TError,{id: number}, TContext> => {
+
+const mutationKey = ['setPrimarySavedAddress'];
+const {mutation: mutationOptions, request: requestOptions} = options ?
+      options.mutation && 'mutationKey' in options.mutation && options.mutation.mutationKey ?
+      options
+      : {...options, mutation: {...options.mutation, mutationKey}}
+      : {mutation: { mutationKey, }, request: undefined};
+
+
+
+
+      const mutationFn: MutationFunction<Awaited<ReturnType<typeof setPrimarySavedAddress>>, {id: number}> = (props) => {
+          const {id} = props ?? {};
+
+          return  setPrimarySavedAddress(id,requestOptions)
+        }
+
+
+
+
+
+
+  return  { mutationFn, ...mutationOptions }}
+
+    export type SetPrimarySavedAddressMutationResult = NonNullable<Awaited<ReturnType<typeof setPrimarySavedAddress>>>
+
+    export type SetPrimarySavedAddressMutationError = ErrorType<ErrorResponse>
+
+    /**
+ * @summary Make a saved delivery address primary
+ */
+export const useSetPrimarySavedAddress = <TError = ErrorType<ErrorResponse>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof setPrimarySavedAddress>>, TError,{id: number}, TContext>, request?: SecondParameter<typeof customFetch>}
+ ): UseMutationResult<
+        Awaited<ReturnType<typeof setPrimarySavedAddress>>,
+        TError,
+        {id: number},
+        TContext
+      > => {
+      return useMutation(getSetPrimarySavedAddressMutationOptions(options));
     }
 
 export const getListProductsUrl = () => {

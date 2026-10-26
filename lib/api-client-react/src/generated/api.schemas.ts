@@ -143,6 +143,60 @@ export interface CustomerProfileInput {
   defaultLongitude?: number | null;
 }
 
+export type SavedAddressLabel = typeof SavedAddressLabel[keyof typeof SavedAddressLabel];
+
+
+export const SavedAddressLabel = {
+  Home: 'Home',
+  Office: 'Office',
+  Other: 'Other',
+} as const;
+
+export interface SavedAddress {
+  id: number;
+  label: SavedAddressLabel;
+  address: string;
+  /** @nullable */
+  latitude: number | null;
+  /** @nullable */
+  longitude: number | null;
+  isPrimary: boolean;
+  version: number;
+  createdAt: string;
+  updatedAt: string;
+}
+
+export type SavedAddressList = SavedAddress[];
+
+export type SavedAddressInputLabel = typeof SavedAddressInputLabel[keyof typeof SavedAddressInputLabel];
+
+
+export const SavedAddressInputLabel = {
+  Home: 'Home',
+  Office: 'Office',
+  Other: 'Other',
+} as const;
+
+export interface SavedAddressInput {
+  label: SavedAddressInputLabel;
+  /**
+     * @minLength 10
+     * @maxLength 500
+     */
+  address: string;
+  /**
+     * @minimum -90
+     * @maximum 90
+     */
+  latitude: number;
+  /**
+     * @minimum -180
+     * @maximum 180
+     */
+  longitude: number;
+  isPrimary?: boolean;
+}
+
 export interface PackOption {
   id: string;
   label: string;
@@ -269,6 +323,8 @@ export interface Order {
   timeslotLabel: string;
   deliveryDate: string;
   deliveryAddress: string;
+  /** @nullable */
+  recipientName: string | null;
   latitude: number;
   longitude: number;
   distanceKm: number;
@@ -303,6 +359,14 @@ export const OrderInputPaymentMethod = {
   online: 'online',
 } as const;
 
+export type OrderInputRecipientType = typeof OrderInputRecipientType[keyof typeof OrderInputRecipientType];
+
+
+export const OrderInputRecipientType = {
+  self: 'self',
+  other: 'other',
+} as const;
+
 export interface OrderItemInput {
   productId: number;
   weightKg: number;
@@ -324,6 +388,16 @@ export interface OrderInput {
   longitude: number;
   paymentMethod: OrderInputPaymentMethod;
   notes?: string;
+  savedAddressId: number;
+  savedAddressVersion: number;
+  recipientType: OrderInputRecipientType;
+  /**
+     * @minLength 2
+     * @maxLength 160
+     */
+  recipientName?: string;
+  /** @pattern ^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}$ */
+  submissionKey: string;
   items: OrderItemInput[];
 }
 

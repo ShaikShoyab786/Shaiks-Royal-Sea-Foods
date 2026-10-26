@@ -22,6 +22,8 @@ export interface Order {
   timeslotLabel: string;
   deliveryDate: Date;
   deliveryAddress: string;
+  /** @nullable */
+  recipientName: string | null;
   latitude: number;
   longitude: number;
   distanceKm: number;

@@ -18,8 +18,7 @@ import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
 import { Form, FormControl, FormField, FormItem, FormLabel, FormMessage } from '@/components/ui/form';
 import { Input } from '@/components/ui/input';
-import { Textarea } from '@/components/ui/textarea';
-import { MapPicker } from '@/components/MapPicker';
+import { SavedAddressBook } from '@/components/customer/SavedAddressBook';
 import { Badge } from '@/components/ui/badge';
 import { Skeleton } from '@/components/ui/skeleton';
 import { toast } from 'sonner';
@@ -27,16 +26,13 @@ import {
   ArrowRight,
   Check,
   Edit3,
-  Home,
   Loader2,
   LockKeyhole,
   Mail,
-  MapPin,
   Phone,
   UserRound,
 } from 'lucide-react';
 import { useForm } from 'react-hook-form';
-import { HUB_LAT, HUB_LNG } from '@workspace/delivery';
 
 const profileSchema = z.object({
   firstName: z.string().trim().min(1, 'First name is required').max(80),
@@ -46,26 +42,6 @@ const profileSchema = z.object({
 });
 
 type ProfileFormValues = z.infer<typeof profileSchema>;
-type Coordinates = { lat: number; lng: number };
-
-function getValidCoordinates(
-  latitude: number | null | undefined,
-  longitude: number | null | undefined,
-): Coordinates | null {
-  if (
-    typeof latitude !== 'number' ||
-    !Number.isFinite(latitude) ||
-    latitude < -90 ||
-    latitude > 90 ||
-    typeof longitude !== 'number' ||
-    !Number.isFinite(longitude) ||
-    longitude < -180 ||
-    longitude > 180
-  ) {
-    return null;
-  }
-  return { lat: latitude, lng: longitude };
-}
 
 function formatPhone(phone: string | null | undefined) {
   if (!phone) return 'Not added yet';
@@ -94,9 +70,6 @@ export default function AccountPage() {
   const { token, user: storedUser, setAuth } = useAuthStore();
   const queryClient = useQueryClient();
   const [editing, setEditing] = useState(false);
-  const [addressCoordinates, setAddressCoordinates] = useState<Coordinates | null>(null);
-  const [addressLocationConfirmed, setAddressLocationConfirmed] = useState(false);
-  const [mapsUnavailable, setMapsUnavailable] = useState(false);
 
   const profileQuery = useGetMe({
     query: {
@@ -125,9 +98,6 @@ export default function AccountPage() {
         phone: formatPhone(profile.phone).replace(/^\+/, ''),
         defaultAddress: profile.defaultAddress ?? '',
       });
-      const coordinates = getValidCoordinates(profile.defaultLatitude, profile.defaultLongitude);
-      setAddressCoordinates(coordinates);
-      setAddressLocationConfirmed(Boolean(coordinates && profile.defaultAddress));
     }
   }, [profile, editing, form, form.formState.isDirty]);
 
@@ -139,44 +109,23 @@ export default function AccountPage() {
         phone: formatPhone(profile.phone).replace(/^\+/, ''),
         defaultAddress: profile.defaultAddress ?? '',
       });
-      const coordinates = getValidCoordinates(profile.defaultLatitude, profile.defaultLongitude);
-      setAddressCoordinates(coordinates);
-      setAddressLocationConfirmed(Boolean(coordinates && profile.defaultAddress));
     }
     setEditing(true);
   };
 
   const cancelEditing = () => {
     form.reset();
-    const coordinates = getValidCoordinates(profile?.defaultLatitude, profile?.defaultLongitude);
-    setAddressCoordinates(coordinates);
-    setAddressLocationConfirmed(Boolean(coordinates && profile?.defaultAddress));
     setEditing(false);
   };
 
   const onSubmit = (values: ProfileFormValues) => {
-    const savedAddress = profile?.defaultAddress?.trim() ?? '';
-    const addressChanged = values.defaultAddress.trim() !== savedAddress;
-    const savedCoordinates = getValidCoordinates(profile?.defaultLatitude, profile?.defaultLongitude);
-    const coordinatesChanged =
-      addressCoordinates?.lat !== savedCoordinates?.lat ||
-      addressCoordinates?.lng !== savedCoordinates?.lng;
-
-    if (
-      (addressChanged || coordinatesChanged) &&
-      (!addressLocationConfirmed || !addressCoordinates)
-    ) {
-      toast.error('Select or confirm the updated delivery location on the map before saving.');
-      return;
-    }
-
     updateProfileMutation.mutate(
       {
         data: {
           ...values,
-          defaultAddress: values.defaultAddress.trim(),
-          defaultLatitude: addressCoordinates?.lat ?? null,
-          defaultLongitude: addressCoordinates?.lng ?? null,
+          defaultAddress: profile?.defaultAddress ?? values.defaultAddress.trim(),
+          defaultLatitude: profile?.defaultLatitude ?? null,
+          defaultLongitude: profile?.defaultLongitude ?? null,
         },
       },
       {
@@ -239,7 +188,7 @@ export default function AccountPage() {
         ) : profile ? (
           <Form {...form}>
             <form onSubmit={form.handleSubmit(onSubmit)} className="space-y-6">
-              <div className="grid gap-6 lg:grid-cols-[1.1fr_0.9fr]">
+              <div className="grid gap-6">
                 <Card className="border-border/50 bg-card">
                   <CardHeader className="border-b border-border/50">
                     <CardTitle className="flex items-center gap-2 font-serif text-xl">
@@ -319,98 +268,7 @@ export default function AccountPage() {
                   </CardContent>
                 </Card>
 
-                <Card className="border-border/50 bg-card">
-                  <CardHeader className="border-b border-border/50">
-                    <CardTitle className="flex items-center gap-2 font-serif text-xl">
-                      <MapPin className="h-5 w-5 text-primary" />
-                      Delivery address
-                    </CardTitle>
-                    <CardDescription>Used automatically when you place an order.</CardDescription>
-                  </CardHeader>
-                  <CardContent className="p-6">
-                    {editing ? (
-                      <FormField
-                        control={form.control}
-                        name="defaultAddress"
-                        render={({ field }) => (
-                          <FormItem>
-                            <FormLabel>Default delivery address</FormLabel>
-                            <FormControl>
-                              <Textarea
-                                data-testid="input-profile-address"
-                                rows={7}
-                                className="resize-none"
-                                placeholder="House number, street, area, city, and PIN code"
-                                {...field}
-                                onChange={(event) => {
-                                  field.onChange(event);
-                                  const savedAddress = profile?.defaultAddress?.trim() ?? '';
-                                  if (event.target.value.trim() === savedAddress) {
-                                    const coordinates = getValidCoordinates(
-                                      profile?.defaultLatitude,
-                                      profile?.defaultLongitude,
-                                    );
-                                    setAddressCoordinates(coordinates);
-                                    setAddressLocationConfirmed(Boolean(coordinates));
-                                  } else {
-                                    setAddressCoordinates(null);
-                                    setAddressLocationConfirmed(false);
-                                  }
-                                }}
-                              />
-                            </FormControl>
-                            <FormMessage />
-                          <p className="text-xs text-muted-foreground">
-                            If you change this text, confirm the matching pin below before saving.
-                          </p>
-                          <div className="space-y-3 pt-2">
-                            <p className={`text-sm ${addressLocationConfirmed ? 'text-green-600 dark:text-green-400' : 'text-muted-foreground'}`}>
-                              {addressLocationConfirmed
-                                ? 'Delivery address and map pin are confirmed together.'
-                                : mapsUnavailable
-                                  ? 'Google Maps is unavailable. Your saved address will remain unchanged until it can be confirmed.'
-                                  : 'Search for the address or move the pin to confirm its location.'}
-                            </p>
-                            <MapPicker
-                              lat={addressCoordinates?.lat ?? HUB_LAT}
-                              lng={addressCoordinates?.lng ?? HUB_LNG}
-                              onChange={(latitude, longitude, formattedAddress) => {
-                                const coordinates = getValidCoordinates(latitude, longitude);
-                                if (!coordinates) {
-                                  setAddressCoordinates(null);
-                                  setAddressLocationConfirmed(false);
-                                  return;
-                                }
-                                setAddressCoordinates(coordinates);
-                                if (!formattedAddress?.trim()) {
-                                  setAddressLocationConfirmed(false);
-                                  return;
-                                }
-                                form.setValue('defaultAddress', formattedAddress.trim(), {
-                                  shouldValidate: true,
-                                  shouldDirty: true,
-                                });
-                                setAddressLocationConfirmed(true);
-                              }}
-                              onSelectionPending={() => setAddressLocationConfirmed(false)}
-                              onAvailabilityChange={setMapsUnavailable}
-                            />
-                          </div>
-                          </FormItem>
-                        )}
-                      />
-                    ) : (
-                      <div className="rounded-xl bg-secondary/20 p-4">
-                        <div className="flex items-start gap-3">
-                          <Home className="mt-0.5 h-4 w-4 shrink-0 text-primary" />
-                          <DetailValue testId="text-profile-address" muted={!profile.defaultAddress}>
-                            {profile.defaultAddress || 'No delivery address added yet'}
-                          </DetailValue>
-                        </div>
-                      </div>
-                    )}
-                  </CardContent>
-                </Card>
+                <SavedAddressBook mode="manage" />
               </div>
 
               {editing && (
@@ -422,11 +280,7 @@ export default function AccountPage() {
                     data-testid="button-save-profile"
                     type="submit"
                     disabled={
-                      updateProfileMutation.isPending ||
-                      ((form.watch('defaultAddress').trim() !== (profile?.defaultAddress?.trim() ?? '') ||
-                        addressCoordinates?.lat !== getValidCoordinates(profile?.defaultLatitude, profile?.defaultLongitude)?.lat ||
-                        addressCoordinates?.lng !== getValidCoordinates(profile?.defaultLatitude, profile?.defaultLongitude)?.lng) &&
-                        (!addressLocationConfirmed || !addressCoordinates))
+                      updateProfileMutation.isPending
                     }
                   >
                     {updateProfileMutation.isPending ? <Loader2 className="h-4 w-4 animate-spin" /> : <Check className="h-4 w-4" />}

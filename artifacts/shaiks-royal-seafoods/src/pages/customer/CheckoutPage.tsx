@@ -1,6 +1,6 @@
 import { usePageContent } from '@/lib/pageContent';
 import { PageImageBanner } from '@/components/PageImageBanner';
-import React, { useState, useEffect, useCallback } from 'react';
+import React, { useState, useEffect, useCallback, useRef } from 'react';
 import { Navbar } from '@/components/Navbar';
 import { useCartStore } from '@/store/useCartStore';
 import { playConfiguredSound, soundEnabledFromStorage } from '@/lib/sounds';
@@ -10,10 +10,13 @@ import { zodResolver } from '@hookform/resolvers/zod';
 import { z } from 'zod';
 import {
   getGetMeQueryKey,
+  getListSavedAddressesQueryKey,
   useCreateOrder,
   useGetMe,
+  useListSavedAddresses,
   useListTimeslots,
-  useUpdateMyProfile,
+  useSetPrimarySavedAddress,
+  type SavedAddress,
   OrderInputPaymentMethod,
 } from '@workspace/api-client-react';
 import { useQueryClient } from '@tanstack/react-query';
@@ -30,10 +33,10 @@ import { RadioGroup, RadioGroupItem } from '@/components/ui/radio-group';
 import { Separator } from '@/components/ui/separator';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
 import { Checkbox } from '@/components/ui/checkbox';
-import { Loader2, MapPin, CheckCircle2, Navigation, AlertCircle, ShoppingBag, Check, ShieldCheck } from 'lucide-react';
-import { Textarea } from '@/components/ui/textarea';
-import { geocodeAddress, MapPicker, reverseGeocodeCoordinates } from '@/components/MapPicker';
+import { Loader2, MapPin, CheckCircle2, AlertCircle, ShoppingBag, Check, UserRound, UsersRound, ExternalLink } from 'lucide-react';
+import { SavedAddressBook } from '@/components/customer/SavedAddressBook';
 import { calcDeliveryCharge, haversineKm, HUB_LAT, HUB_LNG } from '@workspace/delivery';
+import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog';
 
 const checkoutSchema = z.object({
   deliveryAddress: z.string().min(10, 'Please provide a complete address'),
@@ -42,10 +45,22 @@ const checkoutSchema = z.object({
     .regex(/^[6-9]\d{9}$/, 'Enter a valid 10-digit Indian mobile number'),
   latitude: z.number().min(-90).max(90),
   longitude: z.number().min(-180).max(180),
+  savedAddressId: z.number().int().positive(),
+  savedAddressVersion: z.number().int().positive(),
+  recipientType: z.enum(['self', 'other']),
+  recipientName: z.string().optional(),
   timeslotId: z.coerce.number().min(1, 'Please select a delivery timeslot'),
   deliveryDate: z.string(),
   paymentMethod: z.enum([OrderInputPaymentMethod.cod, OrderInputPaymentMethod.online]),
   notes: z.string().optional(),
+}).superRefine((values, context) => {
+  if (values.recipientType === 'other' && (values.recipientName?.trim().length ?? 0) < 2) {
+    context.addIssue({
+      code: z.ZodIssueCode.custom,
+      path: ['recipientName'],
+      message: 'Enter the recipient name',
+    });
+  }
 });
 
 function hasValidCoordinates(latitude: number, longitude: number) {
@@ -56,6 +71,20 @@ function hasValidCoordinates(latitude: number, longitude: number) {
     Number.isFinite(longitude) &&
     longitude >= -180 &&
     longitude <= 180
+  );
+}
+
+function coordinatesMatchForm(
+  address: SavedAddress,
+  values: Pick<z.infer<typeof checkoutSchema>, 'deliveryAddress' | 'latitude' | 'longitude' | 'savedAddressVersion'>,
+) {
+  return (
+    address.version === values.savedAddressVersion &&
+    address.latitude != null &&
+    address.longitude != null &&
+    address.address === values.deliveryAddress.trim() &&
+    address.latitude === values.latitude &&
+    address.longitude === values.longitude
   );
 }
 
@@ -71,15 +100,14 @@ export default function CheckoutPage() {
   const { user: authUser, token } = useRequireAuth();
   const [, setLocation] = useLocation();
   const { items, getTotal, clearCart } = useCartStore();
-  const { setAuth } = useAuthStore();
   const queryClient = useQueryClient();
   const [distanceKm, setDistanceKm] = useState<number>(0);
-  const [isLocating, setIsLocating] = useState(false);
   const [locationConfirmed, setLocationConfirmed] = useState(false);
-  const [mapsUnavailable, setMapsUnavailable] = useState(false);
-  const [manualLatitude, setManualLatitude] = useState('');
-  const [manualLongitude, setManualLongitude] = useState('');
-  const [saveAsDefault, setSaveAsDefault] = useState(false);
+  const [selectedAddressId, setSelectedAddressId] = useState<number | null>(null);
+  const [makeSelectedPrimary, setMakeSelectedPrimary] = useState(false);
+  const [confirmationOpen, setConfirmationOpen] = useState(false);
+  const [pendingOrder, setPendingOrder] = useState<z.infer<typeof checkoutSchema> | null>(null);
+  const submissionKeyRef = useRef<string | null>(null);
 
   const { data: timeslots, isLoading: loadingTimeslots } = useListTimeslots();
   const { data: profileData } = useGetMe({
@@ -88,9 +116,17 @@ export default function CheckoutPage() {
       queryKey: getGetMeQueryKey(),
     },
   });
+  const addressesQuery = useListSavedAddresses({
+    query: {
+      enabled: Boolean(token),
+      queryKey: getListSavedAddressesQueryKey(),
+    },
+  });
   const createOrderMutation = useCreateOrder();
-  const updateProfileMutation = useUpdateMyProfile();
+  const setPrimaryAddressMutation = useSetPrimarySavedAddress();
   const profile = profileData ?? authUser;
+  const addresses = addressesQuery.data ?? [];
+  const selectedAddress = addresses.find((address) => address.id === selectedAddressId) ?? null;
 
   const subtotal = getTotal();
   const deliveryCharge = calcDeliveryCharge(distanceKm);
@@ -106,6 +142,10 @@ export default function CheckoutPage() {
       mobileNumber: '',
       latitude: HUB_LAT,
       longitude: HUB_LNG,
+      savedAddressId: 0,
+      savedAddressVersion: 0,
+      recipientType: 'self',
+      recipientName: '',
       deliveryDate: today,
       paymentMethod: OrderInputPaymentMethod.cod,
       notes: '',
@@ -113,8 +153,7 @@ export default function CheckoutPage() {
   });
 
   const selectedDate = form.watch('deliveryDate');
-  const lat = form.watch('latitude');
-  const lng = form.watch('longitude');
+  const recipientType = form.watch('recipientType');
 
   // Recalculate distance whenever lat/lng changes
   const recalcDistance = useCallback((latitude: number, longitude: number) => {
@@ -122,126 +161,67 @@ export default function CheckoutPage() {
     setDistanceKm(dist);
   }, []);
 
-  const handleMapChange = (newLat: number, newLng: number, address?: string) => {
-    if (!hasValidCoordinates(newLat, newLng)) {
-      setLocationConfirmed(false);
-      return;
-    }
-    form.setValue('latitude', newLat, { shouldValidate: true, shouldDirty: true });
-    form.setValue('longitude', newLng, { shouldValidate: true, shouldDirty: true });
-    if (address?.trim()) {
-      form.setValue('deliveryAddress', address.trim(), { shouldValidate: true, shouldDirty: true });
-      setLocationConfirmed(true);
-    } else {
-      setLocationConfirmed(false);
-    }
-    recalcDistance(newLat, newLng);
-  };
-
-  const confirmManualCoordinates = () => {
-    if (!manualLatitude.trim() || !manualLongitude.trim()) {
-      toast.error('Enter both latitude and longitude to confirm your delivery location.');
-      return;
-    }
-    const latitude = Number(manualLatitude);
-    const longitude = Number(manualLongitude);
-    if (!hasValidCoordinates(latitude, longitude)) {
-      toast.error('Enter valid coordinates: latitude from -90 to 90 and longitude from -180 to 180.');
-      return;
-    }
-
-    form.setValue('latitude', latitude, { shouldValidate: true, shouldDirty: true });
-    form.setValue('longitude', longitude, { shouldValidate: true, shouldDirty: true });
-    recalcDistance(latitude, longitude);
-    setLocationConfirmed(true);
-    toast.success('Delivery coordinates confirmed');
-  };
-
   useEffect(() => {
     if (items.length === 0) setLocation('/cart');
   }, [items, setLocation]);
 
   useEffect(() => {
-    if (!profile || form.formState.isDirty) return;
-
+    if (!addressesQuery.data || form.formState.isDirty) return;
+    const primaryAddress = addresses.find((address) => address.isPrimary) ?? addresses[0];
+    if (!primaryAddress) return;
     const hasSavedCoordinates =
-      profile.defaultLatitude != null &&
-      profile.defaultLongitude != null &&
-      hasValidCoordinates(profile.defaultLatitude, profile.defaultLongitude);
-    const latitude = hasSavedCoordinates ? profile.defaultLatitude! : HUB_LAT;
-    const longitude = hasSavedCoordinates ? profile.defaultLongitude! : HUB_LNG;
+      primaryAddress.latitude != null &&
+      primaryAddress.longitude != null &&
+      hasValidCoordinates(primaryAddress.latitude, primaryAddress.longitude);
+    const latitude = hasSavedCoordinates ? primaryAddress.latitude! : HUB_LAT;
+    const longitude = hasSavedCoordinates ? primaryAddress.longitude! : HUB_LNG;
+    setSelectedAddressId(primaryAddress.id);
     form.reset({
-      deliveryAddress: profile.defaultAddress ?? '',
-      mobileNumber: profile.phone?.replace(/^91/, '') ?? '',
+      deliveryAddress: primaryAddress.address,
+      mobileNumber: profile?.phone?.replace(/^91/, '') ?? '',
       latitude,
       longitude,
+      savedAddressId: primaryAddress.id,
+      savedAddressVersion: primaryAddress.version,
+      recipientType: 'self',
+      recipientName: '',
       deliveryDate: today,
       paymentMethod: OrderInputPaymentMethod.cod,
       notes: '',
     });
     recalcDistance(latitude, longitude);
     setLocationConfirmed(hasSavedCoordinates);
+  }, [addressesQuery.data, addresses, profile, form, form.formState.isDirty, recalcDistance, today]);
 
-    const savedAddress = profile.defaultAddress;
-    if (hasSavedCoordinates || !savedAddress) return;
-
-    let stillCurrent = true;
-    geocodeAddress(savedAddress)
-      .then((coordinates) => {
-        if (!stillCurrent || !coordinates || form.formState.isDirty) return;
-        form.setValue('deliveryAddress', coordinates.formattedAddress || savedAddress, {
-          shouldValidate: true,
-        });
-        form.setValue('latitude', coordinates.lat, { shouldValidate: true });
-        form.setValue('longitude', coordinates.lng, { shouldValidate: true });
-        recalcDistance(coordinates.lat, coordinates.lng);
-        setLocationConfirmed(true);
-      })
-      .catch(() => {
-        if (stillCurrent) {
-          toast.info('Review and confirm your delivery pin on the map before placing the order.');
-        }
-      });
-
-    return () => {
-      stillCurrent = false;
-    };
-  }, [profile, form, form.formState.isDirty, recalcDistance, today]);
-
-  const getLocation = async () => {
-    setIsLocating(true);
-    if ('geolocation' in navigator) {
-      navigator.geolocation.getCurrentPosition(
-        async (position) => {
-          const { latitude, longitude } = position.coords;
-          let address: string | undefined;
-          try {
-            address = (await reverseGeocodeCoordinates(latitude, longitude)) ?? undefined;
-          } catch {
-            // Coordinates alone are not enough to confirm the delivery address.
-          }
-          handleMapChange(latitude, longitude, address);
-          setIsLocating(false);
-          if (address) {
-            toast.success('Location found — review the pin before continuing');
-          } else {
-            toast.error('Could not verify the address. Search and select it on the map before continuing.');
-          }
-        },
-        () => {
-          setIsLocating(false);
-          toast.error('Location permission was unavailable. Search for your address or place the pin manually.');
-        }
-      );
-    } else {
-      setIsLocating(false);
-      toast.error('Geolocation is not supported by your browser');
-    }
+  const selectAddress = (address: SavedAddress) => {
+    const hasCoordinates =
+      address.latitude != null &&
+      address.longitude != null &&
+      hasValidCoordinates(address.latitude, address.longitude);
+    const latitude = hasCoordinates ? address.latitude! : HUB_LAT;
+    const longitude = hasCoordinates ? address.longitude! : HUB_LNG;
+    setSelectedAddressId(address.id);
+    setMakeSelectedPrimary(false);
+    form.setValue('savedAddressId', address.id, { shouldValidate: true, shouldDirty: true });
+    form.setValue('savedAddressVersion', address.version, { shouldValidate: true, shouldDirty: true });
+    form.setValue('deliveryAddress', address.address, { shouldValidate: true, shouldDirty: true });
+    form.setValue('latitude', latitude, { shouldValidate: true, shouldDirty: true });
+    form.setValue('longitude', longitude, { shouldValidate: true, shouldDirty: true });
+    recalcDistance(latitude, longitude);
+    setLocationConfirmed(hasCoordinates);
   };
 
-  const createOrder = (values: z.infer<typeof checkoutSchema>) => {
+  const placeOrder = (values: z.infer<typeof checkoutSchema>) => {
+    if (!selectedAddress || !locationConfirmed || !hasValidCoordinates(values.latitude, values.longitude)) {
+      toast.error('Choose an address with a confirmed map pin before placing the order.');
+      return;
+    }
+    const submissionKey = submissionKeyRef.current ?? crypto.randomUUID();
+    submissionKeyRef.current = submissionKey;
     const orderData = {
       ...values,
+      recipientName: values.recipientType === 'other' ? values.recipientName?.trim() : undefined,
+      submissionKey,
       items: items.map(item => ({
         productId: item.product.id,
         weightKg: item.weightKg,
@@ -253,52 +233,70 @@ export default function CheckoutPage() {
     createOrderMutation.mutate({ data: orderData }, {
       onSuccess: (res) => {
         clearCart();
+        submissionKeyRef.current = null;
+        setConfirmationOpen(false);
+        setPendingOrder(null);
         const auth = useAuthStore.getState();
         if (soundEnabledFromStorage()) void playConfiguredSound('order_placed', auth.token, auth.user?.role ?? null);
         toast.success('Order placed successfully!');
         setLocation(`/orders/${res.id}`);
       },
       onError: (err: any) => {
-        toast.error(err?.error || 'Failed to place order');
+        toast.error(err?.data?.error || 'Failed to place order');
       },
     });
   };
 
   const onSubmit = (values: z.infer<typeof checkoutSchema>) => {
-    if (!locationConfirmed || !hasValidCoordinates(values.latitude, values.longitude)) {
-      toast.error('Confirm a valid delivery location before placing the order.');
+    const address = addresses.find((candidate) => candidate.id === values.savedAddressId);
+    if (!address || !locationConfirmed || !coordinatesMatchForm(address, values)) {
+      toast.error('This saved address needs a fresh map confirmation. Edit the address and confirm its pin.');
       return;
     }
+    setPendingOrder(values);
+    setConfirmationOpen(true);
+  };
 
-    const placeOrder = () => createOrder(values);
-    if (saveAsDefault && profile?.firstName && profile.lastName) {
-      updateProfileMutation.mutate(
-        {
-          data: {
-            firstName: profile.firstName,
-            lastName: profile.lastName,
-            phone: values.mobileNumber,
-            defaultAddress: values.deliveryAddress,
-            defaultLatitude: values.latitude,
-            defaultLongitude: values.longitude,
-          },
-        },
-        {
-          onSuccess: (result) => {
-            setAuth(result.token, result.user);
-            queryClient.setQueryData(getGetMeQueryKey(), result.user);
-            toast.success('Default delivery details saved');
-            placeOrder();
-          },
-          onError: (error: any) => {
-            toast.error(error?.data?.error || 'Unable to save your default delivery details');
-          },
-        },
-      );
+  const confirmPlaceOrder = async () => {
+    if (!pendingOrder || !selectedAddress) return;
+    if (
+      pendingOrder.savedAddressId !== selectedAddress.id ||
+      !coordinatesMatchForm(selectedAddress, pendingOrder)
+    ) {
+      setLocationConfirmed(false);
+      toast.error('The selected address changed after review. Confirm it again before ordering.');
+      setConfirmationOpen(false);
+      setPendingOrder(null);
+      submissionKeyRef.current = null;
       return;
     }
+    if (makeSelectedPrimary && !selectedAddress.isPrimary) {
+      try {
+        await setPrimaryAddressMutation.mutateAsync({ id: selectedAddress.id });
+        await queryClient.invalidateQueries({ queryKey: getListSavedAddressesQueryKey() });
+      } catch (error) {
+        toast.error((error as any)?.data?.error || 'Could not set this as your primary address.');
+        return;
+      }
+    }
+    placeOrder(pendingOrder);
+  };
 
-    placeOrder();
+  const closeConfirmation = () => {
+    if (createOrderMutation.isPending || setPrimaryAddressMutation.isPending) return;
+    setConfirmationOpen(false);
+    setPendingOrder(null);
+    submissionKeyRef.current = null;
+  };
+
+  const changeRecipient = (recipientType: 'self' | 'other') => {
+    form.setValue('recipientType', recipientType, { shouldValidate: true, shouldDirty: true });
+    form.setValue('recipientName', '', { shouldValidate: recipientType === 'other', shouldDirty: true });
+    form.setValue(
+      'mobileNumber',
+      recipientType === 'self' ? profile?.phone?.replace(/^91/, '') ?? '' : '',
+      { shouldValidate: true, shouldDirty: true },
+    );
   };
 
   if (items.length === 0) return null;
@@ -319,211 +317,139 @@ export default function CheckoutPage() {
               {/* Left Column */}
               <div className="lg:col-span-2 space-y-8">
 
-                {/* 1. Location & Address */}
-                <Card className="bg-card border-primary/20">
-                  <CardHeader>
-                    <CardTitle className="flex items-center gap-2 font-serif text-2xl">
-                      <span className="flex h-8 w-8 items-center justify-center rounded-full bg-primary/20 text-primary text-sm font-bold">1</span>
-                      Delivery Location
-                    </CardTitle>
-                    <p className="text-sm text-muted-foreground">
-                      Your saved contact and address are ready below. You can edit them for this order.
-                    </p>
-                  </CardHeader>
-                  <CardContent className="space-y-5">
-                    <div className="flex items-start gap-3 rounded-xl border border-primary/25 bg-primary/5 p-4">
-                      <ShieldCheck className="mt-0.5 h-5 w-5 shrink-0 text-primary" />
-                      <div className="min-w-0">
-                        <p className="font-medium">Saved delivery details</p>
-                        <p className="mt-1 text-sm text-muted-foreground">
-                          {profile?.defaultAddress
-                            ? 'We prefilled your default profile details. Confirm the pin for the exact building entrance.'
-                            : 'Add your delivery details and confirm the pin for the exact building entrance.'}
-                        </p>
-                      </div>
-                    </div>
-
-                    <div className="rounded-xl border border-border/60 bg-background/40 p-4 text-sm">
-                      <div className="flex items-center gap-2 font-medium text-primary">
-                        <Check className={`h-4 w-4 ${locationConfirmed ? '' : 'opacity-40'}`} />
-                        {locationConfirmed ? 'Delivery location ready' : 'Confirm your delivery location'}
-                      </div>
-                      <p className="mt-1 text-muted-foreground">
-                        Search your address, select a result, or drag the gold pin to your entrance.
-                      </p>
-                    </div>
-
-                    {/* GPS button */}
-                    <Button
-                      type="button"
-                      variant="outline"
-                      className="gap-2 border-primary/50 text-primary hover:bg-primary/10 transition-colors duration-200"
-                      onClick={getLocation}
-                      disabled={isLocating}
-                    >
-                      {isLocating ? <Loader2 className="h-4 w-4 animate-spin" /> : <Navigation className="h-4 w-4" />}
-                      {isLocating ? 'Locating…' : 'Use Current Location'}
-                    </Button>
-
-                     {/* Interactive map */}
-                     <MapPicker
-                       lat={lat}
-                       lng={lng}
-                       onChange={handleMapChange}
-                       onSelectionPending={() => setLocationConfirmed(false)}
-                       onAvailabilityChange={setMapsUnavailable}
-                     />
-
-                    {mapsUnavailable && (
-                      <div className="space-y-4 rounded-xl border border-primary/30 bg-primary/5 p-4">
-                        <div>
-                          <p className="font-medium">Confirm your location without the map</p>
-                          <p className="mt-1 text-sm text-muted-foreground">
-                            Orders need precise coordinates to calculate delivery fees. Use “Use Current Location” above, or enter latitude and longitude from another map app. Do not guess.
-                          </p>
+                {/* 1. Delivery address and recipient */}
+                <div className="space-y-4">
+                  <div>
+                    <h2 className="flex items-center gap-2 font-serif text-2xl font-bold">
+                      <span className="flex h-8 w-8 items-center justify-center rounded-full bg-primary/20 text-sm text-primary">1</span>
+                      Delivery details
+                    </h2>
+                    <p className="mt-1 text-sm text-muted-foreground">Select a saved address or add another. Your primary address changes only when you choose that option.</p>
+                  </div>
+                  <SavedAddressBook
+                    mode="select"
+                    selectedAddressId={selectedAddressId}
+                    onSelect={selectAddress}
+                    onSaved={selectAddress}
+                  />
+                  <Card className="bg-card border-primary/20">
+                    <CardContent className="space-y-5 p-4 sm:p-6">
+                      {selectedAddress ? (
+                        <div className="rounded-xl border border-border/60 bg-background/40 p-4">
+                          <div className="flex items-center gap-2 font-medium">
+                            <Check className={`h-4 w-4 ${locationConfirmed ? 'text-emerald-600' : 'text-amber-600'}`} />
+                            {locationConfirmed ? `${selectedAddress.label} address confirmed` : 'This address needs map confirmation'}
+                          </div>
+                          <p className="mt-2 text-sm leading-relaxed text-muted-foreground">{selectedAddress.address}</p>
+                          {locationConfirmed && selectedAddress.latitude != null && selectedAddress.longitude != null && (
+                            <p className="mt-2 text-xs text-muted-foreground">
+                              Pin: {selectedAddress.latitude.toFixed(5)}, {selectedAddress.longitude.toFixed(5)}
+                            </p>
+                          )}
+                          <div className="mt-3 flex items-center rounded-lg border border-border bg-secondary/30 px-3 py-2.5 text-sm text-muted-foreground">
+                            <MapPin className="mr-2 h-4 w-4 shrink-0 text-primary" />
+                            {locationConfirmed
+                              ? `From Sri Keerthi Function Hall hub: ${distanceKm.toFixed(1)} km · Delivery fee ₹${deliveryCharge}`
+                              : 'Confirm this address pin before the delivery fee can be calculated'}
+                          </div>
                         </div>
+                      ) : (
+                        <div className="rounded-xl border border-amber-500/30 bg-amber-500/5 p-4 text-sm">
+                          <p className="font-medium">Add a delivery address to continue</p>
+                          <p className="mt-1 text-muted-foreground">Choose a saved address, or add one and confirm its Google Maps pin.</p>
+                        </div>
+                      )}
+
+                      {selectedAddress && !selectedAddress.isPrimary && (
+                        <label className="flex cursor-pointer items-start gap-3 rounded-lg border border-border/50 bg-background/30 p-3">
+                          <Checkbox
+                            checked={makeSelectedPrimary}
+                            onCheckedChange={(checked) => setMakeSelectedPrimary(checked === true)}
+                            className="mt-0.5"
+                          />
+                          <span className="text-sm">
+                            <span className="font-medium">Make this my primary address for future orders</span>
+                            <span className="mt-1 block text-xs text-muted-foreground">This updates your default only because you selected this option.</span>
+                          </span>
+                        </label>
+                      )}
+
+                      <div className="space-y-3">
+                        <p className="font-medium">Who should receive this order?</p>
                         <div className="grid gap-3 sm:grid-cols-2">
-                          <div className="space-y-1.5">
-                            <label htmlFor="manual-delivery-latitude" className="text-sm font-medium">Latitude</label>
-                            <Input
-                              id="manual-delivery-latitude"
-                              data-testid="input-manual-delivery-latitude"
-                              type="number"
-                              inputMode="decimal"
-                              step="any"
-                              min="-90"
-                              max="90"
-                              placeholder="e.g. 16.5062"
-                              value={manualLatitude}
-                              onChange={(event) => {
-                                setManualLatitude(event.target.value);
-                                setLocationConfirmed(false);
-                              }}
-                            />
-                          </div>
-                          <div className="space-y-1.5">
-                            <label htmlFor="manual-delivery-longitude" className="text-sm font-medium">Longitude</label>
-                            <Input
-                              id="manual-delivery-longitude"
-                              data-testid="input-manual-delivery-longitude"
-                              type="number"
-                              inputMode="decimal"
-                              step="any"
-                              min="-180"
-                              max="180"
-                              placeholder="e.g. 80.6480"
-                              value={manualLongitude}
-                              onChange={(event) => {
-                                setManualLongitude(event.target.value);
-                                setLocationConfirmed(false);
-                              }}
-                            />
-                          </div>
+                          <button
+                            type="button"
+                            onClick={() => changeRecipient('self')}
+                            className={`flex items-center gap-3 rounded-xl border p-4 text-left ${
+                              recipientType === 'self' ? 'border-primary bg-primary/5' : 'border-border'
+                            }`}
+                          >
+                            <UserRound className="h-5 w-5 text-primary" />
+                            <span><span className="block font-medium">Deliver to me</span><span className="text-xs text-muted-foreground">{profile?.name || 'My account details'}</span></span>
+                          </button>
+                          <button
+                            type="button"
+                            onClick={() => changeRecipient('other')}
+                            className={`flex items-center gap-3 rounded-xl border p-4 text-left ${
+                              recipientType === 'other' ? 'border-primary bg-primary/5' : 'border-border'
+                            }`}
+                          >
+                            <UsersRound className="h-5 w-5 text-primary" />
+                            <span><span className="block font-medium">Order for someone else</span><span className="text-xs text-muted-foreground">Enter their name and delivery phone</span></span>
+                          </button>
                         </div>
-                        <Button
-                          type="button"
-                          variant="outline"
-                          data-testid="button-confirm-manual-location"
-                          onClick={confirmManualCoordinates}
-                          className="border-primary/50 text-primary"
-                        >
-                          Confirm Coordinates
-                        </Button>
                       </div>
-                    )}
 
-                    {/* Distance info */}
-                    <div className="flex items-center text-sm text-muted-foreground bg-secondary/30 px-4 py-2.5 rounded-lg border border-border">
-                      <MapPin className="h-4 w-4 mr-2 text-primary shrink-0" />
-                      {locationConfirmed
-                        ? `Distance from hub: ${distanceKm.toFixed(1)} km • Delivery fee: ₹${deliveryCharge}`
-                        : 'Move the pin to calculate your delivery fee'}
-                    </div>
-
-                    {/* Mobile number */}
-                    <FormField
-                      control={form.control}
-                      name="mobileNumber"
-                      render={({ field }) => (
-                        <FormItem>
-                          <FormLabel>
-                            Mobile Number <span className="text-destructive">*</span>
-                          </FormLabel>
-                          <FormControl>
-                            <div className="relative">
-                              <span className="absolute left-3 top-1/2 -translate-y-1/2 text-sm font-medium text-muted-foreground">+91</span>
-                              <Input
-                                type="tel"
-                                placeholder="98765 43210"
-                                maxLength={10}
-                                className="pl-12 bg-background/50 focus-visible:ring-primary"
-                                {...field}
-                              />
-                            </div>
-                          </FormControl>
-                          <p className="text-xs text-muted-foreground">Our field executive will call before delivery.</p>
-                          <FormMessage />
-                        </FormItem>
+                      {recipientType === 'other' && (
+                        <FormField
+                          control={form.control}
+                          name="recipientName"
+                          render={({ field }) => (
+                            <FormItem>
+                              <FormLabel>Recipient name <span className="text-destructive">*</span></FormLabel>
+                              <FormControl><Input placeholder="Name of the person receiving the order" {...field} /></FormControl>
+                              <FormMessage />
+                            </FormItem>
+                          )}
+                        />
                       )}
-                    />
 
-                    {/* Address */}
-                    <FormField
-                      control={form.control}
-                      name="deliveryAddress"
-                      render={({ field }) => (
-                        <FormItem>
-                          <FormLabel>Complete Address (House No, Building, Street, Area)</FormLabel>
-                          <FormControl>
-                              <Textarea
-                               {...field}
-                              placeholder="e.g. Flat 201, Royal Apartments, MG Road, Vijayawada"
-                              className="resize-none h-24 bg-background/50 focus-visible:ring-primary"
-                               onChange={(event) => {
-                                 field.onChange(event);
-                                 setLocationConfirmed(false);
-                               }}
-                            />
-                          </FormControl>
-                          <FormMessage />
-                        </FormItem>
-                      )}
-                    />
-
-                    <label className="flex cursor-pointer items-start gap-3 rounded-lg border border-border/50 bg-background/30 p-3">
-                      <Checkbox
-                        checked={saveAsDefault}
-                        onCheckedChange={(checked) => setSaveAsDefault(checked === true)}
-                        className="mt-0.5"
+                      <FormField
+                        control={form.control}
+                        name="mobileNumber"
+                        render={({ field }) => (
+                          <FormItem>
+                            <FormLabel>{recipientType === 'other' ? 'Recipient mobile number' : 'Mobile number for this delivery'} <span className="text-destructive">*</span></FormLabel>
+                            <FormControl>
+                              <div className="relative">
+                                <span className="absolute left-3 top-1/2 -translate-y-1/2 text-sm font-medium text-muted-foreground">+91</span>
+                                <Input type="tel" inputMode="numeric" placeholder="98765 43210" maxLength={10} className="pl-12 bg-background/50" {...field} />
+                              </div>
+                            </FormControl>
+                            <p className="text-xs text-muted-foreground">The field executive will call this number before delivery. It will not change your account phone.</p>
+                            <FormMessage />
+                          </FormItem>
+                        )}
                       />
-                      <span className="text-sm">
-                        <span className="font-medium">Save these details as my default</span>
-                        <span className="mt-1 block text-xs text-muted-foreground">
-                          Your profile will use this address, mobile number, and pin next time.
-                        </span>
-                      </span>
-                    </label>
+                    </CardContent>
+                  </Card>
 
-                    {/* Notes */}
-                    <FormField
-                      control={form.control}
-                      name="notes"
-                      render={({ field }) => (
-                        <FormItem>
-                          <FormLabel>Delivery Notes (Optional)</FormLabel>
-                          <FormControl>
-                            <Input
-                              placeholder="e.g. Call upon arrival, leave at security"
-                              className="bg-background/50"
-                              {...field}
-                            />
-                          </FormControl>
-                          <FormMessage />
-                        </FormItem>
-                      )}
-                    />
-                  </CardContent>
-                </Card>
+                  <Card className="bg-card border-primary/20">
+                    <CardContent className="p-4 sm:p-6">
+                      <FormField
+                        control={form.control}
+                        name="notes"
+                        render={({ field }) => (
+                          <FormItem>
+                            <FormLabel>Delivery Notes (Optional)</FormLabel>
+                            <FormControl><Input placeholder="e.g. Call upon arrival, leave at security" className="bg-background/50" {...field} /></FormControl>
+                            <FormMessage />
+                          </FormItem>
+                        )}
+                      />
+                    </CardContent>
+                  </Card>
+                </div>
 
                 {/* 2. Schedule */}
                 <Card className="bg-card border-primary/20">
@@ -717,10 +643,9 @@ export default function CheckoutPage() {
                         type="submit"
                         size="lg"
                         className="w-full h-14 rounded-xl text-lg shadow-[0_0_20px_rgba(212,175,55,0.15)] hover:shadow-[0_0_30px_rgba(212,175,55,0.25)] hover:scale-[1.01] active:scale-[0.99] transition-all duration-200"
-                         disabled={createOrderMutation.isPending || updateProfileMutation.isPending || !locationConfirmed}
+                        disabled={createOrderMutation.isPending || setPrimaryAddressMutation.isPending || !locationConfirmed || !selectedAddress}
                       >
-                        {createOrderMutation.isPending && <Loader2 className="mr-2 h-5 w-5 animate-spin" />}
-                        Place Royal Order
+                        Review order
                       </Button>
                       <Button
                         type="button"
@@ -741,6 +666,90 @@ export default function CheckoutPage() {
           </Form>
         </div>
       </div>
+      <Dialog
+        open={confirmationOpen}
+        onOpenChange={(open) => {
+          if (createOrderMutation.isPending || setPrimaryAddressMutation.isPending) return;
+          setConfirmationOpen(open);
+          if (!open) {
+            setPendingOrder(null);
+            submissionKeyRef.current = null;
+          }
+        }}
+      >
+        <DialogContent className="max-w-xl">
+          <DialogHeader>
+            <DialogTitle className="font-serif text-2xl">Confirm your delivery details</DialogTitle>
+            <DialogDescription>Review the exact address, recipient, and payable amount before placing your order.</DialogDescription>
+          </DialogHeader>
+          {pendingOrder && selectedAddress && (
+            <div className="space-y-4">
+              <div className="rounded-xl border border-border bg-secondary/20 p-4">
+                <div className="flex items-center justify-between gap-3">
+                  <div className="flex items-center gap-2 font-semibold">
+                    <MapPin className="h-4 w-4 text-primary" />
+                    {selectedAddress.label}{selectedAddress.isPrimary ? ' · Primary' : ''}
+                  </div>
+                  <span className="inline-flex items-center gap-1 text-xs font-medium text-emerald-700 dark:text-emerald-300">
+                    <Check className="h-3.5 w-3.5" /> Map pin confirmed
+                  </span>
+                </div>
+                <p className="mt-2 break-words text-sm leading-relaxed">{selectedAddress.address}</p>
+                {selectedAddress.latitude != null && selectedAddress.longitude != null && (
+                  <div className="mt-3 flex flex-wrap items-center justify-between gap-2 text-xs text-muted-foreground">
+                    <span>Coordinates {selectedAddress.latitude.toFixed(5)}, {selectedAddress.longitude.toFixed(5)}</span>
+                    <a
+                      href={`https://maps.google.com/?q=${selectedAddress.latitude},${selectedAddress.longitude}`}
+                      target="_blank"
+                      rel="noreferrer"
+                      className="inline-flex items-center gap-1 font-medium text-primary hover:underline"
+                    >
+                      Open map <ExternalLink className="h-3 w-3" />
+                    </a>
+                  </div>
+                )}
+              </div>
+              <div className="rounded-xl border border-border p-4">
+                <p className="font-medium">
+                  {pendingOrder.recipientType === 'other' ? pendingOrder.recipientName : profile?.name || 'You'}
+                </p>
+                <p className="mt-1 text-sm text-muted-foreground">+91 {pendingOrder.mobileNumber}</p>
+                {pendingOrder.recipientType === 'other' && (
+                  <p className="mt-2 text-xs text-muted-foreground">This recipient information is saved only with this order.</p>
+                )}
+              </div>
+              <div className="space-y-2 rounded-xl border border-border p-4 text-sm">
+                <div className="flex justify-between"><span className="text-muted-foreground">Items subtotal</span><span>₹{subtotal}</span></div>
+                <div className="flex justify-between"><span className="text-muted-foreground">Delivery distance from hub</span><span>{distanceKm.toFixed(1)} km</span></div>
+                <div className="flex justify-between"><span className="text-muted-foreground">Delivery fee</span><span>₹{deliveryCharge}</span></div>
+                <Separator className="my-2" />
+                <div className="flex justify-between text-base font-bold"><span>Total payable</span><span className="text-primary">₹{total}</span></div>
+              </div>
+              {makeSelectedPrimary && !selectedAddress.isPrimary && (
+                <p className="text-sm text-muted-foreground">This address will become your primary address for future orders.</p>
+              )}
+            </div>
+          )}
+          <DialogFooter>
+            <Button
+              type="button"
+              variant="outline"
+              onClick={closeConfirmation}
+              disabled={createOrderMutation.isPending || setPrimaryAddressMutation.isPending}
+            >
+              Change details
+            </Button>
+            <Button
+              type="button"
+              onClick={() => void confirmPlaceOrder()}
+              disabled={createOrderMutation.isPending || setPrimaryAddressMutation.isPending || !pendingOrder || !selectedAddress}
+            >
+              {(createOrderMutation.isPending || setPrimaryAddressMutation.isPending) && <Loader2 className="mr-2 h-4 w-4 animate-spin" />}
+              Confirm &amp; place order
+            </Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
     </div>
   );
 }

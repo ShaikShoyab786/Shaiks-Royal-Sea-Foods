@@ -66,6 +66,7 @@ export async function buildOrderResponse(orderId: number) {
     timeslotLabel: slot?.label ?? "",
     deliveryDate: order.deliveryDate,
     deliveryAddress: order.deliveryAddress,
+    recipientName: order.recipientName ?? null,
     latitude: order.latitude,
     longitude: order.longitude,
     distanceKm: order.distanceKm,

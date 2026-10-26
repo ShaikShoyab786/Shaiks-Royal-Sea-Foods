@@ -1,7 +1,7 @@
 import { Router, type IRouter, type Request } from "express";
 import { createHmac, randomInt, timingSafeEqual } from "node:crypto";
 import { eq, and, gt, gte, desc, asc, count, ne, lt, sql } from "drizzle-orm";
-import { db, usersTable, otpsTable } from "@workspace/db";
+import { db, usersTable, otpsTable, savedAddressesTable } from "@workspace/db";
 import { requireAuth, requireRole } from "../middlewares/auth";
 import { signToken } from "../lib/jwt";
 import { EmailDeliveryError, sendOtpEmail } from "../lib/emailOtp";
@@ -464,10 +464,39 @@ router.patch("/auth/me", requireAuth, requireRole("customer"), async (req, res):
     return;
   }
 
-  const [user] = await db.update(usersTable)
-    .set(profile)
-    .where(eq(usersTable.id, current.id))
-    .returning();
+  const [user] = await db.transaction(async (tx) => {
+    await tx.execute(sql`select pg_advisory_xact_lock(hashtext(${`saved-addresses:${current.id}`}))`);
+    const [updatedUser] = await tx.update(usersTable)
+      .set(profile)
+      .where(eq(usersTable.id, current.id))
+      .returning();
+
+    const [primaryAddress] = await tx.select().from(savedAddressesTable)
+      .where(and(
+        eq(savedAddressesTable.userId, current.id),
+        eq(savedAddressesTable.isPrimary, true),
+      ))
+      .limit(1);
+    if (!primaryAddress) {
+      await tx.insert(savedAddressesTable).values({
+        userId: current.id,
+        label: "Home",
+        address: defaultAddress,
+        latitude: hasCoordinatePair ? latitude : null,
+        longitude: hasCoordinatePair ? longitude : null,
+        isPrimary: true,
+      });
+    } else if (addressChanged) {
+      await tx.update(savedAddressesTable).set({
+        address: defaultAddress,
+        latitude: hasCoordinatePair ? latitude : null,
+        longitude: hasCoordinatePair ? longitude : null,
+        version: primaryAddress.version + 1,
+        updatedAt: new Date(),
+      }).where(eq(savedAddressesTable.id, primaryAddress.id));
+    }
+    return [updatedUser];
+  });
 
   if (!user) {
     res.status(404).json({ error: "User not found" });
