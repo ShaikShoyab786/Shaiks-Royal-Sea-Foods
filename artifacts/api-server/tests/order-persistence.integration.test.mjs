@@ -82,23 +82,44 @@ test("validates coordinate boundaries before saving orders and preserves custome
       { userId: customerId, role: "customer" },
       process.env.SESSION_SECRET ?? "shaiks-royal-seafoods-secret",
     );
-    const createOrder = (latitude, longitude) => fetch(`http://127.0.0.1:${address.port}/api/orders`, {
-      method: "POST",
-      headers: {
-        authorization: `Bearer ${token}`,
-        "content-type": "application/json",
-      },
-      body: JSON.stringify({
+    const createOrder = (latitude, longitude, deliveryAddress = "22 Lake View Road, Vijayawada", clientDeliveryCharge) => {
+      const body = {
         timeslotId,
         deliveryDate: "2030-01-15",
         mobileNumber: "+91 91234-56789",
-        deliveryAddress: "22 Lake View Road, Vijayawada",
+        deliveryAddress,
         latitude,
         longitude,
         paymentMethod: "cod",
         items: [{ productId, weightKg: 1, packOptionId: "test-pack", quantity: 1 }],
-      }),
-    });
+      };
+      if (clientDeliveryCharge !== undefined) body.deliveryCharge = clientDeliveryCharge;
+      return fetch(`http://127.0.0.1:${address.port}/api/orders`, {
+        method: "POST",
+        headers: {
+          authorization: `Bearer ${token}`,
+          "content-type": "application/json",
+        },
+        body: JSON.stringify(body),
+      });
+    };
+
+    const updateProfile = (defaultAddress, defaultLatitude, defaultLongitude) =>
+      fetch(`http://127.0.0.1:${address.port}/api/auth/me`, {
+        method: "PATCH",
+        headers: {
+          authorization: `Bearer ${token}`,
+          "content-type": "application/json",
+        },
+        body: JSON.stringify({
+          firstName: profile.first_name,
+          lastName: profile.last_name,
+          phone: profile.phone,
+          defaultAddress,
+          ...(defaultLatitude !== undefined ? { defaultLatitude } : {}),
+          ...(defaultLongitude !== undefined ? { defaultLongitude } : {}),
+        }),
+      });
 
     for (const [latitude, longitude] of [[90, 0], [-90, 0], [0, 180], [0, -180]]) {
       const boundaryResponse = await createOrder(latitude, longitude);
@@ -186,6 +207,75 @@ test("validates coordinate boundaries before saving orders and preserves custome
         `${confirmationMethod}: saved fee must match the checkout estimate`,
       );
     }
+
+    const addressB = "44 Riverside Avenue, Vijayawada";
+    const latitudeB = 16.5124;
+    const longitudeB = 80.6371;
+    const updateB = await updateProfile(addressB, latitudeB, longitudeB);
+    const updateBBody = await updateB.json();
+    assert.equal(updateB.status, 200, JSON.stringify(updateBBody));
+    assert.equal(updateBBody.user.defaultAddress, addressB);
+    assert.equal(updateBBody.user.defaultLatitude, latitudeB);
+    assert.equal(updateBBody.user.defaultLongitude, longitudeB);
+
+    const addressC = "8 Kanuru Main Road, Vijayawada";
+    const latitudeC = 16.514;
+    const longitudeC = 80.651;
+    const updateC = await updateProfile(addressC, latitudeC, longitudeC);
+    const updateCBody = await updateC.json();
+    assert.equal(updateC.status, 200, JSON.stringify(updateCBody));
+    assert.equal(updateCBody.user.defaultAddress, addressC);
+    assert.equal(updateCBody.user.defaultLatitude, latitudeC);
+    assert.equal(updateCBody.user.defaultLongitude, longitudeC);
+
+    const unconfirmedAddress = await updateProfile("New unconfirmed address, Vijayawada");
+    assert.equal(unconfirmedAddress.status, 400, "a changed saved address must not keep old coordinates");
+    const incompleteCoordinatePair = await updateProfile(
+      "Another unconfirmed address, Vijayawada",
+      16.52,
+    );
+    assert.equal(incompleteCoordinatePair.status, 400, "partial coordinate pairs must be rejected");
+
+    const latestLocationOrder = await createOrder(
+      latitudeC,
+      longitudeC,
+      addressC,
+      999999,
+    );
+    const latestLocationBody = await latestLocationOrder.json();
+    assert.equal(latestLocationOrder.status, 201, JSON.stringify(latestLocationBody));
+    assert.equal(latestLocationBody.deliveryAddress, addressC);
+    assert.equal(latestLocationBody.latitude, latitudeC);
+    assert.equal(latestLocationBody.longitude, longitudeC);
+    assert.equal(
+      latestLocationBody.deliveryCharge,
+      calcDeliveryCharge(haversineKm(HUB_LAT, HUB_LNG, latitudeC, longitudeC)),
+      "the server must calculate the fee from the latest selected coordinates",
+    );
+    assert.notEqual(latestLocationBody.deliveryCharge, 999999, "client-submitted fee must be ignored");
+
+    const orderCountBeforeShortAddress = await database.query(
+      "SELECT count(*)::int AS count FROM orders WHERE customer_id = $1",
+      [customerId],
+    );
+    const shortAddressOrder = await createOrder(latitudeC, longitudeC, "Kanuru");
+    assert.equal(shortAddressOrder.status, 400, "incomplete addresses must be rejected");
+    const orderCountAfterShortAddress = await database.query(
+      "SELECT count(*)::int AS count FROM orders WHERE customer_id = $1",
+      [customerId],
+    );
+    assert.equal(
+      orderCountAfterShortAddress.rows[0].count,
+      orderCountBeforeShortAddress.rows[0].count,
+      "an incomplete address must not create an order",
+    );
+
+    const restoreProfile = await updateProfile(
+      profile.default_address,
+      profile.default_latitude,
+      profile.default_longitude,
+    );
+    assert.equal(restoreProfile.status, 200);
 
     const persistedProfile = await database.query(
       `SELECT phone, first_name, last_name, name, default_address, default_latitude, default_longitude

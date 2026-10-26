@@ -404,18 +404,56 @@ router.patch("/auth/me", requireAuth, requireRole("customer"), async (req, res):
     return;
   }
 
+  const latitude = parsed.data.defaultLatitude;
+  const longitude = parsed.data.defaultLongitude;
+  const latitudeProvided = latitude !== undefined;
+  const longitudeProvided = longitude !== undefined;
+  const hasCoordinatePair = typeof latitude === "number" && typeof longitude === "number";
+  const hasEmptyCoordinatePair = latitude === null && longitude === null;
+  if (
+    latitudeProvided !== longitudeProvided ||
+    (latitudeProvided && longitudeProvided && !hasCoordinatePair && !hasEmptyCoordinatePair)
+  ) {
+    res.status(400).json({ error: "Delivery latitude and longitude must be provided together" });
+    return;
+  }
+  if (
+    hasCoordinatePair &&
+    (!Number.isFinite(latitude) ||
+      latitude < -90 ||
+      latitude > 90 ||
+      !Number.isFinite(longitude) ||
+      longitude < -180 ||
+      longitude > 180)
+  ) {
+    res.status(400).json({ error: "Enter valid delivery coordinates" });
+    return;
+  }
+
+  const savedAddress = current.defaultAddress?.trim() ?? "";
+  const addressChanged = savedAddress !== defaultAddress;
+  if (
+    addressChanged &&
+    savedAddress.length >= 5 &&
+    !hasCoordinatePair
+  ) {
+    res.status(400).json({
+      error: "Confirm the updated delivery address on the map before saving it",
+    });
+    return;
+  }
+
   const profile = {
     firstName,
     lastName,
     name: `${firstName} ${lastName}`,
     phone,
     defaultAddress,
-    ...(parsed.data.defaultLatitude !== undefined
-      ? { defaultLatitude: parsed.data.defaultLatitude }
-      : {}),
-    ...(parsed.data.defaultLongitude !== undefined
-      ? { defaultLongitude: parsed.data.defaultLongitude }
-      : {}),
+    ...(latitudeProvided && longitudeProvided
+      ? { defaultLatitude: latitude, defaultLongitude: longitude }
+      : addressChanged
+        ? { defaultLatitude: null, defaultLongitude: null }
+        : {}),
   };
   const [existingPhoneUser] = await db.select().from(usersTable)
     .where(and(eq(usersTable.phone, phone), ne(usersTable.id, current.id)))

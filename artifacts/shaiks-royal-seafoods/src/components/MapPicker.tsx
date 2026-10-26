@@ -67,7 +67,9 @@ function loadGoogleMaps(): Promise<GoogleMaps> {
   return googleMapsPromise;
 }
 
-export async function geocodeAddress(address: string): Promise<{ lat: number; lng: number } | null> {
+export async function geocodeAddress(
+  address: string,
+): Promise<{ lat: number; lng: number; formattedAddress: string } | null> {
   if (!address.trim()) return null;
   const maps = await loadGoogleMaps();
   const geocoder = new maps.Geocoder();
@@ -82,7 +84,11 @@ export async function geocodeAddress(address: string): Promise<{ lat: number; ln
   });
   const location = results[0]?.geometry?.location;
   if (!location) return null;
-  return { lat: location.lat(), lng: location.lng() };
+  return {
+    lat: location.lat(),
+    lng: location.lng(),
+    formattedAddress: results[0]?.formatted_address || address.trim(),
+  };
 }
 
 export async function reverseGeocodeCoordinates(lat: number, lng: number): Promise<string | null> {
@@ -104,6 +110,7 @@ interface Props {
   lat: number;
   lng: number;
   onChange: (lat: number, lng: number, address?: string) => void;
+  onSelectionPending?: () => void;
   onAvailabilityChange?: (unavailable: boolean) => void;
 }
 
@@ -116,14 +123,19 @@ const markerIcon = (maps: GoogleMaps) => ({
   scale: 9,
 });
 
-export function MapPicker({ lat, lng, onChange, onAvailabilityChange }: Props) {
+export function MapPicker({ lat, lng, onChange, onSelectionPending, onAvailabilityChange }: Props) {
   const mapElementRef = useRef<HTMLDivElement>(null);
   const mapRef = useRef<GoogleMaps>(null);
   const markerRef = useRef<GoogleMaps>(null);
   const autocompleteRef = useRef<GoogleMaps>(null);
   const searchInputRef = useRef<HTMLInputElement>(null);
+  const onChangeRef = useRef(onChange);
+  const onSelectionPendingRef = useRef(onSelectionPending);
+  const reverseGeocodeSequenceRef = useRef(0);
   const [searching, setSearching] = useState(true);
   const [mapError, setMapError] = useState<string | null>(null);
+  onChangeRef.current = onChange;
+  onSelectionPendingRef.current = onSelectionPending;
 
   useEffect(() => {
     let cancelled = false;
@@ -165,28 +177,29 @@ export function MapPicker({ lat, lng, onChange, onAvailabilityChange }: Props) {
         });
         markerRef.current = marker;
 
+        const resolveMovedPin = async (nextLat: number, nextLng: number) => {
+          const requestSequence = ++reverseGeocodeSequenceRef.current;
+          onChangeRef.current(nextLat, nextLng);
+          try {
+            const address = await reverseGeocodeCoordinates(nextLat, nextLng);
+            if (requestSequence !== reverseGeocodeSequenceRef.current) return;
+            onChangeRef.current(nextLat, nextLng, address ?? undefined);
+          } catch {
+            // Keep the moved pin unconfirmed until its address can be resolved.
+          }
+        };
+
         map.addListener('click', async (event: any) => {
           const nextLat = event.latLng.lat();
           const nextLng = event.latLng.lng();
-          onChange(nextLat, nextLng);
-          try {
-            onChange(nextLat, nextLng, await reverseGeocodeCoordinates(nextLat, nextLng) ?? undefined);
-          } catch {
-            // The pin is still usable if reverse geocoding is temporarily unavailable.
-          }
+          marker.setPosition({ lat: nextLat, lng: nextLng });
+          await resolveMovedPin(nextLat, nextLng);
         });
 
         marker.addListener('dragend', async () => {
           const position = marker.getPosition();
           if (!position) return;
-          const nextLat = position.lat();
-          const nextLng = position.lng();
-          onChange(nextLat, nextLng);
-          try {
-            onChange(nextLat, nextLng, await reverseGeocodeCoordinates(nextLat, nextLng) ?? undefined);
-          } catch {
-            // The pin is still usable if reverse geocoding is temporarily unavailable.
-          }
+          await resolveMovedPin(position.lat(), position.lng());
         });
 
         if (searchInputRef.current) {
@@ -200,12 +213,13 @@ export function MapPicker({ lat, lng, onChange, onAvailabilityChange }: Props) {
             const place = autocomplete.getPlace();
             const location = place.geometry?.location;
             if (!location) return;
+            reverseGeocodeSequenceRef.current += 1;
             const nextLat = location.lat();
             const nextLng = location.lng();
             map.panTo({ lat: nextLat, lng: nextLng });
             map.setZoom(17);
             marker.setPosition({ lat: nextLat, lng: nextLng });
-            onChange(nextLat, nextLng, place.formatted_address || place.name);
+            onChangeRef.current(nextLat, nextLng, place.formatted_address || place.name);
           });
         }
 
@@ -246,6 +260,10 @@ export function MapPicker({ lat, lng, onChange, onAvailabilityChange }: Props) {
           placeholder="Search your address, area or landmark"
           className="h-12 bg-background pl-9"
           disabled={Boolean(mapError)}
+          onChange={() => {
+            reverseGeocodeSequenceRef.current += 1;
+            onSelectionPendingRef.current?.();
+          }}
         />
       </div>
 

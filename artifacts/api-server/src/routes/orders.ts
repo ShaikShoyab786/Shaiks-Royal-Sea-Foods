@@ -364,13 +364,18 @@ router.post(
     const {
       timeslotId,
       mobileNumber,
-      deliveryAddress,
+      deliveryAddress: rawDeliveryAddress,
       latitude,
       longitude,
       paymentMethod,
       notes,
       items,
     } = parsed.data;
+    const deliveryAddress = rawDeliveryAddress.trim();
+    if (deliveryAddress.length < 10) {
+      res.status(400).json({ error: "Enter a complete delivery address before placing the order" });
+      return;
+    }
     if (
       !Number.isFinite(latitude) ||
       latitude < -90 ||

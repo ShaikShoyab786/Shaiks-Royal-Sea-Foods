@@ -1,6 +1,6 @@
 import { usePageContent } from '@/lib/pageContent';
 import { PageImageBanner } from '@/components/PageImageBanner';
-import React, { useState, useEffect, useCallback, useRef } from 'react';
+import React, { useState, useEffect, useCallback } from 'react';
 import { Navbar } from '@/components/Navbar';
 import { useCartStore } from '@/store/useCartStore';
 import { playConfiguredSound, soundEnabledFromStorage } from '@/lib/sounds';
@@ -80,7 +80,6 @@ export default function CheckoutPage() {
   const [manualLatitude, setManualLatitude] = useState('');
   const [manualLongitude, setManualLongitude] = useState('');
   const [saveAsDefault, setSaveAsDefault] = useState(false);
-  const profileInitialized = useRef(false);
 
   const { data: timeslots, isLoading: loadingTimeslots } = useListTimeslots();
   const { data: profileData } = useGetMe({
@@ -124,13 +123,19 @@ export default function CheckoutPage() {
   }, []);
 
   const handleMapChange = (newLat: number, newLng: number, address?: string) => {
-    form.setValue('latitude', newLat, { shouldValidate: true });
-    form.setValue('longitude', newLng, { shouldValidate: true });
-    if (address) {
-      form.setValue('deliveryAddress', address, { shouldValidate: true, shouldDirty: true });
+    if (!hasValidCoordinates(newLat, newLng)) {
+      setLocationConfirmed(false);
+      return;
+    }
+    form.setValue('latitude', newLat, { shouldValidate: true, shouldDirty: true });
+    form.setValue('longitude', newLng, { shouldValidate: true, shouldDirty: true });
+    if (address?.trim()) {
+      form.setValue('deliveryAddress', address.trim(), { shouldValidate: true, shouldDirty: true });
+      setLocationConfirmed(true);
+    } else {
+      setLocationConfirmed(false);
     }
     recalcDistance(newLat, newLng);
-    setLocationConfirmed(true);
   };
 
   const confirmManualCoordinates = () => {
@@ -157,11 +162,14 @@ export default function CheckoutPage() {
   }, [items, setLocation]);
 
   useEffect(() => {
-    if (!profile || profileInitialized.current) return;
-    profileInitialized.current = true;
+    if (!profile || form.formState.isDirty) return;
 
-    const latitude = profile.defaultLatitude ?? HUB_LAT;
-    const longitude = profile.defaultLongitude ?? HUB_LNG;
+    const hasSavedCoordinates =
+      profile.defaultLatitude != null &&
+      profile.defaultLongitude != null &&
+      hasValidCoordinates(profile.defaultLatitude, profile.defaultLongitude);
+    const latitude = hasSavedCoordinates ? profile.defaultLatitude! : HUB_LAT;
+    const longitude = hasSavedCoordinates ? profile.defaultLongitude! : HUB_LNG;
     form.reset({
       deliveryAddress: profile.defaultAddress ?? '',
       mobileNumber: profile.phone?.replace(/^91/, '') ?? '',
@@ -172,30 +180,33 @@ export default function CheckoutPage() {
       notes: '',
     });
     recalcDistance(latitude, longitude);
+    setLocationConfirmed(hasSavedCoordinates);
 
-    if (
-      profile.defaultLatitude !== null &&
-      profile.defaultLongitude !== null &&
-      hasValidCoordinates(profile.defaultLatitude, profile.defaultLongitude)
-    ) {
-      setLocationConfirmed(true);
-      return;
-    }
+    const savedAddress = profile.defaultAddress;
+    if (hasSavedCoordinates || !savedAddress) return;
 
-    if (profile.defaultAddress) {
-      geocodeAddress(profile.defaultAddress)
-        .then((coordinates) => {
-          if (!coordinates) return;
-          form.setValue('latitude', coordinates.lat);
-          form.setValue('longitude', coordinates.lng);
-          recalcDistance(coordinates.lat, coordinates.lng);
-          setLocationConfirmed(true);
-        })
-        .catch(() => {
-          toast.info('Review your delivery pin on the map before placing the order.');
+    let stillCurrent = true;
+    geocodeAddress(savedAddress)
+      .then((coordinates) => {
+        if (!stillCurrent || !coordinates || form.formState.isDirty) return;
+        form.setValue('deliveryAddress', coordinates.formattedAddress || savedAddress, {
+          shouldValidate: true,
         });
-    }
-  }, [profile, form, recalcDistance, today]);
+        form.setValue('latitude', coordinates.lat, { shouldValidate: true });
+        form.setValue('longitude', coordinates.lng, { shouldValidate: true });
+        recalcDistance(coordinates.lat, coordinates.lng);
+        setLocationConfirmed(true);
+      })
+      .catch(() => {
+        if (stillCurrent) {
+          toast.info('Review and confirm your delivery pin on the map before placing the order.');
+        }
+      });
+
+    return () => {
+      stillCurrent = false;
+    };
+  }, [profile, form, form.formState.isDirty, recalcDistance, today]);
 
   const getLocation = async () => {
     setIsLocating(true);
@@ -207,11 +218,15 @@ export default function CheckoutPage() {
           try {
             address = (await reverseGeocodeCoordinates(latitude, longitude)) ?? undefined;
           } catch {
-            // GPS is still useful even if the address lookup fails.
+            // Coordinates alone are not enough to confirm the delivery address.
           }
           handleMapChange(latitude, longitude, address);
           setIsLocating(false);
-          toast.success(address ? 'Location found — review the pin before continuing' : 'Location acquired — drag the pin to fine-tune');
+          if (address) {
+            toast.success('Location found — review the pin before continuing');
+          } else {
+            toast.error('Could not verify the address. Search and select it on the map before continuing.');
+          }
         },
         () => {
           setIsLocating(false);
@@ -355,6 +370,7 @@ export default function CheckoutPage() {
                        lat={lat}
                        lng={lng}
                        onChange={handleMapChange}
+                       onSelectionPending={() => setLocationConfirmed(false)}
                        onAvailabilityChange={setMapsUnavailable}
                      />
 
