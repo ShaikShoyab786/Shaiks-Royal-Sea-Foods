@@ -392,15 +392,21 @@ router.patch("/auth/me", requireAuth, requireRole("customer"), async (req, res):
   const firstName = parsed.data.firstName.trim();
   const lastName = parsed.data.lastName.trim();
   const phone = normalizeIndianPhone(parsed.data.phone);
-  const defaultAddress = parsed.data.defaultAddress.trim();
-  if (!firstName || !lastName || !phone || defaultAddress.length < 5) {
-    res.status(400).json({ error: "First name, last name, a valid Indian mobile number and address are required" });
+  if (!firstName || !lastName || !phone) {
+    res.status(400).json({ error: "First name, last name, and a valid Indian mobile number are required" });
     return;
   }
 
   const [current] = await db.select().from(usersTable).where(eq(usersTable.id, req.user!.userId)).limit(1);
   if (!current?.email) {
     res.status(404).json({ error: "User not found" });
+    return;
+  }
+
+  const defaultAddress =
+    parsed.data.defaultAddress?.trim() || current.defaultAddress?.trim() || "";
+  if (defaultAddress.length > 0 && defaultAddress.length < 5) {
+    res.status(400).json({ error: "Enter a complete delivery address" });
     return;
   }
 
@@ -448,7 +454,7 @@ router.patch("/auth/me", requireAuth, requireRole("customer"), async (req, res):
     lastName,
     name: `${firstName} ${lastName}`,
     phone,
-    defaultAddress,
+    defaultAddress: defaultAddress || null,
     ...(latitudeProvided && longitudeProvided
       ? { defaultLatitude: latitude, defaultLongitude: longitude }
       : addressChanged
@@ -477,7 +483,7 @@ router.patch("/auth/me", requireAuth, requireRole("customer"), async (req, res):
         eq(savedAddressesTable.isPrimary, true),
       ))
       .limit(1);
-    if (!primaryAddress) {
+    if (!primaryAddress && defaultAddress) {
       await tx.insert(savedAddressesTable).values({
         userId: current.id,
         label: "Home",
@@ -486,7 +492,7 @@ router.patch("/auth/me", requireAuth, requireRole("customer"), async (req, res):
         longitude: hasCoordinatePair ? longitude : null,
         isPrimary: true,
       });
-    } else if (addressChanged) {
+    } else if (primaryAddress && addressChanged) {
       await tx.update(savedAddressesTable).set({
         address: defaultAddress,
         latitude: hasCoordinatePair ? latitude : null,

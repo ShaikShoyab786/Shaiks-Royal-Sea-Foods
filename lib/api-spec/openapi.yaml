@@ -1366,7 +1366,6 @@ components:
         - firstName
         - lastName
         - phone
-        - defaultAddress
 
     SavedAddress:
       type: object

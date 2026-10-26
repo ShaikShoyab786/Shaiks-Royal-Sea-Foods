@@ -170,6 +170,9 @@ export default function OrdersPage() {
                               <MapPin className="h-3.5 w-3.5 text-primary shrink-0" />
                               {order.deliveryAddress}
                             </p>
+                            {order.recipientName && (
+                              <p><span className="font-medium text-foreground">Deliver to:</span> {order.recipientName}</p>
+                            )}
                           </div>
 
                           {/* Cancel button */}

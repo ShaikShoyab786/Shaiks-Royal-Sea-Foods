@@ -165,6 +165,9 @@ export default function ExecutiveOrderDetailPage() {
               <div>
                 <p className="text-xs uppercase tracking-wider text-muted-foreground mb-1">Customer</p>
                 <h2 className="text-xl font-bold">{order.customerName}</h2>
+                {order.recipientName && (
+                  <p className="mt-1 text-sm text-muted-foreground">Deliver to: <span className="font-medium text-foreground">{order.recipientName}</span></p>
+                )}
               </div>
               <Button data-testid="executive-call-customer" size="icon" variant="outline" className="rounded-full border-primary/50 text-primary bg-primary/5" onClick={() => window.open(`tel:${order.customerPhone}`)}>
                 <Phone className="h-5 w-5" />

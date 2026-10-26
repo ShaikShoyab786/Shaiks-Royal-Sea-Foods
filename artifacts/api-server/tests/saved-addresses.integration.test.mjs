@@ -26,9 +26,9 @@ test("saved addresses enforce ownership and primary rules; checkout rejects stal
       const inserted = await database.query(
         `INSERT INTO users
           (email, name, first_name, last_name, phone, default_address, default_latitude, default_longitude, role)
-         VALUES ($1, $2, 'Original', 'Customer', '919876543210', 'Legacy profile address, Vijayawada', 16.51, 80.62, $3)
+         VALUES ($1, $2, 'Original', 'Customer', $3, 'Legacy profile address, Vijayawada', 16.51, 80.62, $4)
          RETURNING id`,
-        [`saved-address-${key}-${fixture}@example.invalid`, `Saved ${key}`, role],
+        [`saved-address-${key}-${fixture}@example.invalid`, `Saved ${key}`, key === "customer" ? "919876541234" : null, role],
       );
       userIds[key] = inserted.rows[0].id;
     }
@@ -78,6 +78,18 @@ test("saved addresses enforce ownership and primary rules; checkout rejects stal
       catch { parsed = { error: text }; }
       return { status: response.status, body: parsed };
     }
+
+    const accountOnlyUpdate = await request("customer", "PATCH", "/auth/me", {
+      firstName: "Updated",
+      lastName: "Customer",
+      phone: "919876541234",
+    });
+    assert.equal(accountOnlyUpdate.status, 200, JSON.stringify(accountOnlyUpdate.body));
+    const legacyAddressList = await request("customer", "GET", "/addresses");
+    assert.equal(legacyAddressList.body.length, 1);
+    assert.equal(legacyAddressList.body[0].latitude, null);
+    assert.equal(legacyAddressList.body[0].longitude, null, "editing profile details must not revive old profile coordinates");
+    assert.equal((await request("customer", "DELETE", `/addresses/${legacyAddressList.body[0].id}`)).status, 204);
 
     const requestedAddressA = {
       label: "Home",
@@ -162,6 +174,10 @@ test("saved addresses enforce ownership and primary rules; checkout rejects stal
     });
     assert.equal(changedA.status, 200, JSON.stringify(changedA.body));
     assert.equal(changedA.body.version, addressAVersion + 1, "editing the address and pin must invalidate its prior snapshot");
+
+    const replayAfterAddressChange = await request("customer", "POST", "/orders", orderBody);
+    assert.equal(replayAfterAddressChange.status, 200, JSON.stringify(replayAfterAddressChange.body));
+    assert.equal(replayAfterAddressChange.body.id, orderId, "an idempotent retry should return the order even if the address book changes afterward");
 
     const staleOrder = await request("customer", "POST", "/orders", {
       ...orderBody,

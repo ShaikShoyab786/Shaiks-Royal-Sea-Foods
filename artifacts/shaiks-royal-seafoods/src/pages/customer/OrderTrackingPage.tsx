@@ -284,6 +284,11 @@ export default function OrderTrackingPage() {
                 <div>
                   <p className="text-xs text-muted-foreground mb-2 flex items-center gap-1"><MapPin className="h-3 w-3" /> Address</p>
                   <p className="font-medium text-sm leading-relaxed">{order.deliveryAddress}</p>
+                  {order.recipientName && (
+                    <p className="mt-2 text-sm text-muted-foreground">
+                      Deliver to: <span className="font-medium text-foreground">{order.recipientName}</span>
+                    </p>
+                  )}
                 </div>
                 {(order.status === 'assigned' || order.status === 'out_for_delivery' || order.status === 'delivered') && order.executiveName && (
                   <div className="rounded-lg border border-primary/20 bg-primary/5 p-4">

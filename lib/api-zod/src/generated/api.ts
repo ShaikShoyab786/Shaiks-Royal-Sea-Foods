@@ -144,7 +144,7 @@ export const UpdateMyProfileBody = zod.object({
   "firstName": zod.string().min(1).max(updateMyProfileBodyFirstNameMax),
   "lastName": zod.string().min(1).max(updateMyProfileBodyLastNameMax),
   "phone": zod.string().min(updateMyProfileBodyPhoneMin).max(updateMyProfileBodyPhoneMax),
-  "defaultAddress": zod.string().min(updateMyProfileBodyDefaultAddressMin).max(updateMyProfileBodyDefaultAddressMax),
+  "defaultAddress": zod.string().min(updateMyProfileBodyDefaultAddressMin).max(updateMyProfileBodyDefaultAddressMax).optional(),
   "defaultLatitude": zod.number().nullish(),
   "defaultLongitude": zod.number().nullish()
 })

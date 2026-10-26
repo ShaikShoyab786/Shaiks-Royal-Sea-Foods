@@ -38,7 +38,6 @@ const profileSchema = z.object({
   firstName: z.string().trim().min(1, 'First name is required').max(80),
   lastName: z.string().trim().min(1, 'Last name is required').max(80),
   phone: z.string().regex(/^\+?[1-9]\d{9,14}$/, 'Enter a valid mobile number'),
-  defaultAddress: z.string().trim().min(5, 'Enter your complete delivery address').max(500),
 });
 
 type ProfileFormValues = z.infer<typeof profileSchema>;
@@ -86,7 +85,6 @@ export default function AccountPage() {
       firstName: '',
       lastName: '',
       phone: '',
-      defaultAddress: '',
     },
   });
 
@@ -96,7 +94,6 @@ export default function AccountPage() {
         firstName: profile.firstName ?? '',
         lastName: profile.lastName ?? '',
         phone: formatPhone(profile.phone).replace(/^\+/, ''),
-        defaultAddress: profile.defaultAddress ?? '',
       });
     }
   }, [profile, editing, form, form.formState.isDirty]);
@@ -107,7 +104,6 @@ export default function AccountPage() {
         firstName: profile.firstName ?? '',
         lastName: profile.lastName ?? '',
         phone: formatPhone(profile.phone).replace(/^\+/, ''),
-        defaultAddress: profile.defaultAddress ?? '',
       });
     }
     setEditing(true);
@@ -121,12 +117,7 @@ export default function AccountPage() {
   const onSubmit = (values: ProfileFormValues) => {
     updateProfileMutation.mutate(
       {
-        data: {
-          ...values,
-          defaultAddress: profile?.defaultAddress ?? values.defaultAddress.trim(),
-          defaultLatitude: profile?.defaultLatitude ?? null,
-          defaultLongitude: profile?.defaultLongitude ?? null,
-        },
+        data: values,
       },
       {
         onSuccess: (result) => {

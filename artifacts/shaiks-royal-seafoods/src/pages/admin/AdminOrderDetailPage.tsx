@@ -195,6 +195,9 @@ export default function AdminOrderDetailPage() {
                     <p className="text-xs uppercase tracking-wider text-muted-foreground mb-1">Customer</p>
                     <p className="font-bold text-lg">{order.customerName}</p>
                     <p className="text-muted-foreground">{order.customerPhone}</p>
+                    {order.recipientName && (
+                      <p className="mt-2 text-sm">Deliver to: <span className="font-medium">{order.recipientName}</span></p>
+                    )}
                   </div>
                   
                   <div>

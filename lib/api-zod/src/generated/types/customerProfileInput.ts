@@ -26,7 +26,7 @@ export interface CustomerProfileInput {
      * @minLength 5
      * @maxLength 500
      */
-  defaultAddress: string;
+  defaultAddress?: string;
   /** @nullable */
   defaultLatitude?: number | null;
   /** @nullable */

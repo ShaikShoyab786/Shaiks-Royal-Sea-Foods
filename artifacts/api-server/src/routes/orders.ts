@@ -377,6 +377,19 @@ router.post(
       notes,
       items,
     } = parsed.data;
+    const [priorSubmission] = await db.select({ id: ordersTable.id }).from(ordersTable)
+      .where(and(
+        eq(ordersTable.customerId, req.user!.userId),
+        eq(ordersTable.submissionKey, submissionKey),
+      ))
+      .limit(1);
+    if (priorSubmission) {
+      const priorOrder = await buildOrderResponse(priorSubmission.id);
+      if (priorOrder) {
+        res.status(200).json(CreateOrderResponse.parse(priorOrder));
+        return;
+      }
+    }
     const [savedAddress] = await db.select().from(savedAddressesTable)
       .where(and(
         eq(savedAddressesTable.id, savedAddressId),
