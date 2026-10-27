@@ -2,7 +2,7 @@
 - [OTP input handling](otp-input-handling.md) — keep OTP entry native/uncontrolled; the prior form controller focused but discarded mobile keystrokes
 - [Browser test runtime](browser-test-runtime.md) — Playwright uses the workspace Chromium binary because bundled browser downloads are not present
 - [Drizzle constraint errors](drizzle-constraint-errors.md) — PostgreSQL constraint metadata may be nested in Drizzle's error cause chain
-- [Google Maps authorization failures](google-maps-auth-failure.md) — Maps can signal key/billing failures after the script loads, so checkout fallback must listen for the auth-failure callback
+- [Google Maps authorization and Routes setup](google-maps-auth-failure.md) — handle browser auth failures and keep road-routing credentials server-side
 - [Admin-managed content and product options](admin-managed-content.md) — admin editing scope, custom pack sizes, and role-based sound management requirements
 - [App Storage sidecar auth](app-storage-sidecar.md) — use Replit’s sidecar signer and direct browser PUTs; default Google SDK credentials are unavailable in this app runtime
 - [Executive cash summary](executive-cash-accounting.md) — cash-to-submit is verified COD receipts; actual handovers are not tracked yet
