@@ -300,7 +300,15 @@ export function SavedAddressBook({ mode, selectedAddressId, onSelect, onSaved }:
       </Card>
 
       <Dialog open={dialogOpen} onOpenChange={setDialogOpen}>
-        <DialogContent className="max-w-2xl">
+        <DialogContent
+          className="max-w-2xl"
+          onInteractOutside={(event) => {
+            const target = event.target;
+            if (target instanceof Element && target.closest('.pac-container')) {
+              event.preventDefault();
+            }
+          }}
+        >
           <DialogHeader>
             <DialogTitle>{editingAddress ? 'Edit saved address' : 'Add a delivery address'}</DialogTitle>
             <DialogDescription>
