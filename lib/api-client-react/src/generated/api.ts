@@ -38,6 +38,8 @@ import type {
   DailyReport,
   DeliveryOtpResponse,
   DeliveryOtpVerifyInput,
+  DeliveryQuote,
+  DeliveryQuoteInput,
   ErrorResponse,
   Executive,
   ExecutiveAssignmentOffer,
@@ -1781,6 +1783,77 @@ export const useArchiveCoupon = <TError = ErrorType<ErrorResponse>,
         TContext
       > => {
       return useMutation(getArchiveCouponMutationOptions(options));
+    }
+
+export const getQuoteDeliveryUrl = () => {
+
+
+
+
+  return `/api/delivery/quote`
+}
+
+/**
+ * @summary Calculate a one-way road-distance delivery quote from the hub
+ */
+export const quoteDelivery = async (deliveryQuoteInput: DeliveryQuoteInput, options?: RequestInit): Promise<DeliveryQuote> => {
+
+  return customFetch<DeliveryQuote>(getQuoteDeliveryUrl(),
+  {
+    ...options,
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json', ...options?.headers },
+    body: JSON.stringify(deliveryQuoteInput)
+  }
+);}
+
+
+
+
+
+export const getQuoteDeliveryMutationOptions = <TError = ErrorType<ErrorResponse>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof quoteDelivery>>, TError,{data: BodyType<DeliveryQuoteInput>}, TContext>, request?: SecondParameter<typeof customFetch>}
+): UseMutationOptions<Awaited<ReturnType<typeof quoteDelivery>>, TError,{data: BodyType<DeliveryQuoteInput>}, TContext> => {
+
+const mutationKey = ['quoteDelivery'];
+const {mutation: mutationOptions, request: requestOptions} = options ?
+      options.mutation && 'mutationKey' in options.mutation && options.mutation.mutationKey ?
+      options
+      : {...options, mutation: {...options.mutation, mutationKey}}
+      : {mutation: { mutationKey, }, request: undefined};
+
+
+
+
+      const mutationFn: MutationFunction<Awaited<ReturnType<typeof quoteDelivery>>, {data: BodyType<DeliveryQuoteInput>}> = (props) => {
+          const {data} = props ?? {};
+
+          return  quoteDelivery(data,requestOptions)
+        }
+
+
+
+
+
+
+  return  { mutationFn, ...mutationOptions }}
+
+    export type QuoteDeliveryMutationResult = NonNullable<Awaited<ReturnType<typeof quoteDelivery>>>
+    export type QuoteDeliveryMutationBody = BodyType<DeliveryQuoteInput>
+    export type QuoteDeliveryMutationError = ErrorType<ErrorResponse>
+
+    /**
+ * @summary Calculate a one-way road-distance delivery quote from the hub
+ */
+export const useQuoteDelivery = <TError = ErrorType<ErrorResponse>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof quoteDelivery>>, TError,{data: BodyType<DeliveryQuoteInput>}, TContext>, request?: SecondParameter<typeof customFetch>}
+ ): UseMutationResult<
+        Awaited<ReturnType<typeof quoteDelivery>>,
+        TError,
+        {data: BodyType<DeliveryQuoteInput>},
+        TContext
+      > => {
+      return useMutation(getQuoteDeliveryMutationOptions(options));
     }
 
 export const getListOrdersUrl = (params?: ListOrdersParams,) => {

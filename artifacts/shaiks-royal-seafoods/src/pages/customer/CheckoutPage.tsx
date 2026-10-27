@@ -12,6 +12,7 @@ import {
   getGetMeQueryKey,
   getListSavedAddressesQueryKey,
   useCreateOrder,
+  useQuoteDelivery,
   useValidateCoupon,
   useGetMe,
   useListSavedAddresses,
@@ -39,7 +40,7 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@
 import { Checkbox } from '@/components/ui/checkbox';
 import { Loader2, MapPin, CheckCircle2, AlertCircle, ShoppingBag, Check, UserRound, UsersRound, ExternalLink, TicketPercent, X } from 'lucide-react';
 import { SavedAddressBook } from '@/components/customer/SavedAddressBook';
-import { calcDeliveryCharge, haversineKm, HUB_LAT, HUB_LNG } from '@workspace/delivery';
+import { HUB_LAT, HUB_LNG } from '@workspace/delivery';
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog';
 import { formatRupees } from '@/lib/productPricing';
 
@@ -79,6 +80,10 @@ function hasValidCoordinates(latitude: number, longitude: number) {
   );
 }
 
+function quoteCoordinatesKey(latitude: number, longitude: number) {
+  return `${latitude},${longitude}`;
+}
+
 function coordinatesMatchForm(
   address: SavedAddress,
   values: Pick<z.infer<typeof checkoutSchema>, 'deliveryAddress' | 'latitude' | 'longitude' | 'savedAddressVersion'>,
@@ -107,6 +112,9 @@ export default function CheckoutPage() {
   const { items, getTotal, clearCart, syncCatalog } = useCartStore();
   const queryClient = useQueryClient();
   const [distanceKm, setDistanceKm] = useState<number>(0);
+  const [deliveryQuote, setDeliveryQuote] = useState<{ distanceKm: number; deliveryCharge: number } | null>(null);
+  const [routeQuoteStatus, setRouteQuoteStatus] = useState<'idle' | 'loading' | 'ready' | 'error'>('idle');
+  const [routeQuoteError, setRouteQuoteError] = useState('');
   const [locationConfirmed, setLocationConfirmed] = useState(false);
   const [selectedAddressId, setSelectedAddressId] = useState<number | null>(null);
   const [makeSelectedPrimary, setMakeSelectedPrimary] = useState(false);
@@ -116,6 +124,8 @@ export default function CheckoutPage() {
   const [appliedCoupon, setAppliedCoupon] = useState<CouponValidation | null>(null);
   const [pricingReview, setPricingReview] = useState<OrderPricingReview | null>(null);
   const submissionKeyRef = useRef<string | null>(null);
+  const routeQuoteRequestRef = useRef(0);
+  const quotedCoordinatesRef = useRef<string | null>(null);
 
   const { data: timeslots, isLoading: loadingTimeslots } = useListTimeslots();
   const { data: catalog } = useListProducts();
@@ -135,6 +145,7 @@ export default function CheckoutPage() {
     },
   });
   const createOrderMutation = useCreateOrder();
+  const quoteDeliveryMutation = useQuoteDelivery();
   const validateCouponMutation = useValidateCoupon();
   const setPrimaryAddressMutation = useSetPrimarySavedAddress();
   const profile = profileData ?? authUser;
@@ -142,11 +153,12 @@ export default function CheckoutPage() {
   const selectedAddress = addresses.find((address) => address.id === selectedAddressId) ?? null;
 
   const subtotal = getTotal();
-  const deliveryCharge = calcDeliveryCharge(distanceKm);
+  const deliveryCharge = deliveryQuote?.deliveryCharge ?? 0;
+  const routeQuoteReady = routeQuoteStatus === 'ready' && deliveryQuote !== null;
   const displayedSubtotal = pricingReview?.merchandiseSubtotal ?? appliedCoupon?.merchandiseSubtotal ?? subtotal;
   const couponDiscount = pricingReview?.couponDiscount ?? appliedCoupon?.discountAmount ?? 0;
   const displayedDeliveryCharge = pricingReview?.deliveryCharge ?? deliveryCharge;
-  const total = pricingReview?.total ?? Math.max(0, displayedSubtotal - couponDiscount) + displayedDeliveryCharge;
+  const total = pricingReview?.total ?? Math.max(0, displayedSubtotal - couponDiscount) + (routeQuoteReady ? displayedDeliveryCharge : 0);
 
   const today = format(new Date(), 'yyyy-MM-dd');
   const tomorrow = format(addDays(new Date(), 1), 'yyyy-MM-dd');
@@ -171,11 +183,35 @@ export default function CheckoutPage() {
   const selectedDate = form.watch('deliveryDate');
   const recipientType = form.watch('recipientType');
 
-  // Recalculate distance whenever lat/lng changes
-  const recalcDistance = useCallback((latitude: number, longitude: number) => {
-    const dist = haversineKm(HUB_LAT, HUB_LNG, latitude, longitude);
-    setDistanceKm(dist);
-  }, []);
+  const recalcDistance = useCallback((latitude: number, longitude: number, confirmed: boolean) => {
+    const requestId = ++routeQuoteRequestRef.current;
+    setDeliveryQuote(null);
+    setDistanceKm(0);
+    setRouteQuoteError('');
+    quotedCoordinatesRef.current = null;
+
+    if (!confirmed || !hasValidCoordinates(latitude, longitude)) {
+      setRouteQuoteStatus('idle');
+      return;
+    }
+
+    const coordinatesKey = quoteCoordinatesKey(latitude, longitude);
+    setRouteQuoteStatus('loading');
+    quoteDeliveryMutation.mutate({ data: { latitude, longitude } }, {
+      onSuccess: (quote) => {
+        if (routeQuoteRequestRef.current !== requestId) return;
+        setDeliveryQuote(quote);
+        setDistanceKm(quote.distanceKm);
+        quotedCoordinatesRef.current = coordinatesKey;
+        setRouteQuoteStatus('ready');
+      },
+      onError: (error: any) => {
+        if (routeQuoteRequestRef.current !== requestId) return;
+        setRouteQuoteError(error?.data?.error || 'Road distance could not be calculated. Please retry.');
+        setRouteQuoteStatus('error');
+      },
+    });
+  }, [quoteDeliveryMutation.mutate]);
 
   useEffect(() => {
     if (items.length === 0) setLocation('/cart');
@@ -205,7 +241,7 @@ export default function CheckoutPage() {
       paymentMethod: OrderInputPaymentMethod.cod,
       notes: '',
     });
-    recalcDistance(latitude, longitude);
+    recalcDistance(latitude, longitude, hasSavedCoordinates);
     setLocationConfirmed(hasSavedCoordinates);
   }, [addressesQuery.data, addresses, profile, form, form.formState.isDirty, recalcDistance, today]);
 
@@ -223,7 +259,7 @@ export default function CheckoutPage() {
     form.setValue('deliveryAddress', address.address, { shouldValidate: true, shouldDirty: true });
     form.setValue('latitude', latitude, { shouldValidate: true, shouldDirty: true });
     form.setValue('longitude', longitude, { shouldValidate: true, shouldDirty: true });
-    recalcDistance(latitude, longitude);
+    recalcDistance(latitude, longitude, hasCoordinates);
     setLocationConfirmed(hasCoordinates);
   };
 
@@ -272,6 +308,10 @@ export default function CheckoutPage() {
   const placeOrder = (values: z.infer<typeof checkoutSchema>) => {
     if (!selectedAddress || !locationConfirmed || !hasValidCoordinates(values.latitude, values.longitude)) {
       toast.error('Choose an address with a confirmed map pin before placing the order.');
+      return;
+    }
+    if (!routeQuoteReady || quotedCoordinatesRef.current !== quoteCoordinatesKey(values.latitude, values.longitude)) {
+      toast.error(routeQuoteError || 'Road distance must be available before placing the order.');
       return;
     }
     const submissionKey = submissionKeyRef.current ?? crypto.randomUUID();
@@ -329,12 +369,20 @@ export default function CheckoutPage() {
       toast.error('This saved address needs a fresh map confirmation. Edit the address and confirm its pin.');
       return;
     }
+    if (!routeQuoteReady || quotedCoordinatesRef.current !== quoteCoordinatesKey(values.latitude, values.longitude)) {
+      toast.error(routeQuoteError || 'Wait for the road-distance quote before reviewing your order.');
+      return;
+    }
     setPendingOrder(values);
     setConfirmationOpen(true);
   };
 
   const confirmPlaceOrder = async () => {
     if (!pendingOrder || !selectedAddress) return;
+    if (!routeQuoteReady || quotedCoordinatesRef.current !== quoteCoordinatesKey(pendingOrder.latitude, pendingOrder.longitude)) {
+      toast.error(routeQuoteError || 'Road distance must be available before placing the order.');
+      return;
+    }
     if (
       pendingOrder.savedAddressId !== selectedAddress.id ||
       !coordinatesMatchForm(selectedAddress, pendingOrder)
@@ -425,9 +473,28 @@ export default function CheckoutPage() {
                           <div className="mt-3 flex items-center rounded-lg border border-border bg-secondary/30 px-3 py-2.5 text-sm text-muted-foreground">
                             <MapPin className="mr-2 h-4 w-4 shrink-0 text-primary" />
                             {locationConfirmed
-                              ? `From Sri Keerthi Function Hall hub: ${distanceKm.toFixed(1)} km · Delivery fee ₹${deliveryCharge}`
+                              ? routeQuoteStatus === 'ready'
+                                ? `Driving route from Sri Keerthi Function Hall: ${distanceKm.toFixed(1)} km · Delivery fee ₹${deliveryCharge}`
+                                : routeQuoteStatus === 'loading'
+                                  ? 'Calculating driving distance from the delivery hub…'
+                                  : routeQuoteStatus === 'error'
+                                    ? 'Road distance is unavailable. Checkout is paused until it can be calculated.'
+                                    : 'Road distance is waiting to be calculated'
                               : 'Confirm this address pin before the delivery fee can be calculated'}
                           </div>
+                          {locationConfirmed && routeQuoteStatus === 'error' && (
+                            <div role="alert" className="mt-3 flex flex-wrap items-center justify-between gap-3 rounded-lg border border-destructive/30 bg-destructive/5 p-3 text-sm">
+                              <span>{routeQuoteError || 'No straight-line estimate was used.'}</span>
+                              <Button
+                                type="button"
+                                variant="outline"
+                                size="sm"
+                                onClick={() => recalcDistance(form.getValues('latitude'), form.getValues('longitude'), true)}
+                              >
+                                Retry distance
+                              </Button>
+                            </div>
+                          )}
                         </div>
                       ) : (
                         <div className="rounded-xl border border-amber-500/30 bg-amber-500/5 p-4 text-sm">
@@ -762,7 +829,7 @@ export default function CheckoutPage() {
                       <div className="flex justify-between">
                         <span className="text-muted-foreground">Delivery Charge</span>
                         <span className="font-medium">
-                          {!locationConfirmed ? 'Pending' : formatRupees(displayedDeliveryCharge)}
+                          {!routeQuoteReady ? routeQuoteStatus === 'error' ? 'Unavailable' : 'Pending' : formatRupees(displayedDeliveryCharge)}
                         </span>
                       </div>
                     </div>
@@ -772,7 +839,11 @@ export default function CheckoutPage() {
                     <div className="flex justify-between items-center mb-8">
                       <span className="font-bold font-serif text-lg">Total</span>
                       <span className="font-bold font-serif text-primary text-3xl">
-                        {formatRupees(locationConfirmed ? total : Math.max(0, displayedSubtotal - couponDiscount))}
+                        {routeQuoteReady
+                          ? formatRupees(total)
+                          : routeQuoteStatus === 'error'
+                            ? 'Pending'
+                            : formatRupees(Math.max(0, displayedSubtotal - couponDiscount))}
                       </span>
                     </div>
 
@@ -781,7 +852,7 @@ export default function CheckoutPage() {
                         type="submit"
                         size="lg"
                         className="w-full h-14 rounded-xl text-lg shadow-[0_0_20px_rgba(212,175,55,0.15)] hover:shadow-[0_0_30px_rgba(212,175,55,0.25)] hover:scale-[1.01] active:scale-[0.99] transition-all duration-200"
-                        disabled={createOrderMutation.isPending || setPrimaryAddressMutation.isPending || !locationConfirmed || !selectedAddress}
+                        disabled={createOrderMutation.isPending || setPrimaryAddressMutation.isPending || !locationConfirmed || !selectedAddress || !routeQuoteReady}
                       >
                         Review order
                       </Button>

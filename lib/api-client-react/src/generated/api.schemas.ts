@@ -377,6 +377,24 @@ export interface Order {
   completedAt: string | null;
 }
 
+export interface DeliveryQuoteInput {
+  /**
+     * @minimum -90
+     * @maximum 90
+     */
+  latitude: number;
+  /**
+     * @minimum -180
+     * @maximum 180
+     */
+  longitude: number;
+}
+
+export interface DeliveryQuote {
+  distanceKm: number;
+  deliveryCharge: number;
+}
+
 export type OrderInputPaymentMethod = typeof OrderInputPaymentMethod[keyof typeof OrderInputPaymentMethod];
 
 

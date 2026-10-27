@@ -1,4 +1,4 @@
-import { Router, type IRouter } from "express";
+import { Router, type IRouter, type Request, type Response } from "express";
 import {
   createCipheriv,
   createDecipheriv,
@@ -25,15 +25,12 @@ import {
   type ProductPackOption,
 } from "@workspace/db";
 import { requireAuth, requireRole } from "../middlewares/auth";
-import {
-  haversineKm,
-  calcDeliveryCharge,
-  HUB_LAT,
-  HUB_LNG,
-} from "../lib/delivery";
+import { getRoadDeliveryQuote, RouteDistanceError } from "../lib/routeDistance";
 import {
   ListOrdersQueryParams,
   ListOrdersResponse,
+  QuoteDeliveryBody,
+  QuoteDeliveryResponse,
   CreateOrderBody,
   CreateOrderResponse,
   type OrderPricingReview,
@@ -86,6 +83,18 @@ import {
 } from "../lib/notifications";
 
 const router: IRouter = Router();
+
+function sendRoadDistanceUnavailable(req: Request, res: Response, error: unknown, orderCreation = false) {
+  const details = error instanceof RouteDistanceError
+    ? { reason: error.reason, upstreamStatus: error.upstreamStatus }
+    : { reason: "unexpected_error" };
+  req.log.error(details, "Google Routes road-distance calculation failed");
+  res.status(503).json({
+    error: orderCreation
+      ? "Road distance is unavailable. No order was placed; please try again later."
+      : "Could not calculate road distance. Please retry. A straight-line estimate was not substituted.",
+  });
+}
 const DELIVERY_OTP_EXPIRY_GRACE_MS = 24 * 60 * 60 * 1000;
 const DELIVERY_OTP_MAX_ATTEMPTS = 5;
 
@@ -363,6 +372,26 @@ router.get("/orders", requireAuth, async (req, res): Promise<void> => {
   res.json(ListOrdersResponse.parse(orders.filter(Boolean)));
 });
 
+router.post(
+  "/delivery/quote",
+  requireAuth,
+  requireRole("customer", "admin"),
+  async (req, res): Promise<void> => {
+    const parsed = QuoteDeliveryBody.safeParse(req.body);
+    if (!parsed.success) {
+      res.status(400).json({ error: parsed.error.message });
+      return;
+    }
+
+    try {
+      const quote = await getRoadDeliveryQuote(parsed.data.latitude, parsed.data.longitude);
+      res.json(QuoteDeliveryResponse.parse(quote));
+    } catch (error) {
+      sendRoadDistanceUnavailable(req, res, error);
+    }
+  },
+);
+
 // POST /orders
 router.post(
   "/orders",
@@ -463,9 +492,16 @@ router.post(
         ? parsed.data.deliveryDate.toISOString().slice(0, 10)
         : String(parsed.data.deliveryDate);
 
-    // Calculate delivery distance and charge
-    const distanceKm = haversineKm(HUB_LAT, HUB_LNG, latitude, longitude);
-    const deliveryCharge = calcDeliveryCharge(distanceKm);
+    let distanceKm: number;
+    let deliveryCharge: number;
+    try {
+      const quote = await getRoadDeliveryQuote(latitude, longitude);
+      distanceKm = quote.distanceKm;
+      deliveryCharge = quote.deliveryCharge;
+    } catch (error) {
+      sendRoadDistanceUnavailable(req, res, error, true);
+      return;
+    }
 
     const transactionResult = await db.transaction(async (tx) => {
       await tx.execute(sql`select pg_advisory_xact_lock(hashtext(${`order-submit:${req.user!.userId}:${submissionKey}`}))`);
@@ -716,8 +752,16 @@ router.post(
     const deliveryDate = input.deliveryDate instanceof Date
       ? input.deliveryDate.toISOString().slice(0, 10)
       : String(input.deliveryDate);
-    const distanceKm = haversineKm(HUB_LAT, HUB_LNG, input.latitude, input.longitude);
-    const deliveryCharge = calcDeliveryCharge(distanceKm);
+    let distanceKm: number;
+    let deliveryCharge: number;
+    try {
+      const quote = await getRoadDeliveryQuote(input.latitude, input.longitude);
+      distanceKm = quote.distanceKm;
+      deliveryCharge = quote.deliveryCharge;
+    } catch (error) {
+      sendRoadDistanceUnavailable(req, res, error, true);
+      return;
+    }
     const nameParts = customerName.split(/\s+/);
     const firstName = nameParts[0] ?? customerName;
     const lastName = nameParts.slice(1).join(" ") || null;

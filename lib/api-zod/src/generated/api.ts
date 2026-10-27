@@ -753,6 +753,28 @@ export const ArchiveCouponResponse = zod.object({
 
 
 /**
+ * @summary Calculate a one-way road-distance delivery quote from the hub
+ */
+export const quoteDeliveryBodyLatitudeMin = -90;
+export const quoteDeliveryBodyLatitudeMax = 90;
+
+export const quoteDeliveryBodyLongitudeMin = -180;
+export const quoteDeliveryBodyLongitudeMax = 180;
+
+
+
+export const QuoteDeliveryBody = zod.object({
+  "latitude": zod.number().min(quoteDeliveryBodyLatitudeMin).max(quoteDeliveryBodyLatitudeMax),
+  "longitude": zod.number().min(quoteDeliveryBodyLongitudeMin).max(quoteDeliveryBodyLongitudeMax)
+})
+
+export const QuoteDeliveryResponse = zod.object({
+  "distanceKm": zod.number(),
+  "deliveryCharge": zod.number()
+})
+
+
+/**
  * @summary List orders (customer sees own, admin sees all)
  */
 export const listOrdersQuerySearchMax = 100;

@@ -35,6 +35,8 @@ export * from './customerProfileInput';
 export * from './dailyReport';
 export * from './deliveryOtpResponse';
 export * from './deliveryOtpVerifyInput';
+export * from './deliveryQuote';
+export * from './deliveryQuoteInput';
 export * from './errorResponse';
 export * from './executive';
 export * from './executiveAssignmentOffer';

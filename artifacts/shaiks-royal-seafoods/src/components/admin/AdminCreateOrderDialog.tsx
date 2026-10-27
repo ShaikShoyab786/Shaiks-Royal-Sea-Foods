@@ -1,11 +1,11 @@
-import { useCallback, useMemo, useState } from 'react';
+import { useCallback, useRef, useState } from 'react';
 import { useFieldArray, useForm, useWatch } from 'react-hook-form';
 import { zodResolver } from '@hookform/resolvers/zod';
 import { z } from 'zod';
 import { useQueryClient } from '@tanstack/react-query';
 import { toast } from 'sonner';
-import { AdminOrderInput, useCreateAdminOrder, useListProducts, useListTimeslots, getListOrdersQueryKey, getGetOrderSummaryQueryKey } from '@workspace/api-client-react';
-import { calcDeliveryCharge, haversineKm, HUB_LAT, HUB_LNG } from '@workspace/delivery';
+import { AdminOrderInput, useCreateAdminOrder, useListProducts, useListTimeslots, useQuoteDelivery, getListOrdersQueryKey, getGetOrderSummaryQueryKey } from '@workspace/api-client-react';
+import { HUB_LAT, HUB_LNG } from '@workspace/delivery';
 import { MapPicker } from '@/components/MapPicker';
 import { Button } from '@/components/ui/button';
 import { Card } from '@/components/ui/card';
@@ -43,13 +43,24 @@ function errorMessage(error: unknown) {
   return value?.data?.error ?? value?.error ?? value?.message ?? 'Could not create the order. Please try again.';
 }
 
+function quoteCoordinatesKey(latitude: number, longitude: number) {
+  return `${latitude},${longitude}`;
+}
+
 export function AdminCreateOrderDialog() {
   const [open, setOpen] = useState(false);
   const [locationConfirmed, setLocationConfirmed] = useState(false);
+  const [roadDistanceKm, setRoadDistanceKm] = useState<number | null>(null);
+  const [roadDeliveryFee, setRoadDeliveryFee] = useState<number | null>(null);
+  const [routeQuoteStatus, setRouteQuoteStatus] = useState<'idle' | 'loading' | 'ready' | 'error'>('idle');
+  const [routeQuoteError, setRouteQuoteError] = useState('');
+  const routeQuoteRequestRef = useRef(0);
+  const quotedCoordinatesRef = useRef<string | null>(null);
   const queryClient = useQueryClient();
   const productsQuery = useListProducts();
   const timeslotsQuery = useListTimeslots();
   const createOrder = useCreateAdminOrder();
+  const quoteDeliveryMutation = useQuoteDelivery();
   const products = productsQuery.data ?? [];
   const inStockProducts = products.filter((product) => product.inStock);
   const timeslots = (timeslotsQuery.data ?? []).filter((slot) => slot.isActive);
@@ -70,22 +81,58 @@ export function AdminCreateOrderDialog() {
     const selectedPack = selectedProduct?.packOptions.find((pack) => pack.id === item?.packOptionId);
     return sum + (selectedPack?.price ?? 0) * (Number(item?.quantity) || 0);
   }, 0);
-  const distancePreview = haversineKm(HUB_LAT, HUB_LNG, Number(watched.latitude ?? HUB_LAT), Number(watched.longitude ?? HUB_LNG));
-  const deliveryPreview = calcDeliveryCharge(distancePreview);
   const productsError = productsQuery.isError;
   const slotsError = timeslotsQuery.isError;
+
+  const invalidateRouteQuote = useCallback(() => {
+    routeQuoteRequestRef.current += 1;
+    quotedCoordinatesRef.current = null;
+    setRoadDistanceKm(null);
+    setRoadDeliveryFee(null);
+    setRouteQuoteError('');
+    setRouteQuoteStatus('idle');
+  }, []);
+
+  const requestRouteQuote = useCallback((latitude: number, longitude: number) => {
+    const requestId = ++routeQuoteRequestRef.current;
+    const coordinatesKey = quoteCoordinatesKey(latitude, longitude);
+    quotedCoordinatesRef.current = null;
+    setRoadDistanceKm(null);
+    setRoadDeliveryFee(null);
+    setRouteQuoteError('');
+    setRouteQuoteStatus('loading');
+    quoteDeliveryMutation.mutate({ data: { latitude, longitude } }, {
+      onSuccess: (quote) => {
+        if (routeQuoteRequestRef.current !== requestId) return;
+        setRoadDistanceKm(quote.distanceKm);
+        setRoadDeliveryFee(quote.deliveryCharge);
+        quotedCoordinatesRef.current = coordinatesKey;
+        setRouteQuoteStatus('ready');
+      },
+      onError: (error: any) => {
+        if (routeQuoteRequestRef.current !== requestId) return;
+        setRouteQuoteError(error?.data?.error || 'Road distance could not be calculated. Please retry.');
+        setRouteQuoteStatus('error');
+      },
+    });
+  }, [quoteDeliveryMutation.mutate]);
 
   const handleLocationChange = useCallback((lat: number, lng: number, address?: string) => {
     form.setValue('latitude', lat, { shouldValidate: true });
     form.setValue('longitude', lng, { shouldValidate: true });
     if (address) form.setValue('deliveryAddress', address, { shouldValidate: true });
     setLocationConfirmed(true);
+    requestRouteQuote(lat, lng);
     form.clearErrors('deliveryAddress');
-  }, [form]);
+  }, [form, requestRouteQuote]);
 
   const submit = (values: FormValues) => {
-    if (!locationConfirmed) {
-      form.setError('deliveryAddress', { message: 'Confirm the delivery location on the map or with the coordinates below' });
+    if (
+      !locationConfirmed ||
+      routeQuoteStatus !== 'ready' ||
+      quotedCoordinatesRef.current !== quoteCoordinatesKey(values.latitude, values.longitude)
+    ) {
+      form.setError('deliveryAddress', { message: 'Confirm the delivery location and wait for its road-distance quote before saving' });
       return;
     }
     const items = values.items.map((item, index) => {
@@ -124,6 +171,7 @@ export function AdminCreateOrderDialog() {
         setOpen(false);
         form.reset();
         setLocationConfirmed(false);
+        invalidateRouteQuote();
       },
       onError: (error) => toast.error(errorMessage(error)),
     });
@@ -134,6 +182,7 @@ export function AdminCreateOrderDialog() {
     if (!next) {
       form.reset();
       setLocationConfirmed(false);
+      invalidateRouteQuote();
     }
   };
 
@@ -198,25 +247,56 @@ export function AdminCreateOrderDialog() {
               <section className="space-y-3">
                 <div className="flex items-center gap-2"><MapPinned className="h-4 w-4 text-primary" /><h3 className="font-semibold">Delivery location</h3></div>
                 <FormField control={form.control} name="deliveryAddress" render={({ field }) => (
-                  <FormItem><FormLabel>Address</FormLabel><FormControl><Input data-testid="admin-order-address" placeholder="House, street, area, landmark" {...field} onChange={(event) => { field.onChange(event); setLocationConfirmed(false); }} /></FormControl><FormMessage /></FormItem>
+                  <FormItem><FormLabel>Address</FormLabel><FormControl><Input data-testid="admin-order-address" placeholder="House, street, area, landmark" {...field} onChange={(event) => { field.onChange(event); setLocationConfirmed(false); invalidateRouteQuote(); }} /></FormControl><FormMessage /></FormItem>
                 )} />
                 <MapPicker lat={Number(watched.latitude ?? HUB_LAT)} lng={Number(watched.longitude ?? HUB_LNG)} onChange={handleLocationChange} />
                 <div className="grid gap-3 sm:grid-cols-2">
                   <FormField control={form.control} name="latitude" render={({ field }) => (
-                    <FormItem><FormLabel>Latitude</FormLabel><FormControl><Input data-testid="admin-order-latitude" type="number" step="any" value={field.value ?? HUB_LAT} onChange={(event) => { field.onChange(event.target.valueAsNumber); setLocationConfirmed(false); }} /></FormControl><FormMessage /></FormItem>
+                    <FormItem><FormLabel>Latitude</FormLabel><FormControl><Input data-testid="admin-order-latitude" type="number" step="any" value={field.value ?? HUB_LAT} onChange={(event) => { field.onChange(event.target.valueAsNumber); setLocationConfirmed(false); invalidateRouteQuote(); }} /></FormControl><FormMessage /></FormItem>
                   )} />
                   <FormField control={form.control} name="longitude" render={({ field }) => (
-                    <FormItem><FormLabel>Longitude</FormLabel><FormControl><Input data-testid="admin-order-longitude" type="number" step="any" value={field.value ?? HUB_LNG} onChange={(event) => { field.onChange(event.target.valueAsNumber); setLocationConfirmed(false); }} /></FormControl><FormMessage /></FormItem>
+                    <FormItem><FormLabel>Longitude</FormLabel><FormControl><Input data-testid="admin-order-longitude" type="number" step="any" value={field.value ?? HUB_LNG} onChange={(event) => { field.onChange(event.target.valueAsNumber); setLocationConfirmed(false); invalidateRouteQuote(); }} /></FormControl><FormMessage /></FormItem>
                   )} />
                 </div>
                 <div className="flex flex-wrap items-center justify-between gap-3">
                   <p className={`text-sm ${locationConfirmed ? 'text-green-500' : 'text-muted-foreground'}`}>
-                    {locationConfirmed ? 'Delivery pin confirmed' : 'Confirm the customer’s address pin before saving'}
+                    {locationConfirmed
+                      ? routeQuoteStatus === 'ready'
+                        ? 'Pin confirmed · driving distance calculated'
+                        : routeQuoteStatus === 'loading'
+                          ? 'Pin confirmed · calculating driving distance…'
+                          : routeQuoteStatus === 'error'
+                            ? 'Pin confirmed · road distance unavailable'
+                            : 'Pin confirmed · road distance pending'
+                      : 'Confirm the customer’s address pin before saving'}
                   </p>
-                  <Button type="button" variant="outline" onClick={() => { setLocationConfirmed(true); form.clearErrors('deliveryAddress'); }} data-testid="admin-order-confirm-location">
+                  <Button
+                    type="button"
+                    variant="outline"
+                    onClick={() => {
+                      const latitude = Number(form.getValues('latitude'));
+                      const longitude = Number(form.getValues('longitude'));
+                      if (!Number.isFinite(latitude) || !Number.isFinite(longitude)) {
+                        form.setError('deliveryAddress', { message: 'Enter valid coordinates before confirming this location' });
+                        return;
+                      }
+                      setLocationConfirmed(true);
+                      requestRouteQuote(latitude, longitude);
+                      form.clearErrors('deliveryAddress');
+                    }}
+                    data-testid="admin-order-confirm-location"
+                  >
                     <MapPinCheck className="mr-2 h-4 w-4" /> Confirm location
                   </Button>
                 </div>
+                {routeQuoteStatus === 'error' && locationConfirmed && (
+                  <div role="alert" className="flex flex-wrap items-center justify-between gap-3 rounded-lg border border-destructive/30 bg-destructive/5 p-3 text-sm">
+                    <span>{routeQuoteError || 'A straight-line estimate was not substituted.'}</span>
+                    <Button type="button" variant="outline" size="sm" onClick={() => requestRouteQuote(Number(form.getValues('latitude')), Number(form.getValues('longitude')))}>
+                      Retry distance
+                    </Button>
+                  </div>
+                )}
               </section>
 
               <section className="space-y-3">
@@ -265,13 +345,17 @@ export function AdminCreateOrderDialog() {
 
               <Card className="flex flex-col gap-2 bg-secondary/25 p-4 text-sm sm:flex-row sm:items-center sm:justify-between">
                 <div><span className="text-muted-foreground">Items preview: </span><strong>₹{subtotalPreview.toFixed(2)}</strong></div>
-                <div><span className="text-muted-foreground">Delivery fee estimate: </span><strong>₹{deliveryPreview}</strong><span className="ml-1 text-xs text-muted-foreground">({distancePreview.toFixed(1)} km · preview only)</span></div>
-                <p className="basis-full text-xs text-muted-foreground">The server calculates the final delivery charge and order total.</p>
+                <div>
+                  <span className="text-muted-foreground">Road-distance delivery fee: </span>
+                  <strong>{routeQuoteStatus === 'ready' ? `₹${roadDeliveryFee}` : routeQuoteStatus === 'error' ? 'Unavailable' : 'Pending'}</strong>
+                  {roadDistanceKm !== null && <span className="ml-1 text-xs text-muted-foreground">({roadDistanceKm.toFixed(1)} km from hub)</span>}
+                </div>
+                <p className="basis-full text-xs text-muted-foreground">The server recalculates the route and final delivery charge when the order is saved.</p>
               </Card>
               <div className="flex justify-end gap-3">
                 <Button type="button" variant="outline" onClick={() => close(false)} data-testid="admin-order-cancel">Cancel</Button>
-                <Button type="submit" disabled={createOrder.isPending} data-testid="admin-order-submit">
-                  {createOrder.isPending ? 'Creating order…' : 'Create delivery order'}
+                <Button type="submit" disabled={createOrder.isPending || routeQuoteStatus !== 'ready'} data-testid="admin-order-submit">
+                  {createOrder.isPending ? 'Creating order…' : routeQuoteStatus === 'loading' ? 'Calculating road distance…' : 'Create delivery order'}
                 </Button>
               </div>
             </form>
