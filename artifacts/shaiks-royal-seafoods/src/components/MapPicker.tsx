@@ -5,6 +5,12 @@ import { Input } from './ui/input';
 type GoogleMaps = any;
 
 const GOOGLE_MAPS_API_KEY = import.meta.env.VITE_GOOGLE_MAPS_API_KEY as string | undefined;
+const VIJAYAWADA_SEARCH_BOUNDS = {
+  north: 16.68,
+  south: 16.34,
+  east: 80.85,
+  west: 80.43,
+};
 let googleMapsPromise: Promise<GoogleMaps> | null = null;
 let authFailureHookInstalled = false;
 let googleMapsAuthorizationFailed = false;
@@ -206,7 +212,8 @@ export function MapPicker({ lat, lng, onChange, onSelectionPending, onAvailabili
           const autocomplete = new maps.places.Autocomplete(searchInputRef.current, {
             fields: ['formatted_address', 'geometry', 'name'],
             componentRestrictions: { country: 'in' },
-            types: ['geocode'],
+            bounds: VIJAYAWADA_SEARCH_BOUNDS,
+            strictBounds: false,
           });
           autocompleteRef.current = autocomplete;
           autocomplete.addListener('place_changed', () => {

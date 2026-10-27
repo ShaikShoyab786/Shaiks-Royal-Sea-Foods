@@ -9,4 +9,4 @@
 - [Hero image composition](hero-image-composition.md) — Shop Premium’s photo includes baked-in left-side text; fade that zone without washing out seafood on the right
 - [Product discount snapshots](product-discounts.md) — keep per-pack regular/offer prices in pack options; order price fields snapshot the sale and regular reference without a migration
 - [Integration-test fixture isolation](integration-test-fixtures.md) — use unique, valid phone values so partial runs and leftover fixtures cannot break later database tests
-- [Places dropdowns in dialogs](places-dialog-interaction.md) — Google’s body-level autocomplete list must stay interactive above Radix modal layers
+- [Google Places search behavior](places-dialog-interaction.md) — soft-bias searches to Vijayawada and keep the body-level suggestions interactive in dialogs
