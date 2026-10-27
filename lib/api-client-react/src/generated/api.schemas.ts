@@ -937,6 +937,15 @@ export interface Notification {
   createdAt: string;
 }
 
+export interface MyNotificationsSummary {
+  notifications: Notification[];
+  unreadCount: number;
+}
+
+export interface MarkAllNotificationsReadResult {
+  updatedCount: number;
+}
+
 export interface NotificationPreferences {
   notificationsEnabled: boolean;
   soundEnabled: boolean;

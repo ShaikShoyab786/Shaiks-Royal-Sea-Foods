@@ -36,6 +36,7 @@ import AdminCouponsPage from '@/pages/admin/AdminCouponsPage';
 import ExecutiveLoginPage from '@/pages/executive/ExecutiveLoginPage';
 import ExecutiveDashboard from '@/pages/executive/ExecutiveDashboard';
 import ExecutiveOrderDetailPage from '@/pages/executive/ExecutiveOrderDetailPage';
+import ExecutiveAccountPage from '@/pages/executive/ExecutiveAccountPage';
 
 const queryClient = new QueryClient({
   defaultOptions: { queries: { retry: 1, staleTime: 30_000 } },
@@ -69,6 +70,7 @@ function Router() {
 
       {/* Executive Routes */}
       <Route path="/executive/login" component={ExecutiveLoginPage} />
+      <Route path="/executive/account" component={ExecutiveAccountPage} />
       <Route path="/executive" component={ExecutiveDashboard} />
       <Route path="/executive/orders/:id" component={ExecutiveOrderDetailPage} />
 

@@ -1190,9 +1190,20 @@ paths:
           content:
             application/json:
               schema:
-                type: array
-                items:
-                  $ref: "#/components/schemas/Notification"
+                $ref: "#/components/schemas/MyNotificationsSummary"
+
+  /notifications/read-all:
+    patch:
+      operationId: markAllMyNotificationsRead
+      tags: [notifications]
+      summary: Mark all unread notifications for the current user as read
+      responses:
+        "200":
+          description: Number of notifications updated
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/MarkAllNotificationsReadResult"
 
   /notifications/{id}/read:
     patch:
@@ -2574,6 +2585,27 @@ components:
         - data
         - readAt
         - createdAt
+
+    MyNotificationsSummary:
+      type: object
+      properties:
+        notifications:
+          type: array
+          items:
+            $ref: "#/components/schemas/Notification"
+        unreadCount:
+          type: integer
+      required:
+        - notifications
+        - unreadCount
+
+    MarkAllNotificationsReadResult:
+      type: object
+      properties:
+        updatedCount:
+          type: integer
+      required:
+        - updatedCount
 
     NotificationPreferences:
       type: object

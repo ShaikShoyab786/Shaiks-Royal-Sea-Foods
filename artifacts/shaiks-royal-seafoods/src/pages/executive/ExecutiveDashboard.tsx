@@ -2,7 +2,7 @@ import { usePageContent } from '@/lib/pageContent';
 import { PageImageBanner } from '@/components/PageImageBanner';
 import React from 'react';
 import { useRequireAuth } from '@/hooks/useAuthGuard';
-import { UserRole, useGetMyDeliveries, useGetMyAssignmentOffers, useRespondToAssignmentOffer, getGetMyAssignmentOffersQueryKey, getGetMyDeliveriesQueryKey } from '@workspace/api-client-react';
+import { UserRole, useGetMyDeliveries, useGetMyAssignmentOffers, useListMyNotifications, useRespondToAssignmentOffer, getGetMyAssignmentOffersQueryKey, getGetMyDeliveriesQueryKey, getListMyNotificationsQueryKey } from '@workspace/api-client-react';
 import { User as UserIcon2 } from 'lucide-react';
 import { endOfDay, format, parseISO, startOfDay, startOfMonth, startOfWeek, subDays } from 'date-fns';
 import { Link } from 'wouter';
@@ -63,6 +63,14 @@ export default function ExecutiveDashboard() {
   const t = usePageContent();
   const { user } = useRequireAuth([UserRole.executive]);
   const queryClient = useQueryClient();
+  const { data: notificationSummary } = useListMyNotifications({
+    query: {
+      queryKey: getListMyNotificationsQueryKey(),
+      enabled: Boolean(user),
+      refetchInterval: 12_000,
+    },
+  });
+  const unreadNotificationCount = notificationSummary?.unreadCount ?? 0;
   const [declineDialog, setDeclineDialog] = React.useState<{ orderId: number; offerId: number } | null>(null);
   const [declineReason, setDeclineReason] = React.useState('');
   const [declineCustomReason, setDeclineCustomReason] = React.useState('');
@@ -158,8 +166,22 @@ export default function ExecutiveDashboard() {
               </Button>
             }
           />
-          <Link href="/notifications" aria-label="Notifications" className="rounded-md p-2 text-muted-foreground hover:bg-secondary hover:text-primary">
+          <Link
+            href="/notifications"
+            aria-label={unreadNotificationCount > 0 ? `Notifications, ${unreadNotificationCount} unread` : "Notifications"}
+            data-testid="executive-dashboard-notification-link"
+            className="relative rounded-md p-2 text-muted-foreground hover:bg-secondary hover:text-primary"
+          >
             <Bell className="h-5 w-5" />
+            {unreadNotificationCount > 0 && (
+              <span
+                aria-hidden="true"
+                data-testid="executive-dashboard-unread-notification-badge"
+                className="absolute -right-1 -top-1 flex h-[18px] min-w-[18px] items-center justify-center rounded-full bg-red-600 px-1 text-[10px] font-bold leading-none text-white shadow-sm"
+              >
+                {unreadNotificationCount > 99 ? "99+" : unreadNotificationCount}
+              </span>
+            )}
           </Link>
         </div>
       </header>

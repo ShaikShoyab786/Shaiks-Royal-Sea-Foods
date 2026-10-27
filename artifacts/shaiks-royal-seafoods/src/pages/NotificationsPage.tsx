@@ -11,7 +11,9 @@ import {
   useGetPushConfiguration,
   useListMyNotifications,
   useMarkNotificationRead,
+  useMarkAllMyNotificationsRead,
   useUpdateMyNotificationPreferences,
+  UserRole,
 } from "@workspace/api-client-react";
 import { useRequireAuth } from "@/hooks/useAuthGuard";
 import { Navbar } from "@/components/Navbar";
@@ -20,10 +22,11 @@ import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
 import { Switch } from "@/components/ui/switch";
 import { Badge } from "@/components/ui/badge";
-import { Bell, BellRing, CheckCheck, ChevronRight, Settings2, Volume2, Vibrate } from "lucide-react";
+import { Bell, BellRing, CheckCheck, ChevronRight, Loader2, Settings2, Volume2, Vibrate } from "lucide-react";
 import { formatDistanceToNow } from "date-fns";
 import { toast } from "sonner";
 import { useQueryClient } from "@tanstack/react-query";
+import { ExecutivePortalHeader } from "@/components/ExecutivePortalHeader";
 
 function decodeBase64Url(value: string): ArrayBuffer {
   const padded = value + "=".repeat((4 - (value.length % 4)) % 4);
@@ -41,13 +44,16 @@ export default function NotificationsPage() {
     query: { queryKey: getGetMyNotificationPreferencesQueryKey() },
   });
   const { data: pushConfiguration } = useGetPushConfiguration();
-  const { data: notifications } = useListMyNotifications({
+  const { data: notificationSummary } = useListMyNotifications({
     query: { queryKey: getListMyNotificationsQueryKey(), refetchInterval: 12_000 },
   });
+  const notifications = notificationSummary?.notifications;
   const updatePreferences = useUpdateMyNotificationPreferences();
   const markRead = useMarkNotificationRead();
+  const markAllRead = useMarkAllMyNotificationsRead();
   const [pushState, setPushState] = useState<"checking" | "active" | "inactive" | "unsupported">("checking");
-  const isAdmin = user?.role === "admin";
+  const isAdmin = user?.role === UserRole.admin;
+  const isExecutive = user?.role === UserRole.executive;
 
   useEffect(() => {
     if (!("serviceWorker" in navigator) || !("PushManager" in window) || !("Notification" in window)) {
@@ -147,7 +153,24 @@ export default function NotificationsPage() {
     if (preferencesValue.vibrationEnabled && "vibrate" in navigator) navigator.vibrate([160, 80, 160]);
   };
 
-  const unreadCount = notifications?.filter((item) => !item.readAt).length ?? 0;
+  const unreadCount = notificationSummary?.unreadCount ?? 0;
+  const markAllNotificationsRead = () => {
+    markAllRead.mutate(undefined, {
+      onSuccess: ({ updatedCount }) => {
+        const readAt = new Date().toISOString();
+        queryClient.setQueryData<NonNullable<typeof notificationSummary>>(
+          getListMyNotificationsQueryKey(),
+          (current) => current ? {
+            ...current,
+            unreadCount: 0,
+            notifications: current.notifications.map((item) => ({ ...item, readAt: item.readAt ?? readAt })),
+          } : current,
+        );
+        toast.success(updatedCount === 1 ? "1 notification marked as read." : `${updatedCount} notifications marked as read.`);
+      },
+      onError: () => toast.error("Could not mark notifications as read. Please try again."),
+    });
+  };
   const content = (
     <div className="mx-auto w-full max-w-5xl space-y-6 p-4 md:p-8">
       <div>
@@ -214,11 +237,26 @@ export default function NotificationsPage() {
       </Card>
 
       <Card className="border-border/60">
-        <CardHeader className="flex flex-row items-center justify-between border-b border-border/50">
+        <CardHeader className="flex flex-wrap flex-row items-center justify-between gap-3 border-b border-border/50">
           <CardTitle className="flex items-center gap-2 font-serif text-lg">
             <Bell className="h-5 w-5 text-primary" /> Recent alerts
           </CardTitle>
-          <Badge variant="secondary">{unreadCount} unread</Badge>
+          <div className="flex items-center gap-2">
+            <Badge variant="secondary">{unreadCount} unread</Badge>
+            {(isAdmin || isExecutive) && (
+              <Button
+                type="button"
+                variant="outline"
+                size="sm"
+                onClick={markAllNotificationsRead}
+                disabled={unreadCount === 0 || markAllRead.isPending}
+                data-testid="button-mark-all-notifications-read"
+              >
+                {markAllRead.isPending ? <Loader2 className="mr-2 h-4 w-4 animate-spin" /> : <CheckCheck className="mr-2 h-4 w-4" />}
+                Mark all as read
+              </Button>
+            )}
+          </div>
         </CardHeader>
         <CardContent className="p-0">
           {!notifications?.length ? (
@@ -226,11 +264,29 @@ export default function NotificationsPage() {
           ) : (
             <div className="divide-y divide-border/50">
               {notifications.map((item) => (
-                <a
+                <Link
                   key={item.id}
                   href={item.url}
                   onClick={() => {
-                    if (!item.readAt) markRead.mutate({ id: item.id });
+                    if (!item.readAt) {
+                      const readAt = new Date().toISOString();
+                      queryClient.setQueryData<NonNullable<typeof notificationSummary>>(
+                        getListMyNotificationsQueryKey(),
+                        (current) => current ? {
+                          ...current,
+                          unreadCount: Math.max(0, current.unreadCount - 1),
+                          notifications: current.notifications.map((notification) => (
+                            notification.id === item.id ? { ...notification, readAt } : notification
+                          )),
+                        } : current,
+                      );
+                      markRead.mutate({ id: item.id }, {
+                        onError: () => {
+                          void queryClient.invalidateQueries({ queryKey: getListMyNotificationsQueryKey() });
+                          toast.error("Could not mark this notification as read.");
+                        },
+                      });
+                    }
                   }}
                   className="flex items-start gap-3 p-4 transition-colors hover:bg-secondary/20"
                 >
@@ -246,7 +302,7 @@ export default function NotificationsPage() {
                     </span>
                   </span>
                   <ChevronRight className="mt-1 h-4 w-4 shrink-0 text-muted-foreground" />
-                </a>
+                </Link>
               ))}
             </div>
           )}
@@ -261,6 +317,14 @@ export default function NotificationsPage() {
   );
 
   if (isAdmin) return <AdminLayout>{content}</AdminLayout>;
+  if (isExecutive) {
+    return (
+      <div className="min-h-screen bg-background">
+        <ExecutivePortalHeader active="notifications" unreadCount={unreadCount} name={user?.name} />
+        {content}
+      </div>
+    );
+  }
   return <div className="min-h-screen bg-background"><Navbar />{content}</div>;
 }
 

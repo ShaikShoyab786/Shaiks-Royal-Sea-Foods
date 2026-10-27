@@ -51,6 +51,8 @@ export * from './manualSale';
 export * from './manualSaleInput';
 export * from './manualSaleInputPaymentMethod';
 export * from './manualSalePaymentMethod';
+export * from './markAllNotificationsReadResult';
+export * from './myNotificationsSummary';
 export * from './notification';
 export * from './notificationData';
 export * from './notificationPreferences';

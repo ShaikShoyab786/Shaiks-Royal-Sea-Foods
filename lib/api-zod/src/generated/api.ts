@@ -1818,7 +1818,8 @@ export const GetMyAssignmentOffersResponse = zod.array(GetMyAssignmentOffersResp
 /**
  * @summary List current user's notifications
  */
-export const ListMyNotificationsResponseItem = zod.object({
+export const ListMyNotificationsResponse = zod.object({
+  "notifications": zod.array(zod.object({
   "id": zod.number(),
   "orderId": zod.number().nullable(),
   "type": zod.string(),
@@ -1828,8 +1829,17 @@ export const ListMyNotificationsResponseItem = zod.object({
   "data": zod.record(zod.string(), zod.unknown()),
   "readAt": zod.coerce.date().nullable(),
   "createdAt": zod.coerce.date()
+})),
+  "unreadCount": zod.number()
 })
-export const ListMyNotificationsResponse = zod.array(ListMyNotificationsResponseItem)
+
+
+/**
+ * @summary Mark all unread notifications for the current user as read
+ */
+export const MarkAllMyNotificationsReadResponse = zod.object({
+  "updatedCount": zod.number()
+})
 
 
 /**

@@ -1,6 +1,6 @@
 import { Router, type IRouter } from "express";
 import { isIP } from "node:net";
-import { and, desc, eq } from "drizzle-orm";
+import { and, count, desc, eq, isNull } from "drizzle-orm";
 import {
   db,
   notificationsTable,
@@ -11,6 +11,7 @@ import {
 import { requireAuth, requireRole } from "../middlewares/auth";
 import {
   ListMyNotificationsResponse,
+  MarkAllMyNotificationsReadResponse,
   MarkNotificationReadParams,
   MarkNotificationReadResponse,
   GetMyNotificationPreferencesResponse,
@@ -56,13 +57,38 @@ function withSoundDefaults(rows: typeof notificationSoundSettingsTable.$inferSel
 }
 
 router.get("/notifications/me", requireAuth, async (req, res): Promise<void> => {
-  const rows = await db
-    .select()
-    .from(notificationsTable)
-    .where(eq(notificationsTable.userId, req.user!.userId))
-    .orderBy(desc(notificationsTable.createdAt))
-    .limit(50);
-  res.json(ListMyNotificationsResponse.parse(rows));
+  const [rows, unreadRows] = await Promise.all([
+    db
+      .select()
+      .from(notificationsTable)
+      .where(eq(notificationsTable.userId, req.user!.userId))
+      .orderBy(desc(notificationsTable.createdAt))
+      .limit(50),
+    db
+      .select({ unreadCount: count() })
+      .from(notificationsTable)
+      .where(and(
+        eq(notificationsTable.userId, req.user!.userId),
+        isNull(notificationsTable.readAt),
+      )),
+  ]);
+  res.json(ListMyNotificationsResponse.parse({
+    notifications: rows,
+    unreadCount: Number(unreadRows[0]?.unreadCount ?? 0),
+  }));
+});
+
+router.patch("/notifications/read-all", requireAuth, async (req, res): Promise<void> => {
+  const updatedRows = await db
+    .update(notificationsTable)
+    .set({ readAt: new Date() })
+    .where(and(
+      eq(notificationsTable.userId, req.user!.userId),
+      isNull(notificationsTable.readAt),
+    ))
+    .returning({ id: notificationsTable.id });
+
+  res.json(MarkAllMyNotificationsReadResponse.parse({ updatedCount: updatedRows.length }));
 });
 
 router.patch("/notifications/:id/read", requireAuth, async (req, res): Promise<void> => {

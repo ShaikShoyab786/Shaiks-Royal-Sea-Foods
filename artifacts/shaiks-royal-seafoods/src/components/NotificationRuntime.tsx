@@ -51,9 +51,10 @@ function playAlertTone() {
 export function NotificationRuntime() {
   const { user, token } = useAuthStore();
   const lastNotificationId = useRef<number | null>(null);
-  const { data: notifications } = useListMyNotifications({
+  const { data: notificationSummary } = useListMyNotifications({
     query: { queryKey: getListMyNotificationsQueryKey(), enabled: Boolean(user), refetchInterval: 12_000 },
   });
+  const notifications = notificationSummary?.notifications;
   const { data: preferences } = useGetMyNotificationPreferences({
     query: { queryKey: getGetMyNotificationPreferencesQueryKey(), enabled: Boolean(user) },
   });

@@ -51,6 +51,8 @@ import type {
   ListOrdersParams,
   ManualSale,
   ManualSaleInput,
+  MarkAllNotificationsReadResult,
+  MyNotificationsSummary,
   Notification,
   NotificationPreferences,
   Order,
@@ -3737,9 +3739,9 @@ export const getListMyNotificationsUrl = () => {
 /**
  * @summary List current user's notifications
  */
-export const listMyNotifications = async ( options?: RequestInit): Promise<Notification[]> => {
+export const listMyNotifications = async ( options?: RequestInit): Promise<MyNotificationsSummary> => {
 
-  return customFetch<Notification[]>(getListMyNotificationsUrl(),
+  return customFetch<MyNotificationsSummary>(getListMyNotificationsUrl(),
   {
     ...options,
     method: 'GET'
@@ -3802,6 +3804,77 @@ export function useListMyNotifications<TData = Awaited<ReturnType<typeof listMyN
 
 
 
+
+export const getMarkAllMyNotificationsReadUrl = () => {
+
+
+
+
+  return `/api/notifications/read-all`
+}
+
+/**
+ * @summary Mark all unread notifications for the current user as read
+ */
+export const markAllMyNotificationsRead = async ( options?: RequestInit): Promise<MarkAllNotificationsReadResult> => {
+
+  return customFetch<MarkAllNotificationsReadResult>(getMarkAllMyNotificationsReadUrl(),
+  {
+    ...options,
+    method: 'PATCH'
+
+
+  }
+);}
+
+
+
+
+
+export const getMarkAllMyNotificationsReadMutationOptions = <TError = ErrorType<unknown>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof markAllMyNotificationsRead>>, TError,void, TContext>, request?: SecondParameter<typeof customFetch>}
+): UseMutationOptions<Awaited<ReturnType<typeof markAllMyNotificationsRead>>, TError,void, TContext> => {
+
+const mutationKey = ['markAllMyNotificationsRead'];
+const {mutation: mutationOptions, request: requestOptions} = options ?
+      options.mutation && 'mutationKey' in options.mutation && options.mutation.mutationKey ?
+      options
+      : {...options, mutation: {...options.mutation, mutationKey}}
+      : {mutation: { mutationKey, }, request: undefined};
+
+
+
+
+      const mutationFn: MutationFunction<Awaited<ReturnType<typeof markAllMyNotificationsRead>>, void> = () => {
+
+
+          return  markAllMyNotificationsRead(requestOptions)
+        }
+
+
+
+
+
+
+  return  { mutationFn, ...mutationOptions }}
+
+    export type MarkAllMyNotificationsReadMutationResult = NonNullable<Awaited<ReturnType<typeof markAllMyNotificationsRead>>>
+
+    export type MarkAllMyNotificationsReadMutationError = ErrorType<unknown>
+
+    /**
+ * @summary Mark all unread notifications for the current user as read
+ */
+export const useMarkAllMyNotificationsRead = <TError = ErrorType<unknown>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof markAllMyNotificationsRead>>, TError,void, TContext>, request?: SecondParameter<typeof customFetch>}
+ ): UseMutationResult<
+        Awaited<ReturnType<typeof markAllMyNotificationsRead>>,
+        TError,
+        void,
+        TContext
+      > => {
+      return useMutation(getMarkAllMyNotificationsReadMutationOptions(options));
+    }
 
 export const getMarkNotificationReadUrl = (id: number,) => {
 
