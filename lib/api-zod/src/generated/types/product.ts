@@ -13,6 +13,11 @@ export interface Product {
   description: string;
   /** @nullable */
   imageUrl?: string | null;
+  /** @maxItems 10 */
+  additionalImageUrls: string[];
+  /** @maxItems 20 */
+  highlights: string[];
+  quickViewEnabled: boolean;
   pricePerKg: number;
   weightKg: number;
   packOptions: PackOption[];

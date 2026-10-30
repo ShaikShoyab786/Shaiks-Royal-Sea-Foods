@@ -18,6 +18,7 @@ import { SoundSettings } from '@/components/admin/SoundSettings';
 import { BrandAssetCropper } from '@/components/admin/BrandAssetCropper';
 import { PageTextSettings } from '@/components/admin/PageTextSettings';
 import { ThemeSettingsPanel } from '@/components/admin/ThemeSettingsPanel';
+import { CustomerMessageSettings } from '@/components/admin/CustomerMessageSettings';
 import {
   DEFAULT_FOOTER_BACKGROUND_SETTINGS,
   DEFAULT_SITE_IDENTITY,
@@ -34,6 +35,7 @@ import {
   Award, MapPin, CalendarDays, Image as ImageLucide, Phone, Type, Volume2,
   ArrowLeft, ChevronRight, Home, ShoppingBag, ShoppingCart, CreditCard, Palette,
   UserRound, ClipboardList, MapPinned, LogIn, Shield, BriefcaseBusiness, Bell,
+  MessageSquareText,
 } from 'lucide-react';
 
 // ─── Small helper: image upload button ────────────────────────────────────────
@@ -462,7 +464,7 @@ export default function AdminSettingsPage() {
           {activeView && <nav aria-label="Settings breadcrumb" className="mt-4 flex items-center gap-2 text-xs text-muted-foreground">
             <button type="button" className="hover:text-primary" onClick={() => setActiveView(null)} data-testid="link-settings-root">Settings directory</button>
             <ChevronRight className="h-3 w-3" />
-            <span className="text-foreground">{activeView === 'site_identity' ? 'Site Identity' : activeView === 'home' ? 'Home Page' : activeView === 'products' ? 'Products' : activeView === 'admin-directory' ? 'Admin Portal' : activeView === 'executive-directory' ? 'Executive Portal' : activeView === 'notifications' ? 'Notification Settings' : activeView.replace('admin:', '').replace('executive:', '')}</span>
+            <span className="text-foreground">{activeView === 'site_identity' ? 'Site Identity' : activeView === 'home' ? 'Home Page' : activeView === 'products' ? 'Products' : activeView === 'admin-directory' ? 'Admin Portal' : activeView === 'executive-directory' ? 'Executive Portal' : activeView === 'notifications' ? 'Notification Settings' : activeView === 'messages' ? 'Messages & Customer Communication' : activeView.replace('admin:', '').replace('executive:', '')}</span>
           </nav>}
         </div>
 
@@ -481,6 +483,7 @@ export default function AdminSettingsPage() {
               { id: 'admin-directory', label: 'Admin Portal', note: 'Choose an admin page to edit', icon: Shield },
               { id: 'executive-directory', label: 'Executive Portal', note: 'Choose an executive page to edit', icon: BriefcaseBusiness },
               { id: 'notifications', label: 'Notification Settings', note: 'Role-based sound controls', icon: Bell },
+              { id: 'messages', label: 'Messages & Customer Communication', note: 'Manage checkout, order, delivery and coupon messages', icon: MessageSquareText },
             ].map(item => {
               const Icon = item.icon;
               return <button type="button" key={item.id} onClick={() => setActiveView(item.id)}
@@ -937,6 +940,11 @@ export default function AdminSettingsPage() {
         {activeView === 'notifications' && (
           <SectionCard defaultOpen icon={Volume2} title="Notification Sounds" description="Sound played per role and event.">
             <SoundSettings />
+          </SectionCard>
+        )}
+        {activeView === 'messages' && (
+          <SectionCard defaultOpen icon={MessageSquareText} title="Messages & Customer Communication" description="Edit customer-facing copy and preview each message. Inactive or blank messages use their built-in default.">
+            <CustomerMessageSettings />
           </SectionCard>
         )}
       </div>

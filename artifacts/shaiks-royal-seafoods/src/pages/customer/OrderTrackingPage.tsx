@@ -2,18 +2,20 @@ import { usePageContent } from '@/lib/pageContent';
 import { PageImageBanner } from '@/components/PageImageBanner';
 import { Navbar } from '@/components/Navbar';
 import { useRequireAuth } from '@/hooks/useAuthGuard';
-import { UserRole, useGetOrder, useListOrderStatusHistory, getListOrderStatusHistoryQueryKey, useGetCustomerDeliveryCode, getGetCustomerDeliveryCodeQueryKey } from '@workspace/api-client-react';
+import { UserRole, useGetOrder, useListOrderStatusHistory, getListOrderStatusHistoryQueryKey, useGetCustomerDeliveryCode, getGetCustomerDeliveryCodeQueryKey, useGetContent } from '@workspace/api-client-react';
 import { useParams, Link } from 'wouter';
 import { format } from 'date-fns';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 import { Badge } from '@/components/ui/badge';
 import { Separator } from '@/components/ui/separator';
 import { ArrowLeft, CheckCircle2, Clock, Truck, Package, PackageCheck, MapPin, ReceiptText, Calendar, Phone } from 'lucide-react';
+import { resolveCustomerMessage, type CustomerMessageCatalog } from '@/lib/customerMessages';
 
 export default function OrderTrackingPage() {
   const t = usePageContent();
   const { user } = useRequireAuth();
   const { id } = useParams();
+  const { data: customerMessages } = useGetContent<CustomerMessageCatalog>('customer_messages');
   
   const { data: order, isLoading } = useGetOrder(Number(id), { 
     query: { enabled: !!id, queryKey: ['getOrder', id], refetchInterval: 15_000 } 
@@ -67,16 +69,18 @@ export default function OrderTrackingPage() {
     ?.find((entry) => entry.toStatus === 'rejected')
     ?.note?.replace(/^Order rejected by admin:\s*/, '');
   const statusMessage = order?.status === 'pending'
-    ? 'Your order reached the store and is waiting for the admin to confirm it.'
+    ? resolveCustomerMessage(customerMessages, 'order_received')
     : order?.status === 'confirmed'
-      ? 'Your order is confirmed and is being prepared.'
+      ? resolveCustomerMessage(customerMessages, 'order_confirmation')
       : order?.status === 'assigned'
-        ? 'Your order is packed. The delivery executive accepted the order and will start the trip soon.'
+        ? resolveCustomerMessage(customerMessages, 'order_processing')
         : order?.status === 'out_for_delivery'
-          ? 'Your order is packed and out for delivery.'
+          ? resolveCustomerMessage(customerMessages, 'order_out_for_delivery')
           : order?.status === 'delivered'
-            ? 'Your order has been delivered.'
-            : '';
+            ? resolveCustomerMessage(customerMessages, 'order_delivered')
+            : isCancelled
+              ? resolveCustomerMessage(customerMessages, 'order_cancelled')
+              : '';
 
   if (isLoading) return <div className="min-h-screen bg-background pt-20 text-center text-muted-foreground">Loading...</div>;
   if (!order) return <div className="min-h-screen bg-background pt-20 text-center text-muted-foreground">Order not found</div>;

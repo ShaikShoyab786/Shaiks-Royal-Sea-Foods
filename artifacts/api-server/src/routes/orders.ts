@@ -26,6 +26,7 @@ import {
 } from "@workspace/db";
 import { requireAuth, requireRole } from "../middlewares/auth";
 import { getRoadDeliveryQuote, RouteDistanceError } from "../lib/routeDistance";
+import { getCouponCustomerMessage, getCustomerMessage } from "../lib/customerMessages";
 import {
   ListOrdersQueryParams,
   ListOrdersResponse,
@@ -84,15 +85,19 @@ import {
 
 const router: IRouter = Router();
 
-function sendRoadDistanceUnavailable(req: Request, res: Response, error: unknown, orderCreation = false) {
+async function sendRoadDistanceUnavailable(req: Request, res: Response, error: unknown) {
+  if (error instanceof RouteDistanceError && error.reason === "delivery_unavailable") {
+    res.status(422).json({
+      error: await getCustomerMessage("delivery_unavailable"),
+    });
+    return;
+  }
   const details = error instanceof RouteDistanceError
     ? { reason: error.reason, upstreamStatus: error.upstreamStatus }
     : { reason: "unexpected_error" };
   req.log.error(details, "Google Routes road-distance calculation failed");
   res.status(503).json({
-    error: orderCreation
-      ? "Road distance is unavailable. No order was placed; please try again later."
-      : "Could not calculate road distance. Please retry. A straight-line estimate was not substituted.",
+    error: await getCustomerMessage("delivery_failure"),
   });
 }
 const DELIVERY_OTP_EXPIRY_GRACE_MS = 24 * 60 * 60 * 1000;
@@ -387,7 +392,7 @@ router.post(
       const quote = await getRoadDeliveryQuote(parsed.data.latitude, parsed.data.longitude);
       res.json(QuoteDeliveryResponse.parse(quote));
     } catch (error) {
-      sendRoadDistanceUnavailable(req, res, error);
+      await sendRoadDistanceUnavailable(req, res, error);
     }
   },
 );
@@ -499,7 +504,7 @@ router.post(
       distanceKm = quote.distanceKm;
       deliveryCharge = quote.deliveryCharge;
     } catch (error) {
-      sendRoadDistanceUnavailable(req, res, error, true);
+      await sendRoadDistanceUnavailable(req, res, error);
       return;
     }
 
@@ -577,7 +582,7 @@ router.post(
           .for("update")
           .limit(1);
         if (!coupon) {
-          couponFailureMessage = getCouponFailureMessage("invalid");
+          couponFailureMessage = await getCouponCustomerMessage("invalid");
         } else {
           const [usage] = await tx.select({
             total: sql<number>`count(*) filter (where ${couponRedemptionsTable.status} in ('reserved', 'redeemed'))::int`.mapWith(Number),
@@ -593,7 +598,10 @@ router.post(
             customerUsageCount: usage?.customer ?? 0,
           });
           if (failureReason) {
-            couponFailureMessage = getCouponFailureMessage(failureReason);
+            couponFailureMessage = await getCouponCustomerMessage(failureReason, {
+              minimum: coupon.minimumSubtotal,
+              subtotal: subtotalCents / 100,
+            });
           } else {
             appliedCoupon = coupon;
             couponId = coupon.id;
@@ -759,7 +767,7 @@ router.post(
       distanceKm = quote.distanceKm;
       deliveryCharge = quote.deliveryCharge;
     } catch (error) {
-      sendRoadDistanceUnavailable(req, res, error, true);
+      await sendRoadDistanceUnavailable(req, res, error);
       return;
     }
     const nameParts = customerName.split(/\s+/);

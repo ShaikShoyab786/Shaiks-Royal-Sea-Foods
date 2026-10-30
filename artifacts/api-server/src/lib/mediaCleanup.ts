@@ -35,7 +35,10 @@ export async function deleteIfStoredMediaIsUnreferenced(
     await Promise.all([
       db.select({ value: siteContentTable.value }).from(siteContentTable),
       // Archived products remain part of the historical catalog.
-      db.select({ imageUrl: productsTable.imageUrl }).from(productsTable),
+      db.select({
+        imageUrl: productsTable.imageUrl,
+        additionalImageUrls: productsTable.additionalImageUrls,
+      }).from(productsTable),
       db.select({ audioUrl: notificationSoundSettingsTable.audioUrl })
         .from(notificationSoundSettingsTable),
       db.select({
@@ -51,7 +54,7 @@ export async function deleteIfStoredMediaIsUnreferenced(
 
   const persistedValues: unknown[] = [
     ...contentRows.map((row) => row.value),
-    ...productRows.map((row) => row.imageUrl),
+    ...productRows.flatMap((row) => [row.imageUrl, ...row.additionalImageUrls]),
     ...soundRows.map((row) => row.audioUrl),
     ...notificationRows,
     ...orderRows,

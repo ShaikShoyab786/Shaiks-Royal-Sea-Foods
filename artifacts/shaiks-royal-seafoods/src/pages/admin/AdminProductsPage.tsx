@@ -27,7 +27,7 @@ import { useForm } from 'react-hook-form';
 import { zodResolver } from '@hookform/resolvers/zod';
 import { z } from 'zod';
 import { AlertDialog, AlertDialogAction, AlertDialogCancel, AlertDialogContent, AlertDialogDescription, AlertDialogFooter, AlertDialogHeader, AlertDialogTitle } from '@/components/ui/alert-dialog';
-import { Plus, Edit2, Trash2, X, Package, IndianRupee, Upload, ImageIcon, Loader2 } from 'lucide-react';
+import { Plus, Edit2, Trash2, X, Package, IndianRupee, Upload, ImageIcon, Loader2, ArrowUp, ArrowDown } from 'lucide-react';
 import { useAuthStore } from '@/store/useAuthStore';
 import { formatRupees, getPackPricing, roundCurrency } from '@/lib/productPricing';
 
@@ -39,6 +39,8 @@ const productSchema = z.object({
   weightKg: z.coerce.number().min(0.1, 'Weight is required'),
   imageUrl: z.string().optional(),
   inStock: z.boolean().default(true),
+  highlightsText: z.string().max(2000).default(''),
+  quickViewEnabled: z.boolean().default(true),
 });
 
 export default function AdminProductsPage() {
@@ -74,14 +76,18 @@ export default function AdminProductsPage() {
   const [editingProduct, setEditingProduct] = useState<any>(null);
   const [isDialogOpen, setIsDialogOpen] = useState(false);
   const [uploading, setUploading] = useState(false);
+  const [additionalUploading, setAdditionalUploading] = useState(false);
+  const [additionalImages, setAdditionalImages] = useState<string[]>([]);
   const [previewUrl, setPreviewUrl] = useState<string>('');
   const fileInputRef = useRef<HTMLInputElement>(null);
+  const additionalFileInputRef = useRef<HTMLInputElement>(null);
 
   const form = useForm<z.infer<typeof productSchema>>({
     resolver: zodResolver(productSchema),
     defaultValues: {
       name: '', description: '', category: 'Premium Catch',
       pricePerKg: 0, weightKg: 1, imageUrl: '', inStock: true,
+      highlightsText: '', quickViewEnabled: true,
     },
   });
 
@@ -93,7 +99,10 @@ export default function AdminProductsPage() {
       name: product.name, description: product.description,
       category: product.category, pricePerKg: product.pricePerKg,
       weightKg: product.weightKg, imageUrl: product.imageUrl || '', inStock: product.inStock,
+      highlightsText: (product.highlights ?? []).join('\n'),
+      quickViewEnabled: product.quickViewEnabled ?? true,
     });
+    setAdditionalImages(product.additionalImageUrls ?? []);
     setPacks(product.packOptions?.length
       ? product.packOptions.map((p: PackOption) => ({
           ...p,
@@ -109,7 +118,8 @@ export default function AdminProductsPage() {
     setEditingProduct(null);
     setPackValidationAttempted(false);
     setPreviewUrl('');
-    form.reset({ name: '', description: '', category: 'Premium Catch', pricePerKg: 0, weightKg: 1, imageUrl: '', inStock: true });
+    form.reset({ name: '', description: '', category: 'Premium Catch', pricePerKg: 0, weightKg: 1, imageUrl: '', inStock: true, highlightsText: '', quickViewEnabled: true });
+    setAdditionalImages([]);
     setPacks([newPack('1 kg', 1000, 0)]);
     setIsDialogOpen(true);
   };
@@ -128,6 +138,28 @@ export default function AdminProductsPage() {
       toast.error(err.message || 'Upload failed');
     } finally {
       setUploading(false);
+    }
+  };
+
+  const handleAdditionalImageUpload = async (event: React.ChangeEvent<HTMLInputElement>) => {
+    const files = Array.from(event.target.files ?? []);
+    event.currentTarget.value = '';
+    if (!files.length) return;
+    const remainingSlots = 10 - additionalImages.length;
+    if (remainingSlots <= 0) {
+      toast.error('A product can have up to 10 additional images.');
+      return;
+    }
+    const selectedFiles = files.slice(0, remainingSlots);
+    setAdditionalUploading(true);
+    try {
+      const urls = await Promise.all(selectedFiles.map((file) => uploadAppImage(file, token || '')));
+      setAdditionalImages((current) => [...current, ...urls]);
+      toast.success(`${urls.length} additional image${urls.length === 1 ? '' : 's'} uploaded`);
+    } catch (error: any) {
+      toast.error(error?.message || 'Additional image upload failed');
+    } finally {
+      setAdditionalUploading(false);
     }
   };
 
@@ -155,7 +187,14 @@ export default function AdminProductsPage() {
       };
     });
     const one = clean.find(p => p.weightGrams === 1000);
-    const values = { ...raw, packOptions: clean, pricePerKg: one ? one.price : Math.round(clean[0].price / clean[0].weightGrams * 1000), weightKg: raw.weightKg };
+    const values = {
+      ...raw,
+      highlights: raw.highlightsText.split('\n').map((line) => line.trim()).filter(Boolean).slice(0, 20),
+      additionalImageUrls: additionalImages,
+      packOptions: clean,
+      pricePerKg: one ? one.price : Math.round(clean[0].price / clean[0].weightGrams * 1000),
+      weightKg: raw.weightKg,
+    };
     if (editingProduct) {
       updateProduct.mutate(
         { id: editingProduct.id, data: values },
@@ -276,6 +315,43 @@ export default function AdminProductsPage() {
                   <p className="text-xs text-muted-foreground">JPG, PNG, or WebP. Max 10 MB.</p>
                 </div>
 
+                <section className="space-y-3 rounded-xl border border-border/60 bg-background/30 p-4">
+                  <div className="flex flex-wrap items-center justify-between gap-3">
+                    <div>
+                      <p className="text-sm font-medium">Additional product images</p>
+                      <p className="text-xs text-muted-foreground">Upload up to 10 images. Use arrows to set their gallery order.</p>
+                    </div>
+                    <Button type="button" variant="outline" size="sm" disabled={additionalUploading || additionalImages.length >= 10} onClick={() => additionalFileInputRef.current?.click()}>
+                      {additionalUploading ? <Loader2 className="mr-2 h-4 w-4 animate-spin" /> : <Upload className="mr-2 h-4 w-4" />}
+                      Add images
+                    </Button>
+                    <input ref={additionalFileInputRef} type="file" multiple accept="image/jpeg,image/png,image/webp" className="hidden" onChange={handleAdditionalImageUpload} />
+                  </div>
+                  {additionalImages.length ? (
+                    <div className="grid grid-cols-2 gap-3 sm:grid-cols-4">
+                      {additionalImages.map((url, index) => (
+                        <div key={`${url}-${index}`} className="space-y-2 rounded-lg border border-border/50 p-2">
+                          <img src={url} alt={`Product gallery image ${index + 1}`} className="aspect-square w-full rounded-md object-cover" />
+                          <div className="flex items-center justify-between gap-1">
+                            <span className="text-xs text-muted-foreground">Image {index + 1}</span>
+                            <div className="flex">
+                              <Button type="button" size="icon" variant="ghost" aria-label={`Move image ${index + 1} earlier`} disabled={index === 0} onClick={() => setAdditionalImages((current) => {
+                                const next = [...current]; [next[index - 1], next[index]] = [next[index], next[index - 1]]; return next;
+                              })}><ArrowUp className="h-4 w-4" /></Button>
+                              <Button type="button" size="icon" variant="ghost" aria-label={`Move image ${index + 1} later`} disabled={index === additionalImages.length - 1} onClick={() => setAdditionalImages((current) => {
+                                const next = [...current]; [next[index + 1], next[index]] = [next[index], next[index + 1]]; return next;
+                              })}><ArrowDown className="h-4 w-4" /></Button>
+                              <Button type="button" size="icon" variant="ghost" aria-label={`Remove image ${index + 1}`} onClick={() => setAdditionalImages((current) => current.filter((_, itemIndex) => itemIndex !== index))}><X className="h-4 w-4 text-destructive" /></Button>
+                            </div>
+                          </div>
+                        </div>
+                      ))}
+                    </div>
+                  ) : (
+                    <p className="rounded-lg bg-secondary/30 p-3 text-sm text-muted-foreground">No additional images yet. The main product image will be used in quick view.</p>
+                  )}
+                </section>
+
                 <FormField control={form.control} name="name" render={({ field }) => (
                   <FormItem>
                     <FormLabel>Product Name</FormLabel>
@@ -289,6 +365,22 @@ export default function AdminProductsPage() {
                     <FormLabel>Description</FormLabel>
                     <FormControl><Textarea placeholder="Describe the product..." rows={3} {...field} /></FormControl>
                     <FormMessage />
+                  </FormItem>
+                )} />
+
+                <FormField control={form.control} name="highlightsText" render={({ field }) => (
+                  <FormItem>
+                    <FormLabel>Product highlights</FormLabel>
+                    <FormControl><Textarea placeholder={"One highlight per line\nExample: Cleaned and ready to cook"} rows={4} {...field} /></FormControl>
+                    <p className="text-xs text-muted-foreground">Each non-empty line is shown as a separate highlight in quick view.</p>
+                    <FormMessage />
+                  </FormItem>
+                )} />
+
+                <FormField control={form.control} name="quickViewEnabled" render={({ field }) => (
+                  <FormItem className="flex items-center justify-between rounded-lg border border-border/50 p-4">
+                    <div><FormLabel className="text-base">Show product quick view</FormLabel><p className="text-sm text-muted-foreground">Allow customers to open the detail gallery from the catalog.</p></div>
+                    <FormControl><Switch checked={field.value} onCheckedChange={field.onChange} /></FormControl>
                   </FormItem>
                 )} />
 

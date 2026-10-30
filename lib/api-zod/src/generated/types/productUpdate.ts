@@ -18,4 +18,9 @@ export interface ProductUpdate {
   packOptions?: PackOption[];
   inStock?: boolean;
   category?: string;
+  /** @maxItems 10 */
+  additionalImageUrls?: string[];
+  /** @maxItems 20 */
+  highlights?: string[];
+  quickViewEnabled?: boolean;
 }

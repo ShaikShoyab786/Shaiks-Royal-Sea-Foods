@@ -220,6 +220,11 @@ export interface Product {
   description: string;
   /** @nullable */
   imageUrl?: string | null;
+  /** @maxItems 10 */
+  additionalImageUrls: string[];
+  /** @maxItems 20 */
+  highlights: string[];
+  quickViewEnabled: boolean;
   pricePerKg: number;
   weightKg: number;
   packOptions: PackOption[];
@@ -232,6 +237,11 @@ export interface ProductInput {
   name: string;
   description: string;
   imageUrl?: string;
+  /** @maxItems 10 */
+  additionalImageUrls?: string[];
+  /** @maxItems 20 */
+  highlights?: string[];
+  quickViewEnabled?: boolean;
   pricePerKg: number;
   weightKg: number;
   /** @minItems 1 */
@@ -251,6 +261,11 @@ export interface ProductUpdate {
   packOptions?: PackOption[];
   inStock?: boolean;
   category?: string;
+  /** @maxItems 10 */
+  additionalImageUrls?: string[];
+  /** @maxItems 20 */
+  highlights?: string[];
+  quickViewEnabled?: boolean;
 }
 
 export interface Timeslot {

@@ -1,6 +1,6 @@
 import { usePageContent } from '@/lib/pageContent';
 import { PageImageBanner } from '@/components/PageImageBanner';
-import React, { useState, useEffect, useCallback, useRef } from 'react';
+import React, { useState, useEffect, useCallback, useRef, useMemo } from 'react';
 import { Navbar } from '@/components/Navbar';
 import { useCartStore } from '@/store/useCartStore';
 import { playConfiguredSound, soundEnabledFromStorage } from '@/lib/sounds';
@@ -23,6 +23,7 @@ import {
   type CouponValidation,
   type OrderPricingReview,
   OrderInputPaymentMethod,
+  useGetContent,
 } from '@workspace/api-client-react';
 import { useQueryClient } from '@tanstack/react-query';
 import { useAuthStore } from '@/store/useAuthStore';
@@ -43,19 +44,22 @@ import { SavedAddressBook } from '@/components/customer/SavedAddressBook';
 import { HUB_LAT, HUB_LNG } from '@workspace/delivery';
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog';
 import { formatRupees } from '@/lib/productPricing';
+import { resolveCustomerMessage, type CustomerMessageCatalog } from '@/lib/customerMessages';
 
-const checkoutSchema = z.object({
-  deliveryAddress: z.string().min(10, 'Please provide a complete address'),
+function createCheckoutSchema(message: (id: string) => string) {
+return z.object({
+  deliveryAddress: z.string().min(10, message('delivery_address_invalid')),
   mobileNumber: z
     .string()
-    .regex(/^[6-9]\d{9}$/, 'Enter a valid 10-digit Indian mobile number'),
+    .min(1, message('mobile_required'))
+    .regex(/^[6-9]\d{9}$/, message('mobile_invalid')),
   latitude: z.number().min(-90).max(90),
   longitude: z.number().min(-180).max(180),
-  savedAddressId: z.number().int().positive(),
+  savedAddressId: z.number().int().positive(message('delivery_location_required')),
   savedAddressVersion: z.number().int().positive(),
   recipientType: z.enum(['self', 'other']),
   recipientName: z.string().optional(),
-  timeslotId: z.coerce.number().min(1, 'Please select a delivery timeslot'),
+  timeslotId: z.coerce.number().min(1, message('timeslot_required')),
   deliveryDate: z.string(),
   paymentMethod: z.enum([OrderInputPaymentMethod.cod, OrderInputPaymentMethod.online]),
   notes: z.string().optional(),
@@ -64,10 +68,13 @@ const checkoutSchema = z.object({
     context.addIssue({
       code: z.ZodIssueCode.custom,
       path: ['recipientName'],
-      message: 'Enter the recipient name',
+      message: message('recipient_required'),
     });
   }
 });
+}
+
+const checkoutSchema = createCheckoutSchema((id) => resolveCustomerMessage(undefined, id));
 
 function hasValidCoordinates(latitude: number, longitude: number) {
   return (
@@ -115,6 +122,7 @@ export default function CheckoutPage() {
   const [deliveryQuote, setDeliveryQuote] = useState<{ distanceKm: number; deliveryCharge: number } | null>(null);
   const [routeQuoteStatus, setRouteQuoteStatus] = useState<'idle' | 'loading' | 'ready' | 'error'>('idle');
   const [routeQuoteError, setRouteQuoteError] = useState('');
+  const [routeQuoteUnavailable, setRouteQuoteUnavailable] = useState(false);
   const [locationConfirmed, setLocationConfirmed] = useState(false);
   const [selectedAddressId, setSelectedAddressId] = useState<number | null>(null);
   const [makeSelectedPrimary, setMakeSelectedPrimary] = useState(false);
@@ -126,6 +134,8 @@ export default function CheckoutPage() {
   const submissionKeyRef = useRef<string | null>(null);
   const routeQuoteRequestRef = useRef(0);
   const quotedCoordinatesRef = useRef<string | null>(null);
+  const locationSectionRef = useRef<HTMLDivElement>(null);
+  const scheduleSectionRef = useRef<HTMLDivElement>(null);
 
   const { data: timeslots, isLoading: loadingTimeslots } = useListTimeslots();
   const { data: catalog } = useListProducts();
@@ -149,6 +159,13 @@ export default function CheckoutPage() {
   const validateCouponMutation = useValidateCoupon();
   const setPrimaryAddressMutation = useSetPrimarySavedAddress();
   const profile = profileData ?? authUser;
+  const { data: customerMessages } = useGetContent<CustomerMessageCatalog>('customer_messages');
+  const checkoutValidationSchema = useMemo(
+    () => createCheckoutSchema((id) => resolveCustomerMessage(customerMessages, id)),
+    [customerMessages],
+  );
+  const message = (id: string, values: Record<string, string | number> = {}) =>
+    resolveCustomerMessage(customerMessages, id, values);
   const addresses = addressesQuery.data ?? [];
   const selectedAddress = addresses.find((address) => address.id === selectedAddressId) ?? null;
 
@@ -164,7 +181,7 @@ export default function CheckoutPage() {
   const tomorrow = format(addDays(new Date(), 1), 'yyyy-MM-dd');
 
   const form = useForm<z.infer<typeof checkoutSchema>>({
-    resolver: zodResolver(checkoutSchema),
+    resolver: zodResolver(checkoutValidationSchema),
     defaultValues: {
       deliveryAddress: '',
       mobileNumber: '',
@@ -188,6 +205,7 @@ export default function CheckoutPage() {
     setDeliveryQuote(null);
     setDistanceKm(0);
     setRouteQuoteError('');
+    setRouteQuoteUnavailable(false);
     quotedCoordinatesRef.current = null;
 
     if (!confirmed || !hasValidCoordinates(latitude, longitude)) {
@@ -208,6 +226,7 @@ export default function CheckoutPage() {
       onError: (error: any) => {
         if (routeQuoteRequestRef.current !== requestId) return;
         setRouteQuoteError(error?.data?.error || 'Road distance could not be calculated. Please retry.');
+        setRouteQuoteUnavailable(error?.status === 422 || error?.statusCode === 422);
         setRouteQuoteStatus('error');
       },
     });
@@ -273,11 +292,11 @@ export default function CheckoutPage() {
   const applyCoupon = async () => {
     const code = couponCodeInput.trim();
     if (!code) {
-      toast.error('Enter a coupon code first.');
+      toast.error(message('coupon_code_required'));
       return;
     }
     if (items.length === 0) {
-      toast.error('Add products to your cart before applying a coupon.');
+      toast.error(message('coupon_cart_empty'));
       return;
     }
     try {
@@ -295,7 +314,7 @@ export default function CheckoutPage() {
       setCouponCodeInput(result.couponCode ?? code);
       toast.success(result.message);
     } catch (error: any) {
-      toast.error(error?.data?.error || 'Could not check this coupon. Please try again.');
+      toast.error(error?.data?.error || message('coupon_service_failure'));
     }
   };
 
@@ -307,11 +326,13 @@ export default function CheckoutPage() {
 
   const placeOrder = (values: z.infer<typeof checkoutSchema>) => {
     if (!selectedAddress || !locationConfirmed || !hasValidCoordinates(values.latitude, values.longitude)) {
-      toast.error('Choose an address with a confirmed map pin before placing the order.');
+      form.setError('deliveryAddress', { message: message(selectedAddress ? 'delivery_pin_unconfirmed' : 'delivery_location_required') });
+      locationSectionRef.current?.scrollIntoView({ behavior: 'smooth', block: 'center' });
       return;
     }
     if (!routeQuoteReady || quotedCoordinatesRef.current !== quoteCoordinatesKey(values.latitude, values.longitude)) {
-      toast.error(routeQuoteError || 'Road distance must be available before placing the order.');
+      form.setError('deliveryAddress', { message: routeQuoteError || message('delivery_failure') });
+      locationSectionRef.current?.scrollIntoView({ behavior: 'smooth', block: 'center' });
       return;
     }
     const submissionKey = submissionKeyRef.current ?? crypto.randomUUID();
@@ -333,7 +354,7 @@ export default function CheckoutPage() {
         setPendingOrder(null);
         const auth = useAuthStore.getState();
         if (soundEnabledFromStorage()) void playConfiguredSound('order_placed', auth.token, auth.user?.role ?? null);
-        toast.success('Order placed successfully!');
+        toast.success(message('order_placed'));
         setLocation(`/orders/${res.id}`);
       },
       onError: (err: any) => {
@@ -358,7 +379,7 @@ export default function CheckoutPage() {
           toast.error(updatedQuote.couponMessage || updatedQuote.error);
           return;
         }
-        toast.error(err?.data?.error || 'Failed to place order');
+        toast.error(err?.data?.error || message('order_failed'));
       },
     });
   };
@@ -366,15 +387,34 @@ export default function CheckoutPage() {
   const onSubmit = (values: z.infer<typeof checkoutSchema>) => {
     const address = addresses.find((candidate) => candidate.id === values.savedAddressId);
     if (!address || !locationConfirmed || !coordinatesMatchForm(address, values)) {
-      toast.error('This saved address needs a fresh map confirmation. Edit the address and confirm its pin.');
+      form.setError('deliveryAddress', { message: message(address ? 'delivery_pin_unconfirmed' : 'delivery_location_required') });
+      locationSectionRef.current?.scrollIntoView({ behavior: 'smooth', block: 'center' });
       return;
     }
     if (!routeQuoteReady || quotedCoordinatesRef.current !== quoteCoordinatesKey(values.latitude, values.longitude)) {
-      toast.error(routeQuoteError || 'Wait for the road-distance quote before reviewing your order.');
+      form.setError('deliveryAddress', { message: routeQuoteError || message('delivery_failure') });
+      locationSectionRef.current?.scrollIntoView({ behavior: 'smooth', block: 'center' });
       return;
     }
     setPendingOrder(values);
     setConfirmationOpen(true);
+  };
+
+  const handleInvalidSubmit = (errors: Record<string, unknown>) => {
+    const invalid = Object.keys(errors);
+    if (invalid.some((field) => ['deliveryAddress', 'savedAddressId', 'latitude', 'longitude'].includes(field))) {
+      locationSectionRef.current?.scrollIntoView({ behavior: 'smooth', block: 'center' });
+      locationSectionRef.current?.focus();
+    } else if (invalid.includes('timeslotId')) {
+      scheduleSectionRef.current?.scrollIntoView({ behavior: 'smooth', block: 'center' });
+      scheduleSectionRef.current?.focus();
+    } else if (invalid.includes('mobileNumber')) {
+      form.setFocus('mobileNumber');
+    } else if (invalid.includes('recipientName')) {
+      form.setFocus('recipientName');
+    } else {
+      form.setFocus('mobileNumber');
+    }
   };
 
   const confirmPlaceOrder = async () => {
@@ -436,7 +476,7 @@ export default function CheckoutPage() {
           <p className="mb-8 text-muted-foreground">{t('checkoutSubtitle')}</p>
 
           <Form {...form}>
-            <form onSubmit={form.handleSubmit(onSubmit)} className="grid grid-cols-1 lg:grid-cols-3 gap-8">
+            <form onSubmit={form.handleSubmit(onSubmit, handleInvalidSubmit)} className="grid grid-cols-1 lg:grid-cols-3 gap-8">
 
               {/* Left Column */}
               <div className="lg:col-span-2 space-y-8">
@@ -456,7 +496,7 @@ export default function CheckoutPage() {
                     onSelect={selectAddress}
                     onSaved={selectAddress}
                   />
-                  <Card className="bg-card border-primary/20">
+                  <Card ref={locationSectionRef} tabIndex={-1} className="bg-card border-primary/20 outline-none">
                     <CardContent className="space-y-5 p-4 sm:p-6">
                       {selectedAddress ? (
                         <div className="rounded-xl border border-border/60 bg-background/40 p-4">
@@ -474,25 +514,28 @@ export default function CheckoutPage() {
                             <MapPin className="mr-2 h-4 w-4 shrink-0 text-primary" />
                             {locationConfirmed
                               ? routeQuoteStatus === 'ready'
-                                ? `Driving route from Sri Keerthi Function Hall: ${distanceKm.toFixed(1)} km · Delivery fee ₹${deliveryCharge}`
+                                ? message('delivery_available', { distance: distanceKm.toFixed(1), fee: deliveryCharge })
                                 : routeQuoteStatus === 'loading'
                                   ? 'Calculating driving distance from the delivery hub…'
                                   : routeQuoteStatus === 'error'
-                                    ? 'Road distance is unavailable. Checkout is paused until it can be calculated.'
+                                    ? routeQuoteUnavailable ? message('delivery_unavailable') : message('delivery_failure')
                                     : 'Road distance is waiting to be calculated'
-                              : 'Confirm this address pin before the delivery fee can be calculated'}
+                              : message(selectedAddress ? 'delivery_pin_unconfirmed' : 'delivery_location_required')}
                           </div>
+                          <FormField control={form.control} name="deliveryAddress" render={() => (
+                            <FormItem><FormMessage /></FormItem>
+                          )} />
                           {locationConfirmed && routeQuoteStatus === 'error' && (
                             <div role="alert" className="mt-3 flex flex-wrap items-center justify-between gap-3 rounded-lg border border-destructive/30 bg-destructive/5 p-3 text-sm">
-                              <span>{routeQuoteError || 'No straight-line estimate was used.'}</span>
-                              <Button
+                              <span>{routeQuoteError || message(routeQuoteUnavailable ? 'delivery_unavailable' : 'delivery_failure')}</span>
+                              {!routeQuoteUnavailable && <Button
                                 type="button"
                                 variant="outline"
                                 size="sm"
                                 onClick={() => recalcDistance(form.getValues('latitude'), form.getValues('longitude'), true)}
                               >
                                 Retry distance
-                              </Button>
+                              </Button>}
                             </div>
                           )}
                         </div>
@@ -595,7 +638,7 @@ export default function CheckoutPage() {
                 </div>
 
                 {/* 2. Schedule */}
-                <Card className="bg-card border-primary/20">
+                <Card ref={scheduleSectionRef} tabIndex={-1} className="bg-card border-primary/20 outline-none">
                   <CardHeader>
                     <CardTitle className="flex items-center gap-2 font-serif text-2xl">
                       <span className="flex h-8 w-8 items-center justify-center rounded-full bg-primary/20 text-primary text-sm font-bold">2</span>

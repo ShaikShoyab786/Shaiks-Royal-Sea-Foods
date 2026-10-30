@@ -613,6 +613,12 @@ paths:
             application/json:
               schema:
                 $ref: "#/components/schemas/ErrorResponse"
+        "422":
+          description: Destination is outside the delivery area; no quote is available
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
         "503":
           description: Road-distance service is unavailable
           content:
@@ -683,6 +689,12 @@ paths:
             application/json:
               schema:
                 $ref: "#/components/schemas/OrderPricingReview"
+        "422":
+          description: Destination is outside the delivery area; the order was not created
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
         "503":
           description: Road distance is unavailable; the order was not created
           content:
@@ -710,6 +722,12 @@ paths:
                 $ref: "#/components/schemas/Order"
         "400":
           description: Validation error
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        "422":
+          description: Destination is outside the delivery area; the order was not created
           content:
             application/json:
               schema:
@@ -1647,6 +1665,18 @@ components:
           type: string
         imageUrl:
           type: ["string", "null"]
+        additionalImageUrls:
+          type: array
+          maxItems: 10
+          items:
+            type: string
+        highlights:
+          type: array
+          maxItems: 20
+          items:
+            type: string
+        quickViewEnabled:
+          type: boolean
         pricePerKg:
           type: number
         weightKg:
@@ -1666,6 +1696,9 @@ components:
         - id
         - name
         - description
+        - additionalImageUrls
+        - highlights
+        - quickViewEnabled
         - pricePerKg
         - weightKg
         - packOptions
@@ -1682,6 +1715,18 @@ components:
           type: string
         imageUrl:
           type: string
+        additionalImageUrls:
+          type: array
+          maxItems: 10
+          items:
+            type: string
+        highlights:
+          type: array
+          maxItems: 20
+          items:
+            type: string
+        quickViewEnabled:
+          type: boolean
         pricePerKg:
           type: number
         weightKg:
@@ -1725,6 +1770,18 @@ components:
           type: boolean
         category:
           type: string
+        additionalImageUrls:
+          type: array
+          maxItems: 10
+          items:
+            type: string
+        highlights:
+          type: array
+          maxItems: 20
+          items:
+            type: string
+        quickViewEnabled:
+          type: boolean
 
     PackOption:
       type: object

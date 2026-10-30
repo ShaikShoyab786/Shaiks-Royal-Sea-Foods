@@ -75,6 +75,9 @@ function serializeProduct(product: typeof productsTable.$inferSelect) {
   return {
     ...product,
     imageUrl: product.imageUrl ?? null,
+    additionalImageUrls: product.additionalImageUrls ?? [],
+    highlights: product.highlights ?? [],
+    quickViewEnabled: product.quickViewEnabled ?? true,
     packOptions: serializePackOptions(product.packOptions),
     createdAt: product.createdAt.toISOString(),
   };
@@ -129,6 +132,9 @@ router.post("/products", requireAuth, requireRole("admin"), async (req, res): Pr
   const [product] = await db.insert(productsTable).values({
     ...parsed.data,
     packOptions,
+    additionalImageUrls: parsed.data.additionalImageUrls ?? [],
+    highlights: parsed.data.highlights ?? [],
+    quickViewEnabled: parsed.data.quickViewEnabled ?? true,
     weightKg: firstPack.weightGrams / 1000,
     pricePerKg: firstPack.price / (firstPack.weightGrams / 1000),
   }).returning();
@@ -168,7 +174,10 @@ router.patch("/products/:id", requireAuth, requireRole("admin"), async (req, res
       }
     : parsed.data;
   const [previous] = await db
-    .select({ imageUrl: productsTable.imageUrl })
+    .select({
+      imageUrl: productsTable.imageUrl,
+      additionalImageUrls: productsTable.additionalImageUrls,
+    })
     .from(productsTable)
     .where(eq(productsTable.id, params.data.id))
     .limit(1);
@@ -181,11 +190,17 @@ router.patch("/products/:id", requireAuth, requireRole("admin"), async (req, res
     res.status(404).json({ error: "Product not found" });
     return;
   }
-  if (previous?.imageUrl && previous.imageUrl !== product.imageUrl) {
+  const previousUrls = [
+    previous?.imageUrl,
+    ...(previous?.additionalImageUrls ?? []),
+  ].filter((url): url is string => Boolean(url));
+  const currentUrls = new Set([product.imageUrl, ...product.additionalImageUrls].filter((url): url is string => Boolean(url)));
+  for (const mediaUrl of new Set(previousUrls)) {
+    if (currentUrls.has(mediaUrl)) continue;
     try {
-      await deleteIfStoredMediaIsUnreferenced(previous.imageUrl, mediaStorage);
+      await deleteIfStoredMediaIsUnreferenced(mediaUrl, mediaStorage);
     } catch (error) {
-      req.log.warn({ err: error, mediaUrl: previous.imageUrl }, "Could not clean up replaced product image");
+      req.log.warn({ err: error, mediaUrl }, "Could not clean up replaced product image");
     }
   }
   res.json(

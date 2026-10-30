@@ -18,13 +18,21 @@ test("checkout delivery estimates use the Kanuru hub and ₹10/km rule", () => {
     [0.24, 2],
     [0.5, 5],
     [1.26, 13],
-    [3, 30],
+    [2, 20],
+    [5, 50],
+    [5.1, 51],
+    [6, 56],
+    [7, 62],
+    [10, 80],
+    [15, 110],
   ];
 
   for (const [distanceKm, expectedCharge] of distancesAndCharges) {
     const latitude = HUB_LAT + (distanceKm / 6371) * (180 / Math.PI);
     const measuredDistance = haversineKm(HUB_LAT, HUB_LNG, latitude, HUB_LNG);
     assert.ok(Math.abs(measuredDistance - distanceKm) < 1e-9);
-    assert.equal(calcDeliveryCharge(measuredDistance), expectedCharge);
+    assert.equal(calcDeliveryCharge(distanceKm), expectedCharge);
   }
+  assert.throws(() => calcDeliveryCharge(15.001), /unavailable/i);
+  assert.throws(() => calcDeliveryCharge(Number.NaN), /finite/i);
 });

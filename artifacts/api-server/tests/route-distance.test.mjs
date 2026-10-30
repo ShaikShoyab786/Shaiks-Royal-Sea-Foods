@@ -92,3 +92,26 @@ test("Routes API failures are surfaced and never replaced by straight-line dista
       error.upstreamStatus === 403,
   );
 });
+
+test("a road route beyond 15 km is unavailable and never receives a delivery fee", async (t) => {
+  const previousKey = process.env.GOOGLE_MAPS_ROUTES_API_KEY;
+  restoreEnvironment(t, previousKey);
+  process.env.GOOGLE_MAPS_ROUTES_API_KEY = "test-only-server-key";
+
+  const originalFetch = globalThis.fetch;
+  t.after(() => { globalThis.fetch = originalFetch; });
+  let requestCount = 0;
+  globalThis.fetch = async () => {
+    requestCount += 1;
+    return new Response(JSON.stringify({ routes: [{ distanceMeters: 15_001 }] }), {
+      status: 200,
+      headers: { "Content-Type": "application/json" },
+    });
+  };
+
+  await assert.rejects(
+    getRoadDeliveryQuote(16.577777, 80.677777),
+    (error) => error instanceof RouteDistanceError && error.reason === "delivery_unavailable",
+  );
+  assert.equal(requestCount, 1);
+});

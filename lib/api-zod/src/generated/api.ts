@@ -295,6 +295,10 @@ export const SetPrimarySavedAddressResponse = zod.object({
 /**
  * @summary List all products
  */
+export const listProductsResponseAdditionalImageUrlsMax = 10;
+
+export const listProductsResponseHighlightsMax = 20;
+
 
 export const listProductsResponsePackOptionsItemPriceMin = 0;
 export const listProductsResponsePackOptionsItemPriceMultipleOf = 0.01;
@@ -312,6 +316,9 @@ export const ListProductsResponseItem = zod.object({
   "name": zod.string(),
   "description": zod.string(),
   "imageUrl": zod.string().nullish(),
+  "additionalImageUrls": zod.array(zod.string()).max(listProductsResponseAdditionalImageUrlsMax),
+  "highlights": zod.array(zod.string()).max(listProductsResponseHighlightsMax),
+  "quickViewEnabled": zod.boolean(),
   "pricePerKg": zod.number(),
   "weightKg": zod.number(),
   "packOptions": zod.array(zod.object({
@@ -333,6 +340,10 @@ export const ListProductsResponse = zod.array(ListProductsResponseItem)
 /**
  * @summary Create product (admin)
  */
+export const createProductBodyAdditionalImageUrlsMax = 10;
+
+export const createProductBodyHighlightsMax = 20;
+
 
 export const createProductBodyPackOptionsItemPriceMin = 0;
 export const createProductBodyPackOptionsItemPriceMultipleOf = 0.01;
@@ -350,6 +361,9 @@ export const CreateProductBody = zod.object({
   "name": zod.string(),
   "description": zod.string(),
   "imageUrl": zod.string().optional(),
+  "additionalImageUrls": zod.array(zod.string()).max(createProductBodyAdditionalImageUrlsMax).optional(),
+  "highlights": zod.array(zod.string()).max(createProductBodyHighlightsMax).optional(),
+  "quickViewEnabled": zod.boolean().optional(),
   "pricePerKg": zod.number(),
   "weightKg": zod.number(),
   "packOptions": zod.array(zod.object({
@@ -364,6 +378,10 @@ export const CreateProductBody = zod.object({
   "inStock": zod.boolean().optional(),
   "category": zod.string()
 })
+
+export const createProductResponseAdditionalImageUrlsMax = 10;
+
+export const createProductResponseHighlightsMax = 20;
 
 
 export const createProductResponsePackOptionsItemPriceMin = 0;
@@ -382,6 +400,9 @@ export const CreateProductResponse = zod.object({
   "name": zod.string(),
   "description": zod.string(),
   "imageUrl": zod.string().nullish(),
+  "additionalImageUrls": zod.array(zod.string()).max(createProductResponseAdditionalImageUrlsMax),
+  "highlights": zod.array(zod.string()).max(createProductResponseHighlightsMax),
+  "quickViewEnabled": zod.boolean(),
   "pricePerKg": zod.number(),
   "weightKg": zod.number(),
   "packOptions": zod.array(zod.object({
@@ -406,6 +427,10 @@ export const GetProductParams = zod.object({
   "id": zod.coerce.number()
 })
 
+export const getProductResponseAdditionalImageUrlsMax = 10;
+
+export const getProductResponseHighlightsMax = 20;
+
 
 export const getProductResponsePackOptionsItemPriceMin = 0;
 export const getProductResponsePackOptionsItemPriceMultipleOf = 0.01;
@@ -423,6 +448,9 @@ export const GetProductResponse = zod.object({
   "name": zod.string(),
   "description": zod.string(),
   "imageUrl": zod.string().nullish(),
+  "additionalImageUrls": zod.array(zod.string()).max(getProductResponseAdditionalImageUrlsMax),
+  "highlights": zod.array(zod.string()).max(getProductResponseHighlightsMax),
+  "quickViewEnabled": zod.boolean(),
   "pricePerKg": zod.number(),
   "weightKg": zod.number(),
   "packOptions": zod.array(zod.object({
@@ -458,6 +486,10 @@ export const updateProductBodyPackOptionsItemOfferPriceMin = 0;
 export const updateProductBodyPackOptionsItemOfferPriceMultipleOf = 0.01;
 
 
+export const updateProductBodyAdditionalImageUrlsMax = 10;
+
+export const updateProductBodyHighlightsMax = 20;
+
 
 
 export const UpdateProductBody = zod.object({
@@ -476,8 +508,15 @@ export const UpdateProductBody = zod.object({
   "discountEnabled": zod.boolean().optional()
 })).min(1).optional(),
   "inStock": zod.boolean().optional(),
-  "category": zod.string().optional()
+  "category": zod.string().optional(),
+  "additionalImageUrls": zod.array(zod.string()).max(updateProductBodyAdditionalImageUrlsMax).optional(),
+  "highlights": zod.array(zod.string()).max(updateProductBodyHighlightsMax).optional(),
+  "quickViewEnabled": zod.boolean().optional()
 })
+
+export const updateProductResponseAdditionalImageUrlsMax = 10;
+
+export const updateProductResponseHighlightsMax = 20;
 
 
 export const updateProductResponsePackOptionsItemPriceMin = 0;
@@ -496,6 +535,9 @@ export const UpdateProductResponse = zod.object({
   "name": zod.string(),
   "description": zod.string(),
   "imageUrl": zod.string().nullish(),
+  "additionalImageUrls": zod.array(zod.string()).max(updateProductResponseAdditionalImageUrlsMax),
+  "highlights": zod.array(zod.string()).max(updateProductResponseHighlightsMax),
+  "quickViewEnabled": zod.boolean(),
   "pricePerKg": zod.number(),
   "weightKg": zod.number(),
   "packOptions": zod.array(zod.object({

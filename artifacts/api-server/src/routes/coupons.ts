@@ -24,13 +24,13 @@ import { requireAuth, requireRole } from "../middlewares/auth";
 import {
   centsToMoney,
   getCouponDiscountCents,
-  getCouponFailureMessage,
   getCouponFailureReason,
   getCouponStatus,
   getEffectivePackPrice,
   moneyToCents,
   normalizeCouponCode,
 } from "../lib/couponPricing";
+import { getCouponCustomerMessage } from "../lib/customerMessages";
 
 const router: IRouter = Router();
 
@@ -235,7 +235,7 @@ router.post("/coupons/validate", requireAuth, requireRole("customer"), async (re
     res.json(ValidateCouponResponse.parse({
       valid: false,
       reason: "invalid",
-      message: getCouponFailureMessage("invalid"),
+      message: await getCouponCustomerMessage("invalid"),
       couponCode: null,
       discountType: null,
       discountValue: null,
@@ -255,7 +255,10 @@ router.post("/coupons/validate", requireAuth, requireRole("customer"), async (re
     res.json(ValidateCouponResponse.parse({
       valid: false,
       reason,
-      message: getCouponFailureMessage(reason),
+      message: await getCouponCustomerMessage(reason, {
+        minimum: coupon.minimumSubtotal,
+        subtotal: subtotalCents / 100,
+      }),
       couponCode: null,
       discountType: null,
       discountValue: null,
@@ -269,7 +272,9 @@ router.post("/coupons/validate", requireAuth, requireRole("customer"), async (re
   res.json(ValidateCouponResponse.parse({
     valid: true,
     reason: null,
-    message: `Coupon applied successfully! You saved ₹${centsToMoney(discountCents).toFixed(2).replace(/\.00$/, "")}.`,
+    message: await getCouponCustomerMessage("applied", {
+      savings: centsToMoney(discountCents),
+    }),
     couponCode: coupon.code,
     discountType: coupon.discountType,
     discountValue: coupon.discountValue,

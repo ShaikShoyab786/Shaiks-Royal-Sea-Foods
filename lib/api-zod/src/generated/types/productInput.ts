@@ -11,6 +11,11 @@ export interface ProductInput {
   name: string;
   description: string;
   imageUrl?: string;
+  /** @maxItems 10 */
+  additionalImageUrls?: string[];
+  /** @maxItems 20 */
+  highlights?: string[];
+  quickViewEnabled?: boolean;
   pricePerKg: number;
   weightKg: number;
   /** @minItems 1 */

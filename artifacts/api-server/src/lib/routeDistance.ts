@@ -1,10 +1,15 @@
-import { calcDeliveryCharge, HUB_LAT, HUB_LNG } from "@workspace/delivery";
+import {
+  calcDeliveryCharge,
+  HUB_LAT,
+  HUB_LNG,
+  MAX_DELIVERY_DISTANCE_KM,
+} from "@workspace/delivery";
 
 const ROUTES_API_URL = "https://routes.googleapis.com/directions/v2:computeRoutes";
 const ROUTE_QUOTE_TTL_MS = 5 * 60 * 1000;
 const MAX_CACHED_ROUTE_QUOTES = 500;
 
-type RouteFailureReason = "missing_key" | "upstream_error" | "no_route";
+type RouteFailureReason = "missing_key" | "upstream_error" | "no_route" | "delivery_unavailable";
 
 export class RouteDistanceError extends Error {
   readonly reason: RouteFailureReason;
@@ -131,6 +136,9 @@ export async function getRoadDistanceKm(latitude: number, longitude: number): Pr
 
 export async function getRoadDeliveryQuote(latitude: number, longitude: number) {
   const distanceKm = await getRoadDistanceKm(latitude, longitude);
+  if (distanceKm > MAX_DELIVERY_DISTANCE_KM) {
+    throw new RouteDistanceError("delivery_unavailable");
+  }
   return {
     distanceKm,
     deliveryCharge: calcDeliveryCharge(distanceKm),

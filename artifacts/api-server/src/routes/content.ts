@@ -9,6 +9,10 @@ import {
   deleteIfStoredMediaIsUnreferenced,
   getStoredMediaUrls,
 } from "../lib/mediaCleanup";
+import {
+  CustomerMessageCatalogSchema,
+  DEFAULT_CUSTOMER_MESSAGE_CATALOG,
+} from "../lib/customerMessages";
 
 const ThemeColorsSchema = z.object({
   primary: z.string().regex(/^#[0-9a-fA-F]{6}$/),
@@ -154,6 +158,7 @@ const SEED_DATA: Record<string, unknown> = {
     backgroundImage: "",
   },
   theme_settings: DEFAULT_THEME_SETTINGS,
+  customer_messages: DEFAULT_CUSTOMER_MESSAGE_CATALOG,
 };
 
 /** Insert seed if key doesn't exist yet. Returns current value. */
@@ -177,6 +182,12 @@ async function getOrSeed(key: string): Promise<unknown> {
       return parsedThemeSettings.success
         ? parsedThemeSettings.data
         : DEFAULT_THEME_SETTINGS;
+    }
+    if (key === "customer_messages") {
+      const parsedMessages = CustomerMessageCatalogSchema.safeParse(value);
+      return parsedMessages.success
+        ? parsedMessages.data
+        : DEFAULT_CUSTOMER_MESSAGE_CATALOG;
     }
     return value;
   }
@@ -234,6 +245,16 @@ router.put("/content/:key", requireAuth, requireRole("admin"), async (req, res):
       return;
     }
     value = parsedThemeSettings.data;
+  }
+  if (key === "customer_messages") {
+    const parsedMessages = CustomerMessageCatalogSchema.safeParse(value);
+    if (!parsedMessages.success) {
+      res.status(400).json({
+        error: parsedMessages.error.issues[0]?.message ?? "Invalid customer message settings",
+      });
+      return;
+    }
+    value = parsedMessages.data;
   }
 
   try {
