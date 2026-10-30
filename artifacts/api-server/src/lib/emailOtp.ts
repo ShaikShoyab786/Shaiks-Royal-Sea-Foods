@@ -23,12 +23,6 @@ type EmailContent = {
 };
 
 export function resolveOtpEmailProvider(): OtpEmailProvider {
-  // Published deployments must remain on SendGrid, even if a shared or
-  // accidentally configured provider value asks for Resend.
-  if (process.env.REPLIT_DEPLOYMENT === "1" || process.env.NODE_ENV === "production") {
-    return "sendgrid";
-  }
-
   return process.env.OTP_EMAIL_PROVIDER?.trim().toLowerCase() === "resend"
     ? "resend"
     : "sendgrid";

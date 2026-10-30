@@ -49,7 +49,7 @@ function createFakeConnector(responses = []) {
   };
 }
 
-test("email provider selection and requests preserve SendGrid production behavior", async (t) => {
+test("email provider selection is environment-configurable and defaults safely to SendGrid", async (t) => {
   await t.test("defaults to SendGrid for missing and invalid provider values", async () => {
     await withEnvironment({}, async () => {
       assert.equal(resolveOtpEmailProvider(), "sendgrid");
@@ -59,7 +59,7 @@ test("email provider selection and requests preserve SendGrid production behavio
     });
   });
 
-  await t.test("forces published deployments to SendGrid even if Resend is requested", async () => {
+  await t.test("published production can explicitly select Resend", async () => {
     await withEnvironment({
       NODE_ENV: "production",
       REPLIT_DEPLOYMENT: "1",
@@ -67,16 +67,37 @@ test("email provider selection and requests preserve SendGrid production behavio
       OTP_FROM_EMAIL: "production-sender@example.com",
       RESEND_FROM_EMAIL: "preview-sender@example.com",
     }, async () => {
-      assert.equal(resolveOtpEmailProvider(), "sendgrid");
+      assert.equal(resolveOtpEmailProvider(), "resend");
       const fake = createFakeConnector();
       await sendOtpEmail("customer@example.com", "123456", fake.connector);
       assert.deepEqual(fake.calls.map(({ name, path }) => ({ name, path })), [
-        { name: "sendgrid", path: "/v3/mail/send" },
+        { name: "resend", path: "/emails" },
       ]);
+      const body = JSON.parse(fake.calls[0].init.body);
+      assert.equal(body.from, "Shaik's Royal Sea Foods <preview-sender@example.com>");
     });
   });
 
-  await t.test("uses Resend's API payload only in Preview when selected", async () => {
+  await t.test("published production defaults to SendGrid when the provider is missing or invalid", async () => {
+    for (const providerValue of [undefined, "not-a-provider"]) {
+      await withEnvironment({
+        NODE_ENV: "production",
+        REPLIT_DEPLOYMENT: "1",
+        OTP_EMAIL_PROVIDER: providerValue,
+        OTP_FROM_EMAIL: "production-sender@example.com",
+        RESEND_FROM_EMAIL: "resend-sender@example.com",
+      }, async () => {
+        assert.equal(resolveOtpEmailProvider(), "sendgrid");
+        const fake = createFakeConnector();
+        await sendOtpEmail("customer@example.com", "123456", fake.connector);
+        assert.deepEqual(fake.calls.map(({ name, path }) => ({ name, path })), [
+          { name: "sendgrid", path: "/v3/mail/send" },
+        ]);
+      });
+    }
+  });
+
+  await t.test("uses Resend's API payload in Preview when explicitly selected", async () => {
     await withEnvironment({
       NODE_ENV: "development",
       OTP_EMAIL_PROVIDER: "resend",
