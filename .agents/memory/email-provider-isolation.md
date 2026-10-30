@@ -1,10 +1,10 @@
 ---
-name: Email provider isolation
-description: Provider migration boundary and authenticated Resend sending subdomain for Shaik's Royal Sea Foods.
+name: Resend email delivery
+description: Sole email provider and authenticated sender for Shaik's Royal Sea Foods.
 ---
 
-The authenticated Resend sending domain is `mail.shaiksroyalseafoods.shop`, and the sender `no-reply@mail.shaiksroyalseafoods.shop` has successfully delivered a Preview customer OTP. SendGrid remains the default provider; Preview and Production can be configured independently to use Resend with `OTP_EMAIL_PROVIDER=resend`.
+Resend is the sole email provider for Shaik's Royal Sea Foods. The authenticated sending domain is `mail.shaiksroyalseafoods.shop`, and `no-reply@mail.shaiksroyalseafoods.shop` has successfully delivered customer and executive login OTPs in the live published application.
 
-**Why:** Resend has passed a real Preview delivery test, but the user wants the live Production app to remain on SendGrid until they explicitly change Production configuration and redeploy.
+**Why:** The user confirmed successful live customer and executive OTP delivery through Resend and decided to use it as the application's sole email provider.
 
-**How to apply:** Missing or invalid `OTP_EMAIL_PROVIDER` must resolve to SendGrid in every environment. Keep `OTP_FROM_EMAIL` for SendGrid and `RESEND_FROM_EMAIL` for Resend. Do not change Production secrets or publish without explicit approval; preserve SendGrid code, connector access, and DNS during staged migration.
+**How to apply:** Use the connected Replit Resend integration and `RESEND_FROM_EMAIL`, retain the Shaik's Royal Sea Foods sender name and existing OTP templates, and do not add an automatic fallback to another provider.

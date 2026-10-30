@@ -10,4 +10,4 @@
 - [Product discount snapshots](product-discounts.md) — keep per-pack regular/offer prices in pack options; order price fields snapshot the sale and regular reference without a migration
 - [Integration-test fixture isolation](integration-test-fixtures.md) — use unique, valid phone values so partial runs and leftover fixtures cannot break later database tests
 - [Google Places search behavior](places-dialog-interaction.md) — soft-bias searches to Vijayawada and keep the body-level suggestions interactive in dialogs
-- [Email provider migration](email-provider-isolation.md) — SendGrid stays the default; Resend is selectable independently after Preview validation
+- [Resend email delivery](email-provider-isolation.md) — Resend is the sole email provider for customer and executive OTPs

@@ -9,73 +9,12 @@ export class EmailDeliveryError extends Error {
   }
 }
 
-type SendGridVerifiedSender = {
-  from_email?: string;
-  verified?: boolean;
-};
-
-export type OtpEmailProvider = "sendgrid" | "resend";
 type EmailConnector = Pick<ReplitConnectors, "proxy">;
 type EmailContent = {
   subject: string;
   text: string;
   html: string;
 };
-
-export function resolveOtpEmailProvider(): OtpEmailProvider {
-  return process.env.OTP_EMAIL_PROVIDER?.trim().toLowerCase() === "resend"
-    ? "resend"
-    : "sendgrid";
-}
-
-async function getVerifiedSender(connectors: EmailConnector): Promise<string> {
-  const configuredSender = process.env.OTP_FROM_EMAIL?.trim();
-  if (configuredSender) return configuredSender;
-
-  const response = await connectors.proxy("sendgrid", "/v3/verified_senders", {
-    method: "GET",
-  });
-  if (!response.ok) {
-    throw new EmailDeliveryError("Could not load the verified SendGrid sender");
-  }
-
-  const body = await response.json() as { results?: SendGridVerifiedSender[] };
-  const sender = body.results?.find((item) => item.verified && item.from_email)?.from_email;
-  if (!sender) {
-    throw new EmailDeliveryError("Verify a sender address in SendGrid before sending customer OTPs");
-  }
-  return sender;
-}
-
-async function sendWithSendGrid(
-  email: string,
-  message: EmailContent,
-  connectors: EmailConnector,
-): Promise<void> {
-  const senderEmail = await getVerifiedSender(connectors);
-  const response = await connectors.proxy("sendgrid", "/v3/mail/send", {
-    method: "POST",
-    headers: { "content-type": "application/json" },
-    body: JSON.stringify({
-      personalizations: [{
-        to: [{ email }],
-        subject: message.subject,
-      }],
-      from: {
-        email: senderEmail,
-        name: SENDER_NAME,
-      },
-      content: [
-        { type: "text/plain", value: message.text },
-        { type: "text/html", value: message.html },
-      ],
-    }),
-  });
-
-  if (!response.ok) {
-    throw new EmailDeliveryError(`SendGrid returned status ${response.status}`);
-  }
-}
 
 async function sendWithResend(
   email: string,
@@ -109,17 +48,11 @@ async function sendEmail(
   message: EmailContent,
   connectors: EmailConnector,
 ): Promise<void> {
-  const provider = resolveOtpEmailProvider();
   try {
-    if (provider === "resend") {
-      await sendWithResend(email, message, connectors);
-    } else {
-      await sendWithSendGrid(email, message, connectors);
-    }
+    await sendWithResend(email, message, connectors);
   } catch (error) {
     if (error instanceof EmailDeliveryError) throw error;
-    const providerName = provider === "resend" ? "Resend" : "SendGrid";
-    throw new EmailDeliveryError(`${providerName} email service is temporarily unavailable`);
+    throw new EmailDeliveryError("Resend email service is temporarily unavailable");
   }
 }
 
