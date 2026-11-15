@@ -212,7 +212,7 @@
 :where(button) { font-weight: 500; }
 :where(.text-muted-foreground) { color: hsl(var(--muted-foreground)); }
 .product-card-title { color: hsl(var(--primary)) !important; font-family: var(--app-font-serif) !important; }
-.product-card-badge { color: hsl(var(--primary)) !important; background: hsl(var(--accent) / .2) !important; border-color: hsl(var(--accent) / .65) !important; }
+.product-card-badge { color: #fff !important; background: #071827 !important; border-color: hsl(var(--accent)) !important; box-shadow: 0 2px 8px rgba(0,0,0,.55); }
 .text-yellow-500, .text-yellow-600, .text-amber-500, .text-amber-600 { color: hsl(var(--warning)) !important; }
 .text-green-500, .text-green-600 { color: hsl(var(--success)) !important; }
 .text-red-500, .text-red-600 { color: hsl(var(--destructive)) !important; }

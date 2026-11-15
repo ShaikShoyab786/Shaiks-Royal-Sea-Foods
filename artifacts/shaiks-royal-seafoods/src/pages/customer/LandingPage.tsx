@@ -174,7 +174,7 @@ export default function LandingPage() {
                         <Package className="h-10 w-10 text-muted-foreground/20" />
                       </div>
                     )}
-                    <Badge className="product-card-badge absolute top-2 left-2 backdrop-blur uppercase text-[9px] tracking-wider font-bold">
+                    <Badge className="product-card-badge absolute top-2 left-2 uppercase text-[9px] tracking-wider font-black">
                       {product.category}
                     </Badge>
                     <div className="absolute inset-0 bg-primary/10 opacity-0 group-hover:opacity-100 transition-opacity duration-300 flex items-center justify-center">
