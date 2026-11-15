@@ -201,7 +201,7 @@ export default function ProductsPage() {
                     </div>
                   )}
                   <div className="absolute left-2 top-2 sm:left-3 sm:top-3">
-                    <span className="rounded-full border border-primary/30 bg-background/80 px-2 py-1 text-[9px] font-bold uppercase tracking-wider text-primary backdrop-blur-md sm:px-2.5 sm:text-[10px]">
+                    <span className="rounded-full border border-amber-300/90 bg-[#071827]/95 px-2.5 py-1 text-[9px] font-bold uppercase tracking-wider text-white shadow-[0_2px_10px_rgba(0,0,0,0.65)] sm:px-3 sm:py-1.5 sm:text-[10px]">
                       {product.category}
                     </span>
                   </div>
