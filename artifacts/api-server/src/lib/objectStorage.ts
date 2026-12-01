@@ -1,25 +1,27 @@
-import { randomUUID } from "node:crypto";
-import { File, Storage } from "@google-cloud/storage";
+import { createHmac, randomUUID, timingSafeEqual } from "node:crypto";
+import { createReadStream } from "node:fs";
+import { access, mkdir, readFile, rm, stat, writeFile } from "node:fs/promises";
+import path from "node:path";
+import type { Readable } from "node:stream";
 
-const REPLIT_SIDECAR_ENDPOINT = "http://127.0.0.1:1106";
+const UUID_PATTERN = /^[0-9a-f-]{36}$/;
+const DEFAULT_UPLOAD_TTL_MS = 15 * 60 * 1000;
 
-export const objectStorageClient = new Storage({
-  credentials: {
-    audience: "replit",
-    subject_token_type: "access_token",
-    token_url: `${REPLIT_SIDECAR_ENDPOINT}/token`,
-    type: "external_account",
-    credential_source: {
-      url: `${REPLIT_SIDECAR_ENDPOINT}/credential`,
-      format: {
-        type: "json",
-        subject_token_field_name: "access_token",
-      },
-    },
-    universe_domain: "googleapis.com",
-  },
-  projectId: "",
-});
+function getSigningSecret(): string {
+  return process.env.SESSION_SECRET || "shaiks-royal-seafoods-secret";
+}
+
+export function getMediaStorageDir(): string {
+  const configured = process.env.MEDIA_STORAGE_DIR?.trim();
+  if (configured) return path.resolve(configured);
+  return path.resolve(process.cwd(), "uploads", "media");
+}
+
+function computeSignature(objectId: string, contentType: string, exp: number): string {
+  return createHmac("sha256", getSigningSecret())
+    .update(`${objectId}:${contentType}:${exp}`)
+    .digest("hex");
+}
 
 export class ObjectNotFoundError extends Error {
   constructor() {
@@ -28,94 +30,139 @@ export class ObjectNotFoundError extends Error {
   }
 }
 
+export interface StoredLocalMediaFile {
+  getMetadata(): Promise<[{ contentType?: string; size?: number }]>;
+  createReadStream(): Readable;
+}
+
 export class ObjectStorageService {
-  private getPrivateObjectDir(): string {
-    const dir = process.env.PRIVATE_OBJECT_DIR || "";
-    if (!dir) throw new Error("App Storage private object directory is not configured");
-    return dir;
+  private readonly baseDir?: string;
+
+  constructor(baseDir?: string) {
+    this.baseDir = baseDir;
   }
 
-  async getObjectEntityUploadURL(): Promise<string> {
-    const { bucketName, objectName } = parseObjectPath(
-      `${this.getPrivateObjectDir()}/uploads/${randomUUID()}`,
-    );
-    const response = await fetch(`${REPLIT_SIDECAR_ENDPOINT}/object-storage/signed-object-url`, {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({
-        bucket_name: bucketName,
-        object_name: objectName,
-        method: "PUT",
-        expires_at: new Date(Date.now() + 15 * 60 * 1000).toISOString(),
-      }),
-      signal: AbortSignal.timeout(30_000),
-    });
-    if (!response.ok) {
-      throw new Error(`Failed to request App Storage upload URL (${response.status})`);
+  private getDir(): string {
+    return this.baseDir ? path.resolve(this.baseDir) : getMediaStorageDir();
+  }
+
+  private getFilePaths(objectId: string): { binPath: string; metaPath: string } {
+    if (!UUID_PATTERN.test(objectId)) {
+      throw new ObjectNotFoundError();
     }
-    const result = await response.json() as { signed_url?: string };
-    if (!result.signed_url) throw new Error("App Storage returned no upload URL");
-    return result.signed_url;
+    const dir = this.getDir();
+    return {
+      binPath: path.join(dir, `${objectId}.bin`),
+      metaPath: path.join(dir, `${objectId}.meta.json`),
+    };
+  }
+
+  async getObjectEntityUploadURL(options?: { contentType?: string }): Promise<string> {
+    const objectId = randomUUID();
+    const contentType = options?.contentType ?? "";
+    const exp = Date.now() + DEFAULT_UPLOAD_TTL_MS;
+    const sig = computeSignature(objectId, contentType, exp);
+    const token = Buffer.from(
+      JSON.stringify({ objectId, contentType, exp, sig }),
+      "utf8",
+    ).toString("base64url");
+    return `/api/storage/uploads/direct/${objectId}?token=${encodeURIComponent(token)}`;
+  }
+
+  verifyDirectUploadToken(objectId: string, token: string, contentType: string): boolean {
+    if (!UUID_PATTERN.test(objectId) || !token) return false;
+    try {
+      const parsed = JSON.parse(
+        Buffer.from(token, "base64url").toString("utf8"),
+      ) as { objectId?: string; contentType?: string; exp?: number; sig?: string };
+
+      if (
+        parsed.objectId !== objectId ||
+        typeof parsed.exp !== "number" ||
+        Date.now() > parsed.exp ||
+        typeof parsed.sig !== "string"
+      ) {
+        return false;
+      }
+
+      if (parsed.contentType && parsed.contentType !== contentType) {
+        return false;
+      }
+
+      const expected = computeSignature(objectId, parsed.contentType ?? "", parsed.exp);
+      const expectedBuf = Buffer.from(expected, "hex");
+      const actualBuf = Buffer.from(parsed.sig, "hex");
+      return expectedBuf.length === actualBuf.length && timingSafeEqual(expectedBuf, actualBuf);
+    } catch {
+      return false;
+    }
   }
 
   normalizeObjectEntityPath(rawPath: string): string {
-    if (!rawPath.startsWith("https://storage.googleapis.com/")) return rawPath;
-    const path = new URL(rawPath).pathname;
-    const dir = this.getPrivateObjectDir().replace(/\/+$/, "");
-    if (!path.startsWith(`${dir}/`)) return path;
-    return `/objects/${path.slice(dir.length + 1)}`;
+    const directMatch = /\/api\/storage\/uploads\/direct\/([0-9a-f-]{36})(?:[?#].*)?$/i.exec(rawPath);
+    if (directMatch) {
+      return `/objects/uploads/${directMatch[1].toLowerCase()}`;
+    }
+    const objectMatch = /^\/objects\/uploads\/([0-9a-f-]{36})$/i.exec(rawPath);
+    if (objectMatch) {
+      return `/objects/uploads/${objectMatch[1].toLowerCase()}`;
+    }
+    return rawPath;
   }
 
-  async getObjectEntityFile(objectPath: string): Promise<File> {
+  async saveDirectUpload(objectId: string, contentType: string, data: Buffer): Promise<void> {
+    const { binPath, metaPath } = this.getFilePaths(objectId);
+    await mkdir(this.getDir(), { recursive: true });
+    await writeFile(binPath, data);
+    await writeFile(
+      metaPath,
+      JSON.stringify({ contentType, size: data.length }),
+      "utf8",
+    );
+  }
+
+  async getObjectEntityFile(objectPath: string): Promise<StoredLocalMediaFile> {
     const match = /^\/objects\/uploads\/([0-9a-f-]{36})$/.exec(objectPath);
     if (!match) throw new ObjectNotFoundError();
-    const { bucketName, objectName } = parseObjectPath(
-      `${this.getPrivateObjectDir()}/uploads/${match[1]}`,
-    );
-    const file = objectStorageClient.bucket(bucketName).file(objectName);
-    const [exists] = await file.exists();
-    if (!exists) throw new ObjectNotFoundError();
-    return file;
+    const { binPath, metaPath } = this.getFilePaths(match[1]);
+
+    try {
+      await access(binPath);
+    } catch {
+      throw new ObjectNotFoundError();
+    }
+
+    let contentType: string | undefined;
+    let size: number | undefined;
+    try {
+      const meta = JSON.parse(await readFile(metaPath, "utf8")) as {
+        contentType?: string;
+        size?: number;
+      };
+      contentType = meta.contentType;
+      size = meta.size;
+    } catch {
+      const fileStat = await stat(binPath);
+      size = fileStat.size;
+    }
+
+    return {
+      async getMetadata() {
+        return [{ contentType, size }];
+      },
+      createReadStream() {
+        return createReadStream(binPath);
+      },
+    };
   }
 
   async deleteObjectEntityFile(objectPath: string): Promise<void> {
     const match = /^\/objects\/uploads\/([0-9a-f-]{36})$/.exec(objectPath);
-    if (!match) throw new Error("Invalid App Storage object path");
-
-    const { bucketName, objectName } = parseObjectPath(
-      `${this.getPrivateObjectDir()}/uploads/${match[1]}`,
-    );
-    const response = await fetch(`${REPLIT_SIDECAR_ENDPOINT}/object-storage/signed-object-url`, {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({
-        bucket_name: bucketName,
-        object_name: objectName,
-        method: "DELETE",
-        expires_at: new Date(Date.now() + 15 * 60 * 1000).toISOString(),
-      }),
-      signal: AbortSignal.timeout(30_000),
-    });
-    if (!response.ok) {
-      throw new Error(`Failed to request App Storage deletion URL (${response.status})`);
-    }
-    const result = await response.json() as { signed_url?: string };
-    if (!result.signed_url) throw new Error("App Storage returned no deletion URL");
-
-    const deletion = await fetch(result.signed_url, {
-      method: "DELETE",
-      signal: AbortSignal.timeout(30_000),
-    });
-    if (!deletion.ok && deletion.status !== 404) {
-      throw new Error(`Failed to delete App Storage object (${deletion.status})`);
-    }
+    if (!match) throw new Error("Invalid media storage object path");
+    const { binPath, metaPath } = this.getFilePaths(match[1]);
+    await Promise.all([
+      rm(binPath, { force: true }),
+      rm(metaPath, { force: true }),
+    ]);
   }
-}
-
-function parseObjectPath(path: string): { bucketName: string; objectName: string } {
-  const parts = path.replace(/^\/+/, "").split("/");
-  if (parts.length < 2 || !parts[0] || !parts.slice(1).join("/")) {
-    throw new Error("Invalid App Storage object path");
-  }
-  return { bucketName: parts[0], objectName: parts.slice(1).join("/") };
 }

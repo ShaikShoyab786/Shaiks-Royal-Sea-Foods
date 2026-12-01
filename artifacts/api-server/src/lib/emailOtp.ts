@@ -1,6 +1,5 @@
-import { ReplitConnectors } from "@replit/connectors-sdk";
-
 const SENDER_NAME = "Shaik's Royal Sea Foods";
+const RESEND_API_URL = "https://api.resend.com/emails";
 
 export class EmailDeliveryError extends Error {
   constructor(message = "Email provider request failed") {
@@ -9,7 +8,8 @@ export class EmailDeliveryError extends Error {
   }
 }
 
-type EmailConnector = Pick<ReplitConnectors, "proxy">;
+type FetchLike = (input: string, init?: RequestInit) => Promise<Response>;
+
 type EmailContent = {
   subject: string;
   text: string;
@@ -19,16 +19,24 @@ type EmailContent = {
 async function sendWithResend(
   email: string,
   message: EmailContent,
-  connectors: EmailConnector,
+  fetchImpl: FetchLike,
 ): Promise<void> {
+  const apiKey = process.env.RESEND_API_KEY?.trim();
+  if (!apiKey) {
+    throw new EmailDeliveryError("RESEND_API_KEY is required to send emails via Resend");
+  }
+
   const senderEmail = process.env.RESEND_FROM_EMAIL?.trim();
   if (!senderEmail) {
     throw new EmailDeliveryError("RESEND_FROM_EMAIL is required when Resend is selected");
   }
 
-  const response = await connectors.proxy("resend", "/emails", {
+  const response = await fetchImpl(RESEND_API_URL, {
     method: "POST",
-    headers: { "content-type": "application/json" },
+    headers: {
+      authorization: `Bearer ${apiKey}`,
+      "content-type": "application/json",
+    },
     body: JSON.stringify({
       from: `${SENDER_NAME} <${senderEmail}>`,
       to: email,
@@ -46,10 +54,10 @@ async function sendWithResend(
 async function sendEmail(
   email: string,
   message: EmailContent,
-  connectors: EmailConnector,
+  fetchImpl: FetchLike,
 ): Promise<void> {
   try {
-    await sendWithResend(email, message, connectors);
+    await sendWithResend(email, message, fetchImpl);
   } catch (error) {
     if (error instanceof EmailDeliveryError) throw error;
     throw new EmailDeliveryError("Resend email service is temporarily unavailable");
@@ -59,7 +67,7 @@ async function sendEmail(
 export async function sendOtpEmail(
   email: string,
   otp: string,
-  connectors: EmailConnector = new ReplitConnectors(),
+  fetchImpl: FetchLike = fetch,
 ): Promise<void> {
   const text = `Your verification code is ${otp}. It expires in 10 minutes. Do not share this code with anyone.`;
   const html = `
@@ -78,14 +86,14 @@ export async function sendOtpEmail(
     subject: "Your Shaik's Royal Sea Foods login code",
     text,
     html,
-  }, connectors);
+  }, fetchImpl);
 }
 
 export async function sendDeliveryOtpEmail(
   email: string,
   otp: string,
   orderId: number,
-  connectors: EmailConnector = new ReplitConnectors(),
+  fetchImpl: FetchLike = fetch,
 ): Promise<void> {
   const text = `Your delivery confirmation code for order #${orderId} is ${otp}. It expires in 10 minutes. Give this code to the delivery executive only when your order arrives.`;
   const html = `
@@ -104,5 +112,5 @@ export async function sendDeliveryOtpEmail(
     subject: `Delivery confirmation code for order #${orderId}`,
     text,
     html,
-  }, connectors);
+  }, fetchImpl);
 }

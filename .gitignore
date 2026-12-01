@@ -48,3 +48,9 @@ Thumbs.db
 # Replit
 .cache/
 .local/
+.config/
+
+# Local environment & uploaded media
+.env
+.env.local
+uploads/
