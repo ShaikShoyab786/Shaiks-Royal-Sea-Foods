@@ -12,7 +12,7 @@ import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Form, FormControl, FormField, FormItem, FormLabel, FormMessage } from '@/components/ui/form';
 import { Card, CardContent, CardHeader, CardTitle, CardDescription } from '@/components/ui/card';
-import { Loader2, ShieldAlert } from 'lucide-react';
+import { Loader2, ShieldAlert, Eye, EyeOff } from 'lucide-react';
 import { useRequireRoleNoAuth } from '@/hooks/useAuthGuard';
 import { UserRole } from '@workspace/api-client-react';
 
@@ -26,6 +26,7 @@ export default function AdminLoginPage() {
   useRequireRoleNoAuth(UserRole.admin, '/admin');
   const [, setLocation] = useLocation();
   const { setAuth } = useAuthStore();
+  const [showPassword, setShowPassword] = useState(false);
   
   const loginMutation = useAdminLogin();
 
@@ -78,7 +79,7 @@ export default function AdminLoginPage() {
                   <FormItem>
                     <FormLabel className="text-muted-foreground uppercase text-xs tracking-wider">Username</FormLabel>
                     <FormControl>
-                      <Input placeholder="admin" className="h-12 bg-background/50 border-border" {...field} />
+                      <Input placeholder="Enter admin ID" className="h-12 bg-background/50 border-border" {...field} />
                     </FormControl>
                     <FormMessage />
                   </FormItem>
@@ -91,7 +92,22 @@ export default function AdminLoginPage() {
                   <FormItem>
                     <FormLabel className="text-muted-foreground uppercase text-xs tracking-wider">Password</FormLabel>
                     <FormControl>
-                      <Input type="password" placeholder="••••••••" className="h-12 bg-background/50 border-border" {...field} />
+                      <div className="relative">
+                        <Input
+                          type={showPassword ? 'text' : 'password'}
+                          placeholder="••••••••"
+                          className="h-12 bg-background/50 border-border pr-12"
+                          {...field}
+                        />
+                        <button
+                          type="button"
+                          onClick={() => setShowPassword((prev) => !prev)}
+                          aria-label={showPassword ? 'Hide password' : 'Show password'}
+                          className="absolute right-3 top-1/2 -translate-y-1/2 text-muted-foreground hover:text-foreground transition-colors"
+                        >
+                          {showPassword ? <EyeOff className="h-5 w-5" /> : <Eye className="h-5 w-5" />}
+                        </button>
+                      </div>
                     </FormControl>
                     <FormMessage />
                   </FormItem>
