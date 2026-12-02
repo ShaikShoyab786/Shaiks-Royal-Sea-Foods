@@ -4,6 +4,13 @@ import { Input } from './ui/input';
 
 type GoogleMaps = any;
 
+interface PlaceSuggestionItem {
+  id: string;
+  mainText: string;
+  secondaryText: string;
+  prediction: any;
+}
+
 const GOOGLE_MAPS_API_KEY = import.meta.env.VITE_GOOGLE_MAPS_API_KEY as string | undefined;
 const VIJAYAWADA_SEARCH_BOUNDS = {
   north: 16.68,
@@ -133,13 +140,24 @@ export function MapPicker({ lat, lng, onChange, onSelectionPending, onAvailabili
   const mapElementRef = useRef<HTMLDivElement>(null);
   const mapRef = useRef<GoogleMaps>(null);
   const markerRef = useRef<GoogleMaps>(null);
-  const autocompleteRef = useRef<GoogleMaps>(null);
-  const searchInputRef = useRef<HTMLInputElement>(null);
+  const placesLibRef = useRef<any>(null);
+  const sessionTokenRef = useRef<any>(null);
+  const searchContainerRef = useRef<HTMLDivElement>(null);
   const onChangeRef = useRef(onChange);
   const onSelectionPendingRef = useRef(onSelectionPending);
   const reverseGeocodeSequenceRef = useRef(0);
+  const searchSequenceRef = useRef(0);
+  const skipNextSearchRef = useRef(false);
+
   const [searching, setSearching] = useState(true);
   const [mapError, setMapError] = useState<string | null>(null);
+  const [searchQuery, setSearchQuery] = useState('');
+  const [suggestions, setSuggestions] = useState<PlaceSuggestionItem[]>([]);
+  const [suggestionsOpen, setSuggestionsOpen] = useState(false);
+  const [loadingSuggestions, setLoadingSuggestions] = useState(false);
+  const [selectingSuggestion, setSelectingSuggestion] = useState(false);
+  const [searchError, setSearchError] = useState<string | null>(null);
+
   onChangeRef.current = onChange;
   onSelectionPendingRef.current = onSelectionPending;
 
@@ -155,7 +173,7 @@ export function MapPicker({ lat, lng, onChange, onSelectionPending, onAvailabili
       subscribeToGoogleMapsAuthFailure(handleAuthFailure);
 
     loadGoogleMaps()
-      .then((maps) => {
+      .then(async (maps) => {
         if (cancelled || !mapElementRef.current) return;
         if (googleMapsAuthorizationFailed) {
           handleAuthFailure();
@@ -183,6 +201,20 @@ export function MapPicker({ lat, lng, onChange, onSelectionPending, onAvailabili
         });
         markerRef.current = marker;
 
+        if (typeof maps.importLibrary === 'function') {
+          try {
+            const placesLib = await maps.importLibrary('places');
+            if (!cancelled) {
+              placesLibRef.current = placesLib;
+              if (placesLib?.AutocompleteSessionToken) {
+                sessionTokenRef.current = new placesLib.AutocompleteSessionToken();
+              }
+            }
+          } catch {
+            // Places library load failure will surface when user searches.
+          }
+        }
+
         const resolveMovedPin = async (nextLat: number, nextLng: number) => {
           const requestSequence = ++reverseGeocodeSequenceRef.current;
           onChangeRef.current(nextLat, nextLng);
@@ -208,28 +240,6 @@ export function MapPicker({ lat, lng, onChange, onSelectionPending, onAvailabili
           await resolveMovedPin(position.lat(), position.lng());
         });
 
-        if (searchInputRef.current) {
-          const autocomplete = new maps.places.Autocomplete(searchInputRef.current, {
-            fields: ['formatted_address', 'geometry', 'name'],
-            componentRestrictions: { country: 'in' },
-            bounds: VIJAYAWADA_SEARCH_BOUNDS,
-            strictBounds: false,
-          });
-          autocompleteRef.current = autocomplete;
-          autocomplete.addListener('place_changed', () => {
-            const place = autocomplete.getPlace();
-            const location = place.geometry?.location;
-            if (!location) return;
-            reverseGeocodeSequenceRef.current += 1;
-            const nextLat = location.lat();
-            const nextLng = location.lng();
-            map.panTo({ lat: nextLat, lng: nextLng });
-            map.setZoom(17);
-            marker.setPosition({ lat: nextLat, lng: nextLng });
-            onChangeRef.current(nextLat, nextLng, place.formatted_address || place.name);
-          });
-        }
-
         setSearching(false);
       })
       .catch((error: Error) => {
@@ -245,7 +255,8 @@ export function MapPicker({ lat, lng, onChange, onSelectionPending, onAvailabili
       if (mapRef.current) mapsCleanup(mapRef.current);
       mapRef.current = null;
       markerRef.current = null;
-      autocompleteRef.current = null;
+      placesLibRef.current = null;
+      sessionTokenRef.current = null;
     };
   }, [onAvailabilityChange]);
 
@@ -258,21 +269,202 @@ export function MapPicker({ lat, lng, onChange, onSelectionPending, onAvailabili
     map.panTo(position);
   }, [lat, lng]);
 
+  useEffect(() => {
+    const handleOutsideClick = (event: MouseEvent) => {
+      if (
+        searchContainerRef.current &&
+        !searchContainerRef.current.contains(event.target as Node)
+      ) {
+        setSuggestionsOpen(false);
+      }
+    };
+    document.addEventListener('mousedown', handleOutsideClick);
+    return () => document.removeEventListener('mousedown', handleOutsideClick);
+  }, []);
+
+  useEffect(() => {
+    if (skipNextSearchRef.current) {
+      skipNextSearchRef.current = false;
+      return;
+    }
+    const trimmed = searchQuery.trim();
+    if (mapError || trimmed.length < 2) {
+      setSuggestions([]);
+      setSuggestionsOpen(false);
+      setLoadingSuggestions(false);
+      setSearchError(null);
+      return;
+    }
+
+    const requestSequence = ++searchSequenceRef.current;
+    setLoadingSuggestions(true);
+    setSearchError(null);
+
+    const timer = window.setTimeout(async () => {
+      try {
+        let placesLib = placesLibRef.current;
+        if (!placesLib) {
+          const maps = await loadGoogleMaps();
+          if (typeof maps.importLibrary === 'function') {
+            placesLib = await maps.importLibrary('places');
+            placesLibRef.current = placesLib;
+          }
+        }
+
+        const AutocompleteSuggestion = placesLib?.AutocompleteSuggestion;
+        if (!AutocompleteSuggestion?.fetchAutocompleteSuggestions) {
+          throw new Error('Places search is unavailable.');
+        }
+
+        if (!sessionTokenRef.current && placesLib?.AutocompleteSessionToken) {
+          sessionTokenRef.current = new placesLib.AutocompleteSessionToken();
+        }
+
+        const { suggestions: rawSuggestions } =
+          await AutocompleteSuggestion.fetchAutocompleteSuggestions({
+            input: trimmed,
+            sessionToken: sessionTokenRef.current ?? undefined,
+            includedRegionCodes: ['in'],
+            locationBias: VIJAYAWADA_SEARCH_BOUNDS,
+          });
+
+        if (requestSequence !== searchSequenceRef.current) return;
+
+        const mapped: PlaceSuggestionItem[] = (rawSuggestions ?? [])
+          .filter((item: any) => item?.placePrediction)
+          .map((item: any, idx: number) => {
+            const pred = item.placePrediction;
+            return {
+              id: pred.placeId || `${trimmed}-${idx}`,
+              mainText: pred.mainText?.text || pred.text?.text || trimmed,
+              secondaryText: pred.secondaryText?.text || '',
+              prediction: pred,
+            };
+          });
+
+        setSuggestions(mapped);
+        setSuggestionsOpen(true);
+      } catch {
+        if (requestSequence !== searchSequenceRef.current) return;
+        setSuggestions([]);
+        setSuggestionsOpen(false);
+        setSearchError(
+          'Address search is unavailable right now. Ensure "Places API (New)" is enabled on your Google Maps key, or use current location / drag the pin.',
+        );
+      } finally {
+        if (requestSequence === searchSequenceRef.current) {
+          setLoadingSuggestions(false);
+        }
+      }
+    }, 250);
+
+    return () => window.clearTimeout(timer);
+  }, [searchQuery, mapError]);
+
+  const handleSelectSuggestion = async (item: PlaceSuggestionItem) => {
+    setSelectingSuggestion(true);
+    setSuggestionsOpen(false);
+    setSearchError(null);
+    const label = item.secondaryText
+      ? `${item.mainText}, ${item.secondaryText}`
+      : item.mainText;
+    skipNextSearchRef.current = true;
+    setSearchQuery(label);
+
+    try {
+      const place = item.prediction.toPlace();
+      await place.fetchFields({
+        fields: ['displayName', 'formattedAddress', 'location'],
+      });
+      const location = place.location;
+      if (!location) {
+        throw new Error('Selected place has no coordinates.');
+      }
+      reverseGeocodeSequenceRef.current += 1;
+      const nextLat = typeof location.lat === 'function' ? location.lat() : location.lat;
+      const nextLng = typeof location.lng === 'function' ? location.lng() : location.lng;
+      const formattedAddress = place.formattedAddress || place.displayName || label;
+
+      if (mapRef.current) {
+        mapRef.current.panTo({ lat: nextLat, lng: nextLng });
+        mapRef.current.setZoom(17);
+      }
+      if (markerRef.current) {
+        markerRef.current.setPosition({ lat: nextLat, lng: nextLng });
+      }
+      skipNextSearchRef.current = true;
+      setSearchQuery(formattedAddress);
+      setSuggestions([]);
+      onChangeRef.current(nextLat, nextLng, formattedAddress);
+
+      if (placesLibRef.current?.AutocompleteSessionToken) {
+        sessionTokenRef.current = new placesLibRef.current.AutocompleteSessionToken();
+      }
+    } catch {
+      setSearchError('Could not load details for that place. Try another result or drag the pin.');
+    } finally {
+      setSelectingSuggestion(false);
+    }
+  };
+
   return (
     <div className="space-y-3">
-      <div className="relative">
+      <div ref={searchContainerRef} className="relative">
         <Search className="absolute left-3 top-1/2 z-10 h-4 w-4 -translate-y-1/2 text-muted-foreground" />
+        {(loadingSuggestions || selectingSuggestion) && (
+          <Loader2 className="absolute right-3 top-1/2 z-10 h-4 w-4 -translate-y-1/2 animate-spin text-muted-foreground" />
+        )}
         <Input
-          ref={searchInputRef}
+          value={searchQuery}
           placeholder="Search your address, area or landmark"
-          className="h-12 bg-background pl-9"
+          className="h-12 bg-background pl-9 pr-9"
           disabled={Boolean(mapError)}
-          onChange={() => {
+          onFocus={() => {
+            if (suggestions.length > 0) setSuggestionsOpen(true);
+          }}
+          onKeyDown={(event) => {
+            if (event.key === 'Escape') setSuggestionsOpen(false);
+          }}
+          onChange={(event) => {
             reverseGeocodeSequenceRef.current += 1;
+            setSearchQuery(event.target.value);
             onSelectionPendingRef.current?.();
           }}
         />
+        {suggestionsOpen && suggestions.length > 0 && (
+          <ul
+            role="listbox"
+            className="absolute left-0 right-0 top-full z-50 mt-1 max-h-60 overflow-y-auto rounded-lg border border-border bg-background shadow-lg"
+          >
+            {suggestions.map((item) => (
+              <li key={item.id}>
+                <button
+                  type="button"
+                  onMouseDown={(event) => event.preventDefault()}
+                  onClick={() => void handleSelectSuggestion(item)}
+                  className="flex w-full items-start gap-2.5 px-3 py-2.5 text-left text-sm transition-colors hover:bg-secondary/60"
+                >
+                  <MapPin className="mt-0.5 h-4 w-4 shrink-0 text-primary" />
+                  <span className="min-w-0">
+                    <span className="block truncate font-medium text-foreground">
+                      {item.mainText}
+                    </span>
+                    {item.secondaryText && (
+                      <span className="block truncate text-xs text-muted-foreground">
+                        {item.secondaryText}
+                      </span>
+                    )}
+                  </span>
+                </button>
+              </li>
+            ))}
+          </ul>
+        )}
       </div>
+
+      {searchError && (
+        <p className="text-xs text-amber-700">{searchError}</p>
+      )}
 
       <div className="relative h-72 overflow-hidden rounded-xl border border-primary/25 bg-secondary/20 sm:h-80">
         <div
