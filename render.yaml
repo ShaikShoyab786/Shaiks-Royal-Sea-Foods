@@ -1,0 +1,35 @@
+services:
+  - type: web
+    name: shaiks-royal-sea-foods
+    runtime: node
+    region: singapore
+    plan: free
+    branch: main
+    buildCommand: npm install -g pnpm@11.22.0 && pnpm install --frozen-lockfile && pnpm run build:prod
+    startCommand: pnpm run start:prod
+    healthCheckPath: /api/healthz
+    envVars:
+      - key: NODE_VERSION
+        value: 22.15.0
+      - key: NODE_ENV
+        value: production
+      - key: BASE_PATH
+        value: /
+      - key: DATABASE_URL
+        sync: false
+      - key: SESSION_SECRET
+        generateValue: true
+      - key: RESEND_API_KEY
+        sync: false
+      - key: RESEND_FROM_EMAIL
+        value: no-reply@mail.shaiksroyalseafoods.shop
+      - key: VITE_GOOGLE_MAPS_API_KEY
+        sync: false
+      - key: GOOGLE_MAPS_ROUTES_API_KEY
+        sync: false
+      - key: SUPABASE_URL
+        sync: false
+      - key: SUPABASE_SERVICE_ROLE_KEY
+        sync: false
+      - key: SUPABASE_STORAGE_BUCKET
+        value: media

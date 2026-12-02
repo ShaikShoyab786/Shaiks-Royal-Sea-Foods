@@ -4,6 +4,7 @@ import { eq, and, gt, gte, desc, asc, count, ne, lt, sql } from "drizzle-orm";
 import { db, usersTable, otpsTable, savedAddressesTable } from "@workspace/db";
 import { requireAuth, requireRole } from "../middlewares/auth";
 import { signToken } from "../lib/jwt";
+import { hashPassword, isHashedPassword, verifyPassword } from "../lib/password";
 import { EmailDeliveryError, sendOtpEmail } from "../lib/emailOtp";
 import {
   SendOtpBody,
@@ -353,9 +354,16 @@ router.post("/auth/admin/login", async (req, res): Promise<void> => {
     .where(and(eq(usersTable.phone, username), eq(usersTable.role, "admin")))
     .limit(1);
 
-  if (!user || user.passwordHash !== password) {
+  if (!user || !verifyPassword(password, user.passwordHash)) {
     res.status(401).json({ error: "Invalid credentials" });
     return;
+  }
+
+  if (!isHashedPassword(user.passwordHash)) {
+    await db
+      .update(usersTable)
+      .set({ passwordHash: hashPassword(password) })
+      .where(eq(usersTable.id, user.id));
   }
 
   const token = signToken({ userId: user.id, role: "admin" });

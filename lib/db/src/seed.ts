@@ -1,5 +1,12 @@
+import { randomBytes, scryptSync } from "node:crypto";
 import { existsSync } from "node:fs";
 import path from "node:path";
+
+function hashPassword(password: string): string {
+  const salt = randomBytes(16).toString("hex");
+  const derived = scryptSync(password, salt, 64).toString("hex");
+  return `scrypt$${salt}$${derived}`;
+}
 
 for (const candidate of [
   path.resolve(process.cwd(), ".env"),
@@ -31,7 +38,7 @@ async function seed() {
       phone: adminUsername,
       name: "Admin",
       role: "admin",
-      passwordHash: adminPassword,
+      passwordHash: hashPassword(adminPassword),
       isActive: "true",
     });
     console.log(`Seeded admin account: username="${adminUsername}"`);
