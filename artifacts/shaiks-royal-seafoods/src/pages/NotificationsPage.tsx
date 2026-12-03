@@ -28,6 +28,19 @@ import { toast } from "sonner";
 import { useQueryClient } from "@tanstack/react-query";
 import { ExecutivePortalHeader } from "@/components/ExecutivePortalHeader";
 
+function isAppleMobileDevice(): boolean {
+  if (typeof navigator === "undefined") return false;
+  return /iPhone|iPad|iPod/i.test(navigator.userAgent)
+    || (navigator.platform === "MacIntel" && navigator.maxTouchPoints > 1);
+}
+
+function isStandaloneApp(): boolean {
+  if (typeof window === "undefined") return false;
+  const displayModeStandalone = window.matchMedia?.("(display-mode: standalone)").matches ?? false;
+  const iosStandalone = (navigator as Navigator & { standalone?: boolean }).standalone === true;
+  return displayModeStandalone || iosStandalone;
+}
+
 function decodeBase64Url(value: string): ArrayBuffer {
   const padded = value + "=".repeat((4 - (value.length % 4)) % 4);
   const base64 = padded.replace(/-/g, "+").replace(/_/g, "/");
@@ -52,6 +65,7 @@ export default function NotificationsPage() {
   const markRead = useMarkNotificationRead();
   const markAllRead = useMarkAllMyNotificationsRead();
   const [pushState, setPushState] = useState<"checking" | "active" | "inactive" | "unsupported">("checking");
+  const isIosBrowserTab = isAppleMobileDevice() && !isStandaloneApp();
   const isAdmin = user?.role === UserRole.admin;
   const isExecutive = user?.role === UserRole.executive;
 
@@ -99,7 +113,8 @@ export default function NotificationsPage() {
         return;
       }
       const serviceWorkerPath = `${import.meta.env.BASE_URL}service-worker.js`;
-      const registration = await navigator.serviceWorker.register(serviceWorkerPath);
+      await navigator.serviceWorker.register(serviceWorkerPath);
+      const registration = await navigator.serviceWorker.ready;
       const subscription = await registration.pushManager.getSubscription()
         ?? await registration.pushManager.subscribe({
           userVisibleOnly: true,
@@ -215,7 +230,9 @@ export default function NotificationsPage() {
               </p>
             </div>
             {pushState === "unsupported" ? (
-              <Badge variant="outline">Not supported by this browser</Badge>
+              <Badge variant="outline">
+                {isIosBrowserTab ? "Install to Home Screen first" : "Not supported by this browser"}
+              </Badge>
             ) : pushState === "active" ? (
               <Button variant="outline" onClick={disablePush}>Disable on this browser</Button>
             ) : (
@@ -224,6 +241,11 @@ export default function NotificationsPage() {
               </Button>
             )}
           </div>
+          {pushState === "unsupported" && isIosBrowserTab && (
+            <p className="text-xs text-muted-foreground">
+              On iPhone or iPad, open this site in Safari, tap Share → Add to Home Screen, then open the installed app to enable background notifications.
+            </p>
+          )}
           {!pushConfiguration?.enabled && pushState !== "unsupported" && (
             <p className="text-xs text-muted-foreground">
               Background notifications are waiting for the server's secure push configuration.

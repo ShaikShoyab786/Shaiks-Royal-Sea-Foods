@@ -33,3 +33,9 @@ services:
         sync: false
       - key: SUPABASE_STORAGE_BUCKET
         value: media
+      - key: VAPID_PUBLIC_KEY
+        sync: false
+      - key: VAPID_PRIVATE_KEY
+        sync: false
+      - key: VAPID_SUBJECT
+        value: mailto:no-reply@mail.shaiksroyalseafoods.shop

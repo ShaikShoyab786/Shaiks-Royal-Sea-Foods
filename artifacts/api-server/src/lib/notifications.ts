@@ -64,7 +64,7 @@ function configureWebPush(): boolean {
   if (configuredPair !== pair) {
     try {
       webpush.setVapidDetails(
-        process.env.VAPID_SUBJECT || "https://replit.com",
+        process.env.VAPID_SUBJECT || "mailto:no-reply@mail.shaiksroyalseafoods.shop",
         publicKey,
         privateKey,
       );
@@ -91,6 +91,7 @@ export async function deliverPushNotifications(
         const [preference] = await db
           .select({
             enabled: notificationPreferencesTable.notificationsEnabled,
+            vibrationEnabled: notificationPreferencesTable.vibrationEnabled,
           })
           .from(notificationPreferencesTable)
           .where(eq(notificationPreferencesTable.userId, row.userId))
@@ -104,9 +105,11 @@ export async function deliverPushNotifications(
 
         const payload = JSON.stringify({
           notificationId: row.id,
+          type: row.type,
           title: row.title,
           body: row.body,
           url: row.url,
+          vibrate: preference?.vibrationEnabled ?? true,
           createdAt: row.createdAt.toISOString(),
         });
 
@@ -122,7 +125,7 @@ export async function deliverPushNotifications(
                   },
                 },
                 payload,
-                { TTL: 60 * 60 * 24 },
+                { TTL: 60 * 60 * 24, urgency: "high" },
               );
             } catch (error) {
               const statusCode = (error as { statusCode?: number }).statusCode;
