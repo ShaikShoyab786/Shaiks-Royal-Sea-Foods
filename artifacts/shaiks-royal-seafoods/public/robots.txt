@@ -1,2 +1,14 @@
 User-agent: *
 Allow: /
+Allow: /products
+Disallow: /admin
+Disallow: /executive
+Disallow: /api
+Disallow: /login
+Disallow: /cart
+Disallow: /checkout
+Disallow: /orders
+Disallow: /account
+Disallow: /notifications
+
+Sitemap: https://shaiksroyalseafoods.shop/sitemap.xml
