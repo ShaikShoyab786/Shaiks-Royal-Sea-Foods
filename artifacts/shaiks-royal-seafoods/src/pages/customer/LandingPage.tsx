@@ -1,4 +1,4 @@
-import { usePageContent } from '@/lib/pageContent';
+import { usePageContentState } from '@/lib/pageContent';
 import React, { useRef, useState, useEffect } from 'react';
 import { Navbar } from '@/components/Navbar';
 import { Link } from 'wouter';
@@ -13,7 +13,9 @@ import { getPacks } from '@/store/useCartStore';
 import { formatRupees, getPackPricing } from '@/lib/productPricing';
 
 export default function LandingPage() {
-  const t = usePageContent();
+  const { t, isLoading: isPageContentLoading } = usePageContentState();
+  const customHeroImage = t('homeHeroImage');
+  const heroImageSrc = customHeroImage || (isPageContentLoading ? '' : '/images/hero.jpg');
   const siteIdentity = useSiteIdentity();
   const { data: products } = useListProducts();
   const { data: eventCta } = useGetContent<EventCta>('event_cta');
@@ -45,11 +47,13 @@ export default function LandingPage() {
       <section className="relative w-full overflow-hidden bg-background">
         {/* Background image with overlay */}
         <div className="absolute inset-0 z-0">
-          <img
-            src={t('homeHeroImage') || '/images/hero.jpg'}
-            alt="Premium Seafood"
-            className="w-full h-full object-cover object-center"
-          />
+          {heroImageSrc && (
+            <img
+              src={heroImageSrc}
+              alt="Premium Seafood"
+              className="w-full h-full object-cover object-center"
+            />
+          )}
           <div className="home-hero-image-overlay absolute inset-0" />
         </div>
 
@@ -294,7 +298,7 @@ export default function LandingPage() {
             {/* CTA buttons */}
             <div className="flex flex-col sm:flex-row gap-3 mb-6">
               <a
-                href={`https://wa.me/${eventCta?.phone || '919908352959'}`}
+                href={`https://wa.me/${eventCta?.phone || '919908998659'}`}
                 target="_blank"
                 rel="noopener noreferrer"
               >
@@ -308,7 +312,7 @@ export default function LandingPage() {
                   Order on WhatsApp
                 </Button>
               </a>
-              <a href={`tel:+${eventCta?.phone || '919908352959'}`}>
+              <a href={`tel:+${eventCta?.phone || '919908998659'}`}>
                 <Button
                   size="lg"
                   variant="outline"
@@ -317,7 +321,7 @@ export default function LandingPage() {
                     hover:-translate-y-0.5 hover:scale-[1.02] active:scale-[0.98] transition-all duration-200"
                 >
                   <Phone className="h-5 w-5" />
-                  Call: +{eventCta?.phone ? eventCta.phone.replace(/(\d{2})(\d{5})(\d{5})/, '$1 $2 $3') : '91 99083 52959'}
+                  Call: +{eventCta?.phone ? eventCta.phone.replace(/(\d{2})(\d{5})(\d{5})/, '$1 $2 $3') : '91 99089 98659'}
                 </Button>
               </a>
             </div>

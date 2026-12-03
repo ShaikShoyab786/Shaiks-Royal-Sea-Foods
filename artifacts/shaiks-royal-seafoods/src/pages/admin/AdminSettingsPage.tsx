@@ -385,7 +385,7 @@ export default function AdminSettingsPage() {
   // ── Event CTA state ──
   const { data: ctaData } = useGetContent<EventCta>('event_cta');
   const updateCta = useUpdateContent<EventCta>('event_cta');
-  const [ctaForm, setCtaForm] = useState<EventCta>({ phone: '919908352959', backgroundImage: '/images/event-hero.png' });
+  const [ctaForm, setCtaForm] = useState<EventCta>({ phone: '919908998659', backgroundImage: '/images/event-hero.png' });
   const [ctaImgUploading, setCtaImgUploading] = useState(false);
   const [ctaSaving, setCtaSaving] = useState(false);
 
@@ -845,11 +845,11 @@ export default function AdminSettingsPage() {
               <Input
                 value={ctaForm.phone}
                 onChange={e => setCtaForm(prev => ({ ...prev, phone: e.target.value.replace(/\D/g, '') }))}
-                placeholder="919908352959"
+                placeholder="919908998659"
                 className="bg-background/50 border-primary/20 focus:border-primary/50 font-mono"
               />
               <p className="text-[11px] text-muted-foreground mt-1.5">
-                Example: 919908352959 (91 = India country code, then 10-digit number)
+                Example: 919908998659 (91 = India country code, then 10-digit number)
               </p>
             </div>
 

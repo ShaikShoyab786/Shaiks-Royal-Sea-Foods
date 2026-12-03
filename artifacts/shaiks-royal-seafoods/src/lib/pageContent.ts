@@ -96,3 +96,13 @@ export function usePageContent() {
   const merged = mergePageContent(data);
   return (key: PageKey) => merged[key];
 }
+
+/** Exposes loading state alongside page copy so image slots avoid flashing old defaults before CMS data arrives. */
+export function usePageContentState() {
+  const { data, isLoading } = useGetContent<Record<string, unknown>>('page_content');
+  const merged = mergePageContent(data);
+  return {
+    t: (key: PageKey) => merged[key],
+    isLoading,
+  };
+}

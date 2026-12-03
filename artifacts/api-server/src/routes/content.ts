@@ -144,7 +144,7 @@ const SEED_DATA: Record<string, unknown> = {
     },
   ],
   event_cta: {
-    phone: "919908352959",
+    phone: "919908998659",
     backgroundImage: "/images/event-hero.png",
   },
   products_hero: {
