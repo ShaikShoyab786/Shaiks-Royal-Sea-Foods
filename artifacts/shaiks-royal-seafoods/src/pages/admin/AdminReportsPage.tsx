@@ -65,7 +65,7 @@ export default function AdminReportsPage() {
                 <CardContent className="p-6">
                   <p className="text-xs uppercase tracking-wider text-muted-foreground mb-1">Total Revenue</p>
                   <h3 className="font-sans text-3xl font-bold text-primary">₹{report.totalRevenue}</h3>
-                  <p className="mt-1 text-xs text-muted-foreground">Final order values plus manual sales</p>
+                  <p className="mt-1 text-xs text-muted-foreground">Delivered order values plus manual sales</p>
                   <div className="flex items-center gap-2 mt-4 text-xs">
                     <span className="bg-secondary/50 px-2 py-1 rounded text-muted-foreground flex gap-1 items-center">
                       <IndianRupee className="h-3 w-3" /> COD: ₹{report.codRevenue}
@@ -112,7 +112,7 @@ export default function AdminReportsPage() {
             <Card className="bg-card border-border/50">
               <CardHeader className="border-b border-border/50 pb-4">
                 <CardTitle className="font-serif text-lg">Daily financial breakdown</CardTitle>
-                <p className="text-sm text-muted-foreground">Cancelled and rejected orders are excluded from sales and COD totals.</p>
+                <p className="text-sm text-muted-foreground">Sales and revenue count delivered orders only; COD cash expected includes active non-cancelled orders.</p>
               </CardHeader>
               <CardContent className="grid grid-cols-2 gap-x-6 gap-y-5 p-6 sm:grid-cols-3 lg:grid-cols-4">
                 {[

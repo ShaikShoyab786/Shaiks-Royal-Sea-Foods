@@ -12,7 +12,8 @@ import { requireAuth, requireRole } from "../middlewares/auth";
 import { GetDailyReportQueryParams, GetDailyReportResponse, GetOrderSummaryResponse } from "@workspace/api-zod";
 
 const router: IRouter = Router();
-const SALES_EXCLUDED_STATUSES = sql`${ordersTable.status} not in ('cancelled','rejected')`;
+const DELIVERED_ORDER_STATUS = sql`${ordersTable.status} = 'delivered'`;
+const ACTIVE_NON_CANCELLED_STATUSES = sql`${ordersTable.status} not in ('cancelled','rejected')`;
 
 function indiaDate(date = new Date()): string {
   return new Intl.DateTimeFormat("en-CA", {
@@ -44,19 +45,19 @@ router.get("/reports/daily", requireAuth, requireRole("admin"), async (req, res)
       pendingOrders: sql<number>`count(*) filter (where ${ordersTable.status} not in ('delivered','cancelled','rejected'))::int`,
       cancelledOrders: sql<number>`count(*) filter (where ${ordersTable.status} = 'cancelled')::int`,
       rejectedOrders: sql<number>`count(*) filter (where ${ordersTable.status} = 'rejected')::int`,
-      totalRevenue: sql<number>`coalesce(sum(${ordersTable.total}) filter (where ${SALES_EXCLUDED_STATUSES}), 0)::float`,
-      originalProductSubtotal: sql<number>`coalesce(sum(${ordersTable.subtotal}) filter (where ${SALES_EXCLUDED_STATUSES}), 0)::float`,
-      totalCouponDiscounts: sql<number>`coalesce(sum(${ordersTable.couponDiscount}) filter (where ${SALES_EXCLUDED_STATUSES}), 0)::float`,
-      discountedProductSales: sql<number>`coalesce(sum(${ordersTable.subtotal} - ${ordersTable.couponDiscount}) filter (where ${SALES_EXCLUDED_STATUSES}), 0)::float`,
-      finalOrderValue: sql<number>`coalesce(sum(${ordersTable.total}) filter (where ${SALES_EXCLUDED_STATUSES}), 0)::float`,
-      codRevenue: sql<number>`coalesce(sum(${ordersTable.total}) filter (where ${ordersTable.paymentMethod} = 'cod' and ${SALES_EXCLUDED_STATUSES}), 0)::float`,
-      onlineRevenue: sql<number>`coalesce(sum(${ordersTable.total}) filter (where ${ordersTable.paymentMethod} = 'online' and ${SALES_EXCLUDED_STATUSES}), 0)::float`,
-      totalDeliveryCharges: sql<number>`coalesce(sum(${ordersTable.deliveryCharge}) filter (where ${SALES_EXCLUDED_STATUSES}), 0)::float`,
-      codCashExpected: sql<number>`coalesce(sum(${ordersTable.total}) filter (where ${ordersTable.paymentMethod} = 'cod' and ${SALES_EXCLUDED_STATUSES}), 0)::float`,
-      codCashCollected: sql<number>`coalesce(sum(${ordersTable.total}) filter (where ${ordersTable.paymentMethod} = 'cod' and ${ordersTable.cashCollected} = true and ${SALES_EXCLUDED_STATUSES}), 0)::float`,
-      codCashOutstanding: sql<number>`coalesce(sum(${ordersTable.total}) filter (where ${ordersTable.paymentMethod} = 'cod' and ${ordersTable.cashCollected} = false and ${SALES_EXCLUDED_STATUSES}), 0)::float`,
-      morningSlotOrders: sql<number>`count(*) filter (where ${ordersTable.timeslotId} = 1 and ${SALES_EXCLUDED_STATUSES})::int`,
-      afternoonSlotOrders: sql<number>`count(*) filter (where ${ordersTable.timeslotId} = 2 and ${SALES_EXCLUDED_STATUSES})::int`,
+      totalRevenue: sql<number>`coalesce(sum(${ordersTable.total}) filter (where ${DELIVERED_ORDER_STATUS}), 0)::float`,
+      originalProductSubtotal: sql<number>`coalesce(sum(${ordersTable.subtotal}) filter (where ${DELIVERED_ORDER_STATUS}), 0)::float`,
+      totalCouponDiscounts: sql<number>`coalesce(sum(${ordersTable.couponDiscount}) filter (where ${DELIVERED_ORDER_STATUS}), 0)::float`,
+      discountedProductSales: sql<number>`coalesce(sum(${ordersTable.subtotal} - ${ordersTable.couponDiscount}) filter (where ${DELIVERED_ORDER_STATUS}), 0)::float`,
+      finalOrderValue: sql<number>`coalesce(sum(${ordersTable.total}) filter (where ${DELIVERED_ORDER_STATUS}), 0)::float`,
+      codRevenue: sql<number>`coalesce(sum(${ordersTable.total}) filter (where ${ordersTable.paymentMethod} = 'cod' and ${DELIVERED_ORDER_STATUS}), 0)::float`,
+      onlineRevenue: sql<number>`coalesce(sum(${ordersTable.total}) filter (where ${ordersTable.paymentMethod} = 'online' and ${DELIVERED_ORDER_STATUS}), 0)::float`,
+      totalDeliveryCharges: sql<number>`coalesce(sum(${ordersTable.deliveryCharge}) filter (where ${DELIVERED_ORDER_STATUS}), 0)::float`,
+      codCashExpected: sql<number>`coalesce(sum(${ordersTable.total}) filter (where ${ordersTable.paymentMethod} = 'cod' and ${ACTIVE_NON_CANCELLED_STATUSES}), 0)::float`,
+      codCashCollected: sql<number>`coalesce(sum(${ordersTable.total}) filter (where ${ordersTable.paymentMethod} = 'cod' and ${ordersTable.cashCollected} = true and ${ACTIVE_NON_CANCELLED_STATUSES}), 0)::float`,
+      codCashOutstanding: sql<number>`coalesce(sum(${ordersTable.total}) filter (where ${ordersTable.paymentMethod} = 'cod' and ${ordersTable.cashCollected} = false and ${ACTIVE_NON_CANCELLED_STATUSES}), 0)::float`,
+      morningSlotOrders: sql<number>`count(*) filter (where ${ordersTable.timeslotId} = 1 and ${ACTIVE_NON_CANCELLED_STATUSES})::int`,
+      afternoonSlotOrders: sql<number>`count(*) filter (where ${ordersTable.timeslotId} = 2 and ${ACTIVE_NON_CANCELLED_STATUSES})::int`,
     })
     .from(ordersTable)
     .where(sql`${ordersTable.deliveryDate} = ${date}`);
@@ -83,7 +84,7 @@ router.get("/reports/daily", requireAuth, requireRole("admin"), async (req, res)
     .from(orderItemsTable)
     .innerJoin(ordersTable, eq(orderItemsTable.orderId, ordersTable.id))
     .innerJoin(productsTable, eq(orderItemsTable.productId, productsTable.id))
-    .where(sql`${ordersTable.deliveryDate} = ${date} AND ${SALES_EXCLUDED_STATUSES}`)
+    .where(sql`${ordersTable.deliveryDate} = ${date} AND ${DELIVERED_ORDER_STATUS}`)
     .groupBy(orderItemsTable.productId, productsTable.name)
     .orderBy(sql`sum(${orderItemsTable.weightKg}) desc`)
     .limit(5);
@@ -108,7 +109,7 @@ router.get("/reports/summary", requireAuth, requireRole("admin"), async (_req, r
   const [overall] = await db
     .select({
       totalOrders: sql<number>`count(*)::int`,
-      totalRevenue: sql<number>`coalesce(sum(${ordersTable.total}) filter (where ${SALES_EXCLUDED_STATUSES}), 0)::float`,
+      totalRevenue: sql<number>`coalesce(sum(${ordersTable.total}) filter (where ${DELIVERED_ORDER_STATUS}), 0)::float`,
       pendingOrders: sql<number>`count(*) filter (where ${ordersTable.status} not in ('delivered','cancelled','rejected'))::int`,
     })
     .from(ordersTable);
@@ -152,15 +153,15 @@ router.get("/reports/summary", requireAuth, requireRole("admin"), async (_req, r
   const [todayStats] = await db
     .select({
       todayOrders: sql<number>`count(*)::int`,
-      todayRevenue: sql<number>`coalesce(sum(${ordersTable.total}) filter (where ${SALES_EXCLUDED_STATUSES}), 0)::float`,
-      todayOriginalProductSubtotal: sql<number>`coalesce(sum(${ordersTable.subtotal}) filter (where ${SALES_EXCLUDED_STATUSES}), 0)::float`,
-      todayCouponDiscounts: sql<number>`coalesce(sum(${ordersTable.couponDiscount}) filter (where ${SALES_EXCLUDED_STATUSES}), 0)::float`,
-      todayDiscountedProductSales: sql<number>`coalesce(sum(${ordersTable.subtotal} - ${ordersTable.couponDiscount}) filter (where ${SALES_EXCLUDED_STATUSES}), 0)::float`,
-      todayDeliveryFees: sql<number>`coalesce(sum(${ordersTable.deliveryCharge}) filter (where ${SALES_EXCLUDED_STATUSES}), 0)::float`,
-      todayFinalOrderValue: sql<number>`coalesce(sum(${ordersTable.total}) filter (where ${SALES_EXCLUDED_STATUSES}), 0)::float`,
-      todayCodCashExpected: sql<number>`coalesce(sum(${ordersTable.total}) filter (where ${ordersTable.paymentMethod} = 'cod' and ${SALES_EXCLUDED_STATUSES}), 0)::float`,
-      todayCodCashCollected: sql<number>`coalesce(sum(${ordersTable.total}) filter (where ${ordersTable.paymentMethod} = 'cod' and ${ordersTable.cashCollected} = true and ${SALES_EXCLUDED_STATUSES}), 0)::float`,
-      todayCodCashOutstanding: sql<number>`coalesce(sum(${ordersTable.total}) filter (where ${ordersTable.paymentMethod} = 'cod' and ${ordersTable.cashCollected} = false and ${SALES_EXCLUDED_STATUSES}), 0)::float`,
+      todayRevenue: sql<number>`coalesce(sum(${ordersTable.total}) filter (where ${DELIVERED_ORDER_STATUS}), 0)::float`,
+      todayOriginalProductSubtotal: sql<number>`coalesce(sum(${ordersTable.subtotal}) filter (where ${DELIVERED_ORDER_STATUS}), 0)::float`,
+      todayCouponDiscounts: sql<number>`coalesce(sum(${ordersTable.couponDiscount}) filter (where ${DELIVERED_ORDER_STATUS}), 0)::float`,
+      todayDiscountedProductSales: sql<number>`coalesce(sum(${ordersTable.subtotal} - ${ordersTable.couponDiscount}) filter (where ${DELIVERED_ORDER_STATUS}), 0)::float`,
+      todayDeliveryFees: sql<number>`coalesce(sum(${ordersTable.deliveryCharge}) filter (where ${DELIVERED_ORDER_STATUS}), 0)::float`,
+      todayFinalOrderValue: sql<number>`coalesce(sum(${ordersTable.total}) filter (where ${DELIVERED_ORDER_STATUS}), 0)::float`,
+      todayCodCashExpected: sql<number>`coalesce(sum(${ordersTable.total}) filter (where ${ordersTable.paymentMethod} = 'cod' and ${ACTIVE_NON_CANCELLED_STATUSES}), 0)::float`,
+      todayCodCashCollected: sql<number>`coalesce(sum(${ordersTable.total}) filter (where ${ordersTable.paymentMethod} = 'cod' and ${ordersTable.cashCollected} = true and ${ACTIVE_NON_CANCELLED_STATUSES}), 0)::float`,
+      todayCodCashOutstanding: sql<number>`coalesce(sum(${ordersTable.total}) filter (where ${ordersTable.paymentMethod} = 'cod' and ${ordersTable.cashCollected} = false and ${ACTIVE_NON_CANCELLED_STATUSES}), 0)::float`,
     })
     .from(ordersTable)
     .where(sql`${ordersTable.deliveryDate} = ${today}`);
@@ -168,7 +169,7 @@ router.get("/reports/summary", requireAuth, requireRole("admin"), async (_req, r
   const [weekStats] = await db
     .select({
       weekOrders: sql<number>`count(*)::int`,
-      weekRevenue: sql<number>`coalesce(sum(${ordersTable.total}) filter (where ${SALES_EXCLUDED_STATUSES}), 0)::float`,
+      weekRevenue: sql<number>`coalesce(sum(${ordersTable.total}) filter (where ${DELIVERED_ORDER_STATUS}), 0)::float`,
     })
     .from(ordersTable)
     .where(sql`${ordersTable.deliveryDate} >= ${weekAgo}`);

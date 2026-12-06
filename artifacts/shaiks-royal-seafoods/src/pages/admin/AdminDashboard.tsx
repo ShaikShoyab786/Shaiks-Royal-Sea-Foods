@@ -58,7 +58,7 @@ export default function AdminDashboard() {
         <Card className="mb-8 bg-card border-border/50">
           <CardHeader className="pb-3">
             <CardTitle className="font-serif text-lg">Today’s order financials</CardTitle>
-            <p className="text-xs text-muted-foreground">Order values only; manual sales are included in the combined revenue above.</p>
+            <p className="text-xs text-muted-foreground">Revenue and sales count delivered orders only (manual sales included above). COD cash expected covers active orders.</p>
           </CardHeader>
           <CardContent className="grid grid-cols-2 gap-x-6 gap-y-4 sm:grid-cols-4">
             {[

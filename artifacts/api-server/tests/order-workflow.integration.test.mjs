@@ -224,11 +224,12 @@ test("order workflow accepts only valid role-owned transitions and records match
     const adminOrderDelta = (field) => Math.round(
       (dailyAfterAdminOrder.body[field] - dailyBeforeAdminOrder.body[field]) * 100,
     ) / 100;
-    assert.equal(adminOrderDelta("originalProductSubtotal"), adminCreatedOrder.body.subtotal);
+    assert.equal(adminOrderDelta("originalProductSubtotal"), 0);
     assert.equal(adminOrderDelta("totalCouponDiscounts"), 0);
-    assert.equal(adminOrderDelta("discountedProductSales"), adminCreatedOrder.body.subtotal);
-    assert.equal(adminOrderDelta("totalDeliveryCharges"), adminCreatedOrder.body.deliveryCharge);
-    assert.equal(adminOrderDelta("finalOrderValue"), adminCreatedOrder.body.total);
+    assert.equal(adminOrderDelta("discountedProductSales"), 0);
+    assert.equal(adminOrderDelta("totalDeliveryCharges"), 0);
+    assert.equal(adminOrderDelta("finalOrderValue"), 0);
+    assert.equal(adminOrderDelta("totalRevenue"), 0);
     assert.equal(adminOrderDelta("codCashExpected"), adminCreatedOrder.body.total);
     assert.equal(adminOrderDelta("codCashCollected"), 0);
     assert.equal(adminOrderDelta("codCashOutstanding"), adminCreatedOrder.body.total);
@@ -1520,10 +1521,11 @@ test("order workflow accepts only valid role-owned transitions and records match
     const reportDelta = (field) => Math.round(
       (reportAfterCouponOrder.body[field] - reportBeforeCouponOrder.body[field]) * 100,
     ) / 100;
-    assert.equal(reportDelta("originalProductSubtotal"), 450);
-    assert.equal(reportDelta("totalCouponDiscounts"), 50);
-    assert.equal(reportDelta("discountedProductSales"), 400);
-    assert.equal(reportDelta("finalOrderValue"), firstCouponOrder.body.total);
+    assert.equal(reportDelta("originalProductSubtotal"), 0);
+    assert.equal(reportDelta("totalCouponDiscounts"), 0);
+    assert.equal(reportDelta("discountedProductSales"), 0);
+    assert.equal(reportDelta("finalOrderValue"), 0);
+    assert.equal(reportDelta("totalRevenue"), 0);
     assert.equal(reportDelta("codCashExpected"), firstCouponOrder.body.total);
     assert.equal(reportDelta("codCashCollected"), 0);
     assert.equal(reportDelta("codCashOutstanding"), firstCouponOrder.body.total);
@@ -1557,10 +1559,11 @@ test("order workflow accepts only valid role-owned transitions and records match
     const cancellationDelta = (field) => Math.round(
       (reportAfterCouponCancellation.body[field] - reportAfterCouponOrder.body[field]) * 100,
     ) / 100;
-    assert.equal(cancellationDelta("originalProductSubtotal"), -450);
-    assert.equal(cancellationDelta("totalCouponDiscounts"), -50);
-    assert.equal(cancellationDelta("discountedProductSales"), -400);
-    assert.equal(cancellationDelta("finalOrderValue"), -firstCouponOrder.body.total);
+    assert.equal(cancellationDelta("originalProductSubtotal"), 0);
+    assert.equal(cancellationDelta("totalCouponDiscounts"), 0);
+    assert.equal(cancellationDelta("discountedProductSales"), 0);
+    assert.equal(cancellationDelta("finalOrderValue"), 0);
+    assert.equal(cancellationDelta("totalRevenue"), 0);
     assert.equal(cancellationDelta("codCashExpected"), -firstCouponOrder.body.total);
     assert.equal(cancellationDelta("codCashOutstanding"), -firstCouponOrder.body.total);
     redemptionRows = await database.query(
@@ -1649,6 +1652,12 @@ test("order workflow accepts only valid role-owned transitions and records match
     const collectedDelta = (field) => Math.round(
       (reportAfterCashCollection.body[field] - reportBeforeCashCollection.body[field]) * 100,
     ) / 100;
+    assert.equal(collectedDelta("originalProductSubtotal"), 450);
+    assert.equal(collectedDelta("totalCouponDiscounts"), 50);
+    assert.equal(collectedDelta("discountedProductSales"), 400);
+    assert.equal(collectedDelta("finalOrderValue"), couponDelivered.body.total);
+    assert.equal(collectedDelta("totalRevenue"), couponDelivered.body.total);
+    assert.equal(collectedDelta("codRevenue"), couponDelivered.body.total);
     assert.equal(collectedDelta("codCashCollected"), couponDelivered.body.total);
     assert.equal(collectedDelta("codCashOutstanding"), -couponDelivered.body.total);
     redemptionRows = await database.query(
