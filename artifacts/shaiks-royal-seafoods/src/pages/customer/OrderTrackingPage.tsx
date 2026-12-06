@@ -76,9 +76,11 @@ export default function OrderTrackingPage() {
   const cancellationNote = statusHistory
     ?.find((entry) => entry.toStatus === 'cancelled')
     ?.note;
-  const cancellationReason = cancellationNote && cancellationNote !== 'Order cancelled by customer'
-    ? cancellationNote.replace(/^Order cancelled by customer:\s*/, '')
-    : null;
+  const cancellationReason =
+    order?.cancellationReason ??
+    (cancellationNote && cancellationNote !== 'Order cancelled by customer'
+      ? cancellationNote.replace(/^Order cancelled by customer:\s*/, '')
+      : null);
   const statusMessage = order?.status === 'pending'
     ? resolveCustomerMessage(customerMessages, 'order_received')
     : order?.status === 'confirmed'
@@ -112,7 +114,7 @@ export default function OrderTrackingPage() {
             <p className="text-muted-foreground mt-1">Placed on {format(new Date(order.createdAt), 'MMMM dd, yyyy - hh:mm a')}</p>
           </div>
           <div className="flex flex-wrap items-center gap-3">
-            {cancellable && (
+            {cancellable ? (
               <Button
                 variant="outline"
                 size="sm"
@@ -123,7 +125,17 @@ export default function OrderTrackingPage() {
                 <XCircle className="h-4 w-4" />
                 Cancel Order
               </Button>
-            )}
+            ) : isCustomer && !isCancelled && order.status !== 'delivered' ? (
+              <span
+                data-testid="tracking-cancel-locked-pill"
+                className="inline-flex items-center gap-1.5 rounded-full border border-amber-500/30 bg-amber-500/10 px-3 py-1.5 text-xs font-medium text-amber-400"
+              >
+                <Lock className="h-3.5 w-3.5 shrink-0" />
+                {order.status === 'assigned'
+                  ? 'Order packed · Cancellation locked'
+                  : 'Out for delivery · Cancellation locked'}
+              </span>
+            ) : null}
             <Badge variant="outline" className={`${getStatusColor(order.status)} text-sm px-4 py-1.5 uppercase tracking-wider`}>
               {getStatusLabel(order.status)}
             </Badge>
@@ -144,6 +156,19 @@ export default function OrderTrackingPage() {
                 )}
               </CardHeader>
               <CardContent className="p-8">
+                {isCustomer && !isCancelled && !cancellable && order.status !== 'delivered' && (
+                  <div
+                    data-testid="tracking-cancel-locked-banner"
+                    className="mb-6 flex items-start gap-2.5 rounded-lg border border-amber-500/25 bg-amber-500/10 px-4 py-3 text-sm text-amber-200/90"
+                  >
+                    <Lock className="mt-0.5 h-4 w-4 shrink-0 text-amber-400" />
+                    <span>
+                      {order.status === 'assigned'
+                        ? "You can't cancel this order after the product is packed."
+                        : "Your order is out for delivery — cancellation is no longer available."}
+                    </span>
+                  </div>
+                )}
                 {isCancelled ? (
                   <div className="text-center py-8">
                     <div className="inline-flex items-center justify-center w-16 h-16 rounded-full bg-destructive/10 text-destructive mb-4">
@@ -195,12 +220,6 @@ export default function OrderTrackingPage() {
                         )
                       })}
                     </div>
-                  </div>
-                )}
-                {isCustomer && !isCancelled && !cancellable && order.status !== 'delivered' && (
-                  <div className="mt-6 flex items-center gap-2 rounded-lg border border-border/50 bg-secondary/20 px-4 py-3 text-xs text-muted-foreground">
-                    <Lock className="h-4 w-4 shrink-0 text-muted-foreground/70" />
-                    <span>Cancellation unavailable — a delivery executive has already accepted and packed your order.</span>
                   </div>
                 )}
                 {!isCancelled && canShowDeliveryCode && isCustomer && (

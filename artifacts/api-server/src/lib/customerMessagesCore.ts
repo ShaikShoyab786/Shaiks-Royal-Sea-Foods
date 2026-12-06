@@ -27,7 +27,7 @@ export const DEFAULT_CUSTOMER_MESSAGE_CATALOG = {
     { id: "recipient_required", category: "Checkout validation", label: "Recipient name missing", content: "Enter the recipient’s name.", active: true },
     { id: "checkout_required", category: "Checkout validation", label: "Required checkout information", content: "Complete the required checkout information to continue.", active: true },
     { id: "delivery_available", category: "Delivery", label: "Delivery available", content: "Delivery is available: {{distance}} km from our hub · fee ₹{{fee}}.", active: true },
-    { id: "delivery_unavailable", category: "Delivery", label: "Delivery unavailable", content: "Sorry, this address is outside our current delivery area. We deliver within 15 km of our hub.", active: true },
+    { id: "delivery_unavailable", category: "Delivery", label: "Delivery unavailable", content: "Sorry, we currently deliver within {{maxDistance}} km of our hub. Your selected location is outside our delivery range.", active: true },
     { id: "delivery_failure", category: "Delivery", label: "Delivery calculation unavailable", content: "We couldn’t calculate the road distance. Please try again shortly; no order has been placed.", active: true },
     { id: "coupon_applied", category: "Coupons", label: "Coupon applied", content: "Coupon applied successfully! You saved ₹{{savings}}.", active: true },
     { id: "coupon_code_required", category: "Coupons", label: "Coupon code missing", content: "Enter a coupon code first.", active: true },
@@ -75,6 +75,9 @@ export const CustomerMessageCatalogSchema = z.object({
 
 export type CustomerMessageCatalog = z.infer<typeof CustomerMessageCatalogSchema>;
 
+const LEGACY_DELIVERY_UNAVAILABLE_DEFAULT =
+  "Sorry, this address is outside our current delivery area. We deliver within 15 km of our hub.";
+
 export function resolveCustomerMessage(
   catalogValue: unknown,
   id: string,
@@ -83,8 +86,10 @@ export function resolveCustomerMessage(
   const defaults = DEFAULT_CUSTOMER_MESSAGE_CATALOG.messages.find((message) => message.id === id);
   const parsed = CustomerMessageCatalogSchema.safeParse(catalogValue);
   const selected = parsed.success ? parsed.data.messages.find((message) => message.id === id) : undefined;
-  const template = selected?.active && selected.content.trim()
-    ? selected.content.trim()
+  const selectedContent = selected?.active ? selected.content.trim() : "";
+  const isLegacyUnavailableDefault = id === "delivery_unavailable" && selectedContent === LEGACY_DELIVERY_UNAVAILABLE_DEFAULT;
+  const template = selectedContent && !isLegacyUnavailableDefault
+    ? selectedContent
     : defaults?.content ?? DEFAULT_CUSTOMER_MESSAGE_CATALOG.messages.find((message) => message.id === "checkout_required")!.content;
 
   return template.replace(/\{\{\s*([a-zA-Z0-9_]+)\s*\}\}/g, (placeholder, key: string) =>

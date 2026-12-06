@@ -387,6 +387,8 @@ export interface Order {
   items: OrderItem[];
   /** @nullable */
   notes?: string | null;
+  /** @nullable */
+  cancellationReason?: string | null;
   createdAt: string;
   /** @nullable */
   completedAt: string | null;

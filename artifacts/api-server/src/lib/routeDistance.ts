@@ -1,8 +1,9 @@
 import {
   calcDeliveryCharge,
+  DEFAULT_DELIVERY_SETTINGS,
   HUB_LAT,
   HUB_LNG,
-  MAX_DELIVERY_DISTANCE_KM,
+  type DeliverySettings,
 } from "@workspace/delivery";
 
 const ROUTES_API_URL = "https://routes.googleapis.com/directions/v2:computeRoutes";
@@ -10,6 +11,11 @@ const ROUTE_QUOTE_TTL_MS = 5 * 60 * 1000;
 const MAX_CACHED_ROUTE_QUOTES = 500;
 
 type RouteFailureReason = "missing_key" | "upstream_error" | "no_route" | "delivery_unavailable";
+
+export interface HubCoordinates {
+  latitude: number;
+  longitude: number;
+}
 
 export class RouteDistanceError extends Error {
   readonly reason: RouteFailureReason;
@@ -31,8 +37,12 @@ type CachedRoute = { distanceKm: number; expiresAt: number };
 const routeQuoteCache = new Map<string, CachedRoute>();
 const pendingRouteRequests = new Map<string, Promise<number>>();
 
-function cacheKey(latitude: number, longitude: number) {
-  return `${latitude},${longitude}`;
+export function invalidateRouteQuoteCache() {
+  routeQuoteCache.clear();
+}
+
+function cacheKey(origin: HubCoordinates, latitude: number, longitude: number) {
+  return `${origin.latitude},${origin.longitude}->${latitude},${longitude}`;
 }
 
 function pruneExpiredCache(now: number) {
@@ -46,7 +56,11 @@ function pruneExpiredCache(now: number) {
   }
 }
 
-async function fetchRoadDistanceKm(latitude: number, longitude: number): Promise<number> {
+async function fetchRoadDistanceKm(
+  latitude: number,
+  longitude: number,
+  origin: HubCoordinates,
+): Promise<number> {
   const apiKey = process.env.GOOGLE_MAPS_ROUTES_API_KEY?.trim();
   if (!apiKey) throw new RouteDistanceError("missing_key");
 
@@ -62,7 +76,7 @@ async function fetchRoadDistanceKm(latitude: number, longitude: number): Promise
       body: JSON.stringify({
         origin: {
           location: {
-            latLng: { latitude: HUB_LAT, longitude: HUB_LNG },
+            latLng: { latitude: origin.latitude, longitude: origin.longitude },
           },
         },
         destination: {
@@ -99,7 +113,11 @@ async function fetchRoadDistanceKm(latitude: number, longitude: number): Promise
   return distanceMeters / 1000;
 }
 
-export async function getRoadDistanceKm(latitude: number, longitude: number): Promise<number> {
+export async function getRoadDistanceKm(
+  latitude: number,
+  longitude: number,
+  origin: HubCoordinates = { latitude: HUB_LAT, longitude: HUB_LNG },
+): Promise<number> {
   if (
     !Number.isFinite(latitude) ||
     latitude < -90 ||
@@ -111,7 +129,7 @@ export async function getRoadDistanceKm(latitude: number, longitude: number): Pr
     throw new RouteDistanceError("no_route");
   }
 
-  const key = cacheKey(latitude, longitude);
+  const key = cacheKey(origin, latitude, longitude);
   const now = Date.now();
   const cached = routeQuoteCache.get(key);
   if (cached && cached.expiresAt > now) return cached.distanceKm;
@@ -119,7 +137,7 @@ export async function getRoadDistanceKm(latitude: number, longitude: number): Pr
   const pending = pendingRouteRequests.get(key);
   if (pending) return pending;
 
-  const request = fetchRoadDistanceKm(latitude, longitude);
+  const request = fetchRoadDistanceKm(latitude, longitude, origin);
   pendingRouteRequests.set(key, request);
   try {
     const distanceKm = await request;
@@ -134,13 +152,20 @@ export async function getRoadDistanceKm(latitude: number, longitude: number): Pr
   }
 }
 
-export async function getRoadDeliveryQuote(latitude: number, longitude: number) {
-  const distanceKm = await getRoadDistanceKm(latitude, longitude);
-  if (distanceKm > MAX_DELIVERY_DISTANCE_KM) {
+export async function getRoadDeliveryQuote(
+  latitude: number,
+  longitude: number,
+  settings: DeliverySettings = DEFAULT_DELIVERY_SETTINGS,
+) {
+  const distanceKm = await getRoadDistanceKm(latitude, longitude, {
+    latitude: settings.hubLatitude,
+    longitude: settings.hubLongitude,
+  });
+  if (distanceKm > settings.maxDistanceKm) {
     throw new RouteDistanceError("delivery_unavailable");
   }
   return {
     distanceKm,
-    deliveryCharge: calcDeliveryCharge(distanceKm),
+    deliveryCharge: calcDeliveryCharge(distanceKm, settings),
   };
 }

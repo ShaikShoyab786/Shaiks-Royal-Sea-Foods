@@ -21,8 +21,12 @@ test("customer message defaults are used when a saved message is absent or inact
     "This coupon code is invalid.",
   );
   assert.match(
-    resolveCustomerMessage(undefined, "delivery_unavailable"),
-    /within 15 km/i,
+    resolveCustomerMessage(undefined, "delivery_unavailable", { maxDistance: 30 }),
+    /within 30 km/i,
+  );
+  assert.match(
+    resolveCustomerMessage(undefined, "delivery_unavailable", { maxDistance: 40 }),
+    /within 40 km/i,
   );
 });
 

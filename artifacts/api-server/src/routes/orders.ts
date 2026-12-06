@@ -26,6 +26,8 @@ import {
 } from "@workspace/db";
 import { requireAuth, requireRole } from "../middlewares/auth";
 import { getRoadDeliveryQuote, RouteDistanceError } from "../lib/routeDistance";
+import { getActiveDeliverySettings } from "../lib/deliverySettings";
+import { MAX_DELIVERY_DISTANCE_KM } from "../lib/delivery";
 import { getCouponCustomerMessage, getCustomerMessage } from "../lib/customerMessages";
 import {
   ListOrdersQueryParams,
@@ -85,10 +87,17 @@ import {
 
 const router: IRouter = Router();
 
-async function sendRoadDistanceUnavailable(req: Request, res: Response, error: unknown) {
+async function sendRoadDistanceUnavailable(
+  req: Request,
+  res: Response,
+  error: unknown,
+  maxDistanceKm: number = MAX_DELIVERY_DISTANCE_KM,
+) {
   if (error instanceof RouteDistanceError && error.reason === "delivery_unavailable") {
     res.status(422).json({
-      error: await getCustomerMessage("delivery_unavailable"),
+      error: await getCustomerMessage("delivery_unavailable", {
+        maxDistance: maxDistanceKm,
+      }),
     });
     return;
   }
@@ -400,11 +409,16 @@ router.post(
       return;
     }
 
+    const deliverySettings = await getActiveDeliverySettings();
     try {
-      const quote = await getRoadDeliveryQuote(parsed.data.latitude, parsed.data.longitude);
+      const quote = await getRoadDeliveryQuote(
+        parsed.data.latitude,
+        parsed.data.longitude,
+        deliverySettings,
+      );
       res.json(QuoteDeliveryResponse.parse(quote));
     } catch (error) {
-      await sendRoadDistanceUnavailable(req, res, error);
+      await sendRoadDistanceUnavailable(req, res, error, deliverySettings.maxDistanceKm);
     }
   },
 );
@@ -509,14 +523,15 @@ router.post(
         ? parsed.data.deliveryDate.toISOString().slice(0, 10)
         : String(parsed.data.deliveryDate);
 
+    const deliverySettings = await getActiveDeliverySettings();
     let distanceKm: number;
     let deliveryCharge: number;
     try {
-      const quote = await getRoadDeliveryQuote(latitude, longitude);
+      const quote = await getRoadDeliveryQuote(latitude, longitude, deliverySettings);
       distanceKm = quote.distanceKm;
       deliveryCharge = quote.deliveryCharge;
     } catch (error) {
-      await sendRoadDistanceUnavailable(req, res, error);
+      await sendRoadDistanceUnavailable(req, res, error, deliverySettings.maxDistanceKm);
       return;
     }
 
@@ -772,14 +787,15 @@ router.post(
     const deliveryDate = input.deliveryDate instanceof Date
       ? input.deliveryDate.toISOString().slice(0, 10)
       : String(input.deliveryDate);
+    const deliverySettings = await getActiveDeliverySettings();
     let distanceKm: number;
     let deliveryCharge: number;
     try {
-      const quote = await getRoadDeliveryQuote(input.latitude, input.longitude);
+      const quote = await getRoadDeliveryQuote(input.latitude, input.longitude, deliverySettings);
       distanceKm = quote.distanceKm;
       deliveryCharge = quote.deliveryCharge;
     } catch (error) {
-      await sendRoadDistanceUnavailable(req, res, error);
+      await sendRoadDistanceUnavailable(req, res, error, deliverySettings.maxDistanceKm);
       return;
     }
     const nameParts = customerName.split(/\s+/);
@@ -1711,7 +1727,7 @@ router.patch(
       res.status(409).json({
         error: isAdminReject
           ? "This order can no longer be cancelled"
-          : "This order can no longer be cancelled after an executive accepts it",
+          : "You can't cancel this order after the product is packed",
       });
       return;
     }

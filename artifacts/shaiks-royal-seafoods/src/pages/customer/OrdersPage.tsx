@@ -139,9 +139,13 @@ export default function OrdersPage() {
                                   Cancel Order
                                 </Button>
                               ) : (
-                                <div className="flex items-center gap-2 text-xs text-muted-foreground">
-                                  <Lock className="h-3.5 w-3.5 text-muted-foreground/60" />
-                                  <span className="italic">Cancellation unavailable — executive accepted and packed your order</span>
+                                <div className="flex items-center gap-2 text-xs text-amber-400/90">
+                                  <Lock className="h-3.5 w-3.5 shrink-0" />
+                                  <span>
+                                    {order.status === 'assigned'
+                                      ? "You can't cancel after the product is packed"
+                                      : "Out for delivery — cancellation unavailable"}
+                                  </span>
                                 </div>
                               )}
                             </div>

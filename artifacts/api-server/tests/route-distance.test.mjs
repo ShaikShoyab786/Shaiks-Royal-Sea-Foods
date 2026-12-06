@@ -1,9 +1,14 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { HUB_LAT, HUB_LNG } from "@workspace/delivery";
+import {
+  DEFAULT_DELIVERY_SETTINGS,
+  HUB_LAT,
+  HUB_LNG,
+} from "@workspace/delivery";
 import {
   getRoadDeliveryQuote,
   getRoadDistanceKm,
+  invalidateRouteQuoteCache,
   RouteDistanceError,
 } from "../src/lib/routeDistance.ts";
 
@@ -93,7 +98,7 @@ test("Routes API failures are surfaced and never replaced by straight-line dista
   );
 });
 
-test("a road route beyond 15 km is unavailable and never receives a delivery fee", async (t) => {
+test("a road route beyond 30 km is unavailable and never receives a delivery fee", async (t) => {
   const previousKey = process.env.GOOGLE_MAPS_ROUTES_API_KEY;
   restoreEnvironment(t, previousKey);
   process.env.GOOGLE_MAPS_ROUTES_API_KEY = "test-only-server-key";
@@ -103,7 +108,7 @@ test("a road route beyond 15 km is unavailable and never receives a delivery fee
   let requestCount = 0;
   globalThis.fetch = async () => {
     requestCount += 1;
-    return new Response(JSON.stringify({ routes: [{ distanceMeters: 15_001 }] }), {
+    return new Response(JSON.stringify({ routes: [{ distanceMeters: 30_001 }] }), {
       status: 200,
       headers: { "Content-Type": "application/json" },
     });
@@ -114,4 +119,39 @@ test("a road route beyond 15 km is unavailable and never receives a delivery fee
     (error) => error instanceof RouteDistanceError && error.reason === "delivery_unavailable",
   );
   assert.equal(requestCount, 1);
+});
+
+test("custom hub location bypasses old hub cache and uses custom max distance and slabs", async (t) => {
+  const previousKey = process.env.GOOGLE_MAPS_ROUTES_API_KEY;
+  restoreEnvironment(t, previousKey);
+  process.env.GOOGLE_MAPS_ROUTES_API_KEY = "test-only-server-key";
+  invalidateRouteQuoteCache();
+
+  const originalFetch = globalThis.fetch;
+  t.after(() => { globalThis.fetch = originalFetch; });
+  let calls = [];
+  globalThis.fetch = async (_url, options) => {
+    calls.push(JSON.parse(options.body));
+    return new Response(JSON.stringify({ routes: [{ distanceMeters: 35_000 }] }), {
+      status: 200,
+      headers: { "Content-Type": "application/json" },
+    });
+  };
+
+  const extendedSettings = {
+    ...DEFAULT_DELIVERY_SETTINGS,
+    hubLatitude: 16.51,
+    hubLongitude: 80.66,
+    maxDistanceKm: 40,
+  };
+
+  const quote = await getRoadDeliveryQuote(16.6, 80.7, extendedSettings);
+  assert.equal(quote.distanceKm, 35);
+  // 5*10 + 5*7 + 25*5 = 50 + 35 + 125 = 210
+  assert.equal(quote.deliveryCharge, 210);
+  assert.equal(calls.length, 1);
+  assert.deepEqual(calls[0].origin.location.latLng, {
+    latitude: 16.51,
+    longitude: 80.66,
+  });
 });

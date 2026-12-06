@@ -31,7 +31,8 @@ function mergeCatalog(value: unknown): CustomerMessageCatalog {
 function samplePreview(id: string) {
   const values: Record<string, string | number> = {
     distance: "7.2",
-    fee: "63",
+    fee: "65",
+    maxDistance: "30",
     minimum: "500",
     remaining: "200",
     savings: "75",
@@ -138,9 +139,16 @@ export function CustomerMessageSettings() {
                 Keep <code>{"{{minimum}}"}</code> and <code>{"{{remaining}}"}</code> in the text. They are filled with the coupon’s real minimum and the customer’s remaining amount.
               </p>
             )}
-            {(message.id === "delivery_available" || message.id === "coupon_applied") && (
+            {(message.id === "delivery_available" || message.id === "delivery_unavailable" || message.id === "coupon_applied") && (
               <p className="text-xs text-muted-foreground">
-                Available placeholders: {message.id === "delivery_available" ? <><code>{"{{distance}}"}</code>, <code>{"{{fee}}"}</code></> : <code>{"{{savings}}"}</code>}.
+                Available placeholders:{" "}
+                {message.id === "delivery_available" ? (
+                  <><code>{"{{distance}}"}</code>, <code>{"{{fee}}"}</code></>
+                ) : message.id === "delivery_unavailable" ? (
+                  <code>{"{{maxDistance}}"}</code>
+                ) : (
+                  <code>{"{{savings}}"}</code>
+                )}.
               </p>
             )}
             <div className="flex flex-wrap items-center justify-between gap-3 rounded-lg border border-border/50 bg-card/50 p-3">

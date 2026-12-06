@@ -1,5 +1,18 @@
-import { and, eq, gte, isNull } from "drizzle-orm";
-import { db, ordersTable, orderItemsTable, productsTable, usersTable, timeslotsTable, orderDeliveryOtpsTable } from "@workspace/db";
+import { and, desc, eq, gte, isNull } from "drizzle-orm";
+import { db, ordersTable, orderItemsTable, productsTable, usersTable, timeslotsTable, orderDeliveryOtpsTable, orderStatusHistoryTable } from "@workspace/db";
+
+function parseCancellationReason(note: string | null | undefined): string | null {
+  if (!note) return null;
+  const trimmed = note.trim();
+  if (!trimmed || trimmed === "Order cancelled by customer") return null;
+  if (trimmed.startsWith("Order cancelled by customer:")) {
+    return trimmed.slice("Order cancelled by customer:".length).trim() || null;
+  }
+  if (trimmed.startsWith("Order rejected by admin:")) {
+    return trimmed.slice("Order rejected by admin:".length).trim() || null;
+  }
+  return trimmed;
+}
 
 export async function buildOrderResponse(orderId: number) {
   const [order] = await db.select().from(ordersTable).where(eq(ordersTable.id, orderId)).limit(1);
@@ -56,6 +69,22 @@ export async function buildOrderResponse(orderId: number) {
     .innerJoin(productsTable, eq(orderItemsTable.productId, productsTable.id))
     .where(eq(orderItemsTable.orderId, orderId));
 
+  let cancellationReason: string | null = null;
+  if (order.status === "cancelled" || order.status === "rejected") {
+    const [terminalHistory] = await db
+      .select({ note: orderStatusHistoryTable.note })
+      .from(orderStatusHistoryTable)
+      .where(
+        and(
+          eq(orderStatusHistoryTable.orderId, order.id),
+          eq(orderStatusHistoryTable.toStatus, order.status),
+        ),
+      )
+      .orderBy(desc(orderStatusHistoryTable.createdAt))
+      .limit(1);
+    cancellationReason = parseCancellationReason(terminalHistory?.note);
+  }
+
   return {
     id: order.id,
     customerId: order.customerId,
@@ -87,6 +116,7 @@ export async function buildOrderResponse(orderId: number) {
     deliveryCodeRequested: Boolean(activeDeliveryCode),
     deliveryCodeVerified: Boolean(activeDeliveryCode?.verifiedAt),
     notes: order.notes ?? null,
+    cancellationReason,
     items,
     createdAt: order.createdAt.toISOString(),
     completedAt: order.status === "delivered" ? order.updatedAt.toISOString() : null,

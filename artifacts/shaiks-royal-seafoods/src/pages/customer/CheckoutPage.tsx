@@ -41,7 +41,12 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@
 import { Checkbox } from '@/components/ui/checkbox';
 import { Loader2, MapPin, CheckCircle2, AlertCircle, ShoppingBag, Check, UserRound, UsersRound, ExternalLink, TicketPercent, X } from 'lucide-react';
 import { SavedAddressBook } from '@/components/customer/SavedAddressBook';
-import { HUB_LAT, HUB_LNG } from '@workspace/delivery';
+import {
+  HUB_LAT,
+  HUB_LNG,
+  MAX_DELIVERY_DISTANCE_KM,
+  normalizeDeliverySettings,
+} from '@workspace/delivery';
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog';
 import { formatRupees } from '@/lib/productPricing';
 import { resolveCustomerMessage, type CustomerMessageCatalog } from '@/lib/customerMessages';
@@ -160,6 +165,14 @@ export default function CheckoutPage() {
   const setPrimaryAddressMutation = useSetPrimarySavedAddress();
   const profile = profileData ?? authUser;
   const { data: customerMessages } = useGetContent<CustomerMessageCatalog>('customer_messages');
+  const { data: deliverySettingsData } = useGetContent<unknown>('delivery_settings');
+  const deliverySettings = useMemo(
+    () => (deliverySettingsData ? normalizeDeliverySettings(deliverySettingsData) : null),
+    [deliverySettingsData],
+  );
+  const activeHubLat = deliverySettings?.hubLatitude ?? HUB_LAT;
+  const activeHubLng = deliverySettings?.hubLongitude ?? HUB_LNG;
+  const activeMaxDistanceKm = deliverySettings?.maxDistanceKm ?? MAX_DELIVERY_DISTANCE_KM;
   const checkoutValidationSchema = useMemo(
     () => createCheckoutSchema((id) => resolveCustomerMessage(customerMessages, id)),
     [customerMessages],
@@ -185,8 +198,8 @@ export default function CheckoutPage() {
     defaultValues: {
       deliveryAddress: '',
       mobileNumber: '',
-      latitude: HUB_LAT,
-      longitude: HUB_LNG,
+      latitude: activeHubLat,
+      longitude: activeHubLng,
       savedAddressId: 0,
       savedAddressVersion: 0,
       recipientType: 'self',
@@ -244,8 +257,8 @@ export default function CheckoutPage() {
       primaryAddress.latitude != null &&
       primaryAddress.longitude != null &&
       hasValidCoordinates(primaryAddress.latitude, primaryAddress.longitude);
-    const latitude = hasSavedCoordinates ? primaryAddress.latitude! : HUB_LAT;
-    const longitude = hasSavedCoordinates ? primaryAddress.longitude! : HUB_LNG;
+    const latitude = hasSavedCoordinates ? primaryAddress.latitude! : activeHubLat;
+    const longitude = hasSavedCoordinates ? primaryAddress.longitude! : activeHubLng;
     setSelectedAddressId(primaryAddress.id);
     form.reset({
       deliveryAddress: primaryAddress.address,
@@ -269,8 +282,8 @@ export default function CheckoutPage() {
       address.latitude != null &&
       address.longitude != null &&
       hasValidCoordinates(address.latitude, address.longitude);
-    const latitude = hasCoordinates ? address.latitude! : HUB_LAT;
-    const longitude = hasCoordinates ? address.longitude! : HUB_LNG;
+    const latitude = hasCoordinates ? address.latitude! : activeHubLat;
+    const longitude = hasCoordinates ? address.longitude! : activeHubLng;
     setSelectedAddressId(address.id);
     setMakeSelectedPrimary(false);
     form.setValue('savedAddressId', address.id, { shouldValidate: true, shouldDirty: true });
@@ -518,7 +531,7 @@ export default function CheckoutPage() {
                                 : routeQuoteStatus === 'loading'
                                   ? 'Calculating driving distance from the delivery hub…'
                                   : routeQuoteStatus === 'error'
-                                    ? routeQuoteUnavailable ? message('delivery_unavailable') : message('delivery_failure')
+                                    ? routeQuoteUnavailable ? message('delivery_unavailable', { maxDistance: activeMaxDistanceKm }) : message('delivery_failure')
                                     : 'Road distance is waiting to be calculated'
                               : message(selectedAddress ? 'delivery_pin_unconfirmed' : 'delivery_location_required')}
                           </div>
@@ -527,7 +540,7 @@ export default function CheckoutPage() {
                           )} />
                           {locationConfirmed && routeQuoteStatus === 'error' && (
                             <div role="alert" className="mt-3 flex flex-wrap items-center justify-between gap-3 rounded-lg border border-destructive/30 bg-destructive/5 p-3 text-sm">
-                              <span>{routeQuoteError || message(routeQuoteUnavailable ? 'delivery_unavailable' : 'delivery_failure')}</span>
+                              <span>{routeQuoteError || message(routeQuoteUnavailable ? 'delivery_unavailable' : 'delivery_failure', { maxDistance: activeMaxDistanceKm })}</span>
                               {!routeQuoteUnavailable && <Button
                                 type="button"
                                 variant="outline"

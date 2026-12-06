@@ -13,6 +13,13 @@ import {
   CustomerMessageCatalogSchema,
   DEFAULT_CUSTOMER_MESSAGE_CATALOG,
 } from "../lib/customerMessages";
+import {
+  DEFAULT_DELIVERY_SETTINGS,
+  normalizeDeliverySettings,
+  validateDeliverySettings,
+} from "@workspace/delivery";
+import { invalidateDeliverySettingsCache } from "../lib/deliverySettings";
+import { invalidateRouteQuoteCache } from "../lib/routeDistance";
 
 const ThemeColorsSchema = z.object({
   primary: z.string().regex(/^#[0-9a-fA-F]{6}$/),
@@ -159,6 +166,7 @@ const SEED_DATA: Record<string, unknown> = {
   },
   theme_settings: DEFAULT_THEME_SETTINGS,
   customer_messages: DEFAULT_CUSTOMER_MESSAGE_CATALOG,
+  delivery_settings: DEFAULT_DELIVERY_SETTINGS,
 };
 
 /** Insert seed if key doesn't exist yet. Returns current value. */
@@ -188,6 +196,9 @@ async function getOrSeed(key: string): Promise<unknown> {
       return parsedMessages.success
         ? parsedMessages.data
         : DEFAULT_CUSTOMER_MESSAGE_CATALOG;
+    }
+    if (key === "delivery_settings") {
+      return normalizeDeliverySettings(value);
     }
     return value;
   }
@@ -256,6 +267,14 @@ router.put("/content/:key", requireAuth, requireRole("admin"), async (req, res):
     }
     value = parsedMessages.data;
   }
+  if (key === "delivery_settings") {
+    const validated = validateDeliverySettings(value);
+    if (!validated.ok) {
+      res.status(400).json({ error: validated.error });
+      return;
+    }
+    value = validated.data;
+  }
 
   try {
     const [previous] = await db
@@ -270,6 +289,10 @@ router.put("/content/:key", requireAuth, requireRole("admin"), async (req, res):
         target: siteContentTable.key,
         set: { value: JSON.stringify(value) },
       });
+    if (key === "delivery_settings") {
+      invalidateDeliverySettingsCache();
+      invalidateRouteQuoteCache();
+    }
     for (const mediaUrl of new Set(getStoredMediaUrls(previous?.value ?? ""))) {
       try {
         await deleteIfStoredMediaIsUnreferenced(mediaUrl, mediaStorage);

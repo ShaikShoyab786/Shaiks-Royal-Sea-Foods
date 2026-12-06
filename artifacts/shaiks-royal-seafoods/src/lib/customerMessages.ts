@@ -31,7 +31,7 @@ export const DEFAULT_CUSTOMER_MESSAGE_CATALOG: CustomerMessageCatalog = {
     { id: "recipient_required", category: "Checkout validation", label: "Recipient name missing", content: "Enter the recipient’s name.", active: true },
     { id: "checkout_required", category: "Checkout validation", label: "Required checkout information", content: "Complete the required checkout information to continue.", active: true },
     { id: "delivery_available", category: "Delivery", label: "Delivery available", content: "Delivery is available: {{distance}} km from our hub · fee ₹{{fee}}.", active: true },
-    { id: "delivery_unavailable", category: "Delivery", label: "Delivery unavailable", content: "Sorry, this address is outside our current delivery area. We deliver within 15 km of our hub.", active: true },
+    { id: "delivery_unavailable", category: "Delivery", label: "Delivery unavailable", content: "Sorry, we currently deliver within {{maxDistance}} km of our hub. Your selected location is outside our delivery range.", active: true },
     { id: "delivery_failure", category: "Delivery", label: "Delivery calculation unavailable", content: "We couldn’t calculate the road distance. Please try again shortly; no order has been placed.", active: true },
     { id: "coupon_applied", category: "Coupons", label: "Coupon applied", content: "Coupon applied successfully! You saved ₹{{savings}}.", active: true },
     { id: "coupon_code_required", category: "Coupons", label: "Coupon code missing", content: "Enter a coupon code first.", active: true },
@@ -48,6 +48,9 @@ export const DEFAULT_CUSTOMER_MESSAGE_CATALOG: CustomerMessageCatalog = {
   ],
 };
 
+const LEGACY_DELIVERY_UNAVAILABLE_DEFAULT =
+  "Sorry, this address is outside our current delivery area. We deliver within 15 km of our hub.";
+
 export function resolveCustomerMessage(
   catalog: CustomerMessageCatalog | undefined,
   id: string,
@@ -55,8 +58,10 @@ export function resolveCustomerMessage(
 ): string {
   const fallback = DEFAULT_CUSTOMER_MESSAGE_CATALOG.messages.find((message) => message.id === id);
   const current = catalog?.messages?.find((message) => message.id === id);
-  const template = current?.active && current.content.trim()
-    ? current.content.trim()
+  const currentContent = current?.active ? current.content.trim() : "";
+  const isLegacyUnavailableDefault = id === "delivery_unavailable" && currentContent === LEGACY_DELIVERY_UNAVAILABLE_DEFAULT;
+  const template = currentContent && !isLegacyUnavailableDefault
+    ? currentContent
     : fallback?.content ?? "Please review the information and try again.";
   return template.replace(/\{\{\s*([a-zA-Z0-9_]+)\s*\}\}/g, (placeholder, key: string) =>
     Object.hasOwn(replacements, key) ? String(replacements[key]) : placeholder,

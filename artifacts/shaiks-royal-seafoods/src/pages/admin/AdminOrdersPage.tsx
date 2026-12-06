@@ -158,6 +158,14 @@ export default function AdminOrdersPage() {
                         <Badge variant="outline" className={`${getStatusColor(order.status)} uppercase text-[10px] tracking-wider px-2 py-0.5`}>
                           {order.status === 'assigned' ? 'Executive accepted' : order.status === 'out_for_delivery' ? 'Trip started · Out for delivery' : order.status.replace(/_/g, ' ')}
                         </Badge>
+                        {(order.status === 'cancelled' || order.status === 'rejected') && order.cancellationReason && (
+                          <p
+                            title={order.cancellationReason}
+                            className="mt-1 max-w-[220px] truncate text-xs text-destructive/90"
+                          >
+                            Reason: {order.cancellationReason}
+                          </p>
+                        )}
                       </td>
                       <td className="px-6 py-4 text-right">
                         <Link href={`/admin/orders/${order.id}`} data-testid={`admin-order-view-${order.id}`} className="inline-flex h-9 items-center rounded-md px-3 text-sm font-medium hover:bg-primary/10 hover:text-primary">

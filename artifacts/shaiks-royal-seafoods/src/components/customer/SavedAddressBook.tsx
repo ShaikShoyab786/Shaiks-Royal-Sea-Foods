@@ -7,6 +7,7 @@ import {
   useListSavedAddresses,
   useSetPrimarySavedAddress,
   useUpdateSavedAddress,
+  useGetContent,
   type SavedAddress,
   type SavedAddressInput,
   type SavedAddressInputLabel,
@@ -20,7 +21,7 @@ import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, D
 import { Input } from '@/components/ui/input';
 import { MapPicker, reverseGeocodeCoordinates } from '@/components/MapPicker';
 import { useAuthStore } from '@/store/useAuthStore';
-import { HUB_LAT, HUB_LNG } from '@workspace/delivery';
+import { HUB_LAT, HUB_LNG, normalizeDeliverySettings } from '@workspace/delivery';
 
 type Props = {
   mode: 'manage' | 'select';
@@ -71,6 +72,11 @@ export function SavedAddressBook({ mode, selectedAddressId, onSelect, onSaved }:
   const primaryMutation = useSetPrimarySavedAddress();
 
   const addresses = addressesQuery.data ?? [];
+  const { data: deliverySettingsData } = useGetContent<unknown>('delivery_settings');
+  const deliverySettings = useMemo(
+    () => (deliverySettingsData ? normalizeDeliverySettings(deliverySettingsData) : null),
+    [deliverySettingsData],
+  );
   const [dialogOpen, setDialogOpen] = useState(false);
   const [editingAddress, setEditingAddress] = useState<SavedAddress | null>(null);
   const [label, setLabel] = useState<SavedAddressInputLabel>('Home');
@@ -82,7 +88,14 @@ export function SavedAddressBook({ mode, selectedAddressId, onSelect, onSaved }:
   const [isLocating, setIsLocating] = useState(false);
   const saving = createMutation.isPending || updateMutation.isPending;
 
-  const defaultCenter = useMemo(() => coordinates ?? { lat: HUB_LAT, lng: HUB_LNG }, [coordinates]);
+  const defaultCenter = useMemo(
+    () =>
+      coordinates ?? {
+        lat: deliverySettings?.hubLatitude ?? HUB_LAT,
+        lng: deliverySettings?.hubLongitude ?? HUB_LNG,
+      },
+    [coordinates, deliverySettings],
+  );
 
   useEffect(() => {
     if (!dialogOpen) return;

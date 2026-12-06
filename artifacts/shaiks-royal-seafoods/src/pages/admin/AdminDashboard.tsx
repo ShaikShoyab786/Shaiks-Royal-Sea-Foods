@@ -127,6 +127,11 @@ export default function AdminDashboard() {
                             <Badge variant="outline" className="uppercase text-[10px] tracking-wider">
                               {order.status === 'assigned' ? 'Executive accepted' : order.status === 'out_for_delivery' ? 'Trip started · Out for delivery' : order.status.replace(/_/g, ' ')}
                             </Badge>
+                            {(order.status === 'cancelled' || order.status === 'rejected') && order.cancellationReason && (
+                              <p title={order.cancellationReason} className="mt-1 max-w-[200px] truncate text-xs text-destructive/90">
+                                Reason: {order.cancellationReason}
+                              </p>
+                            )}
                           </td>
                         </tr>
                       ))}

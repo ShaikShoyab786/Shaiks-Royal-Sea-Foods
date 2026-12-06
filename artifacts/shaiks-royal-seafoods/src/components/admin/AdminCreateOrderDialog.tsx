@@ -1,11 +1,11 @@
-import { useCallback, useRef, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { useFieldArray, useForm, useWatch } from 'react-hook-form';
 import { zodResolver } from '@hookform/resolvers/zod';
 import { z } from 'zod';
 import { useQueryClient } from '@tanstack/react-query';
 import { toast } from 'sonner';
-import { AdminOrderInput, useCreateAdminOrder, useListProducts, useListTimeslots, useQuoteDelivery, getListOrdersQueryKey, getGetOrderSummaryQueryKey } from '@workspace/api-client-react';
-import { HUB_LAT, HUB_LNG } from '@workspace/delivery';
+import { AdminOrderInput, useCreateAdminOrder, useGetContent, useListProducts, useListTimeslots, useQuoteDelivery, getListOrdersQueryKey, getGetOrderSummaryQueryKey } from '@workspace/api-client-react';
+import { HUB_LAT, HUB_LNG, normalizeDeliverySettings } from '@workspace/delivery';
 import { MapPicker } from '@/components/MapPicker';
 import { Button } from '@/components/ui/button';
 import { Card } from '@/components/ui/card';
@@ -57,6 +57,13 @@ export function AdminCreateOrderDialog() {
   const routeQuoteRequestRef = useRef(0);
   const quotedCoordinatesRef = useRef<string | null>(null);
   const queryClient = useQueryClient();
+  const { data: deliverySettingsData } = useGetContent<unknown>('delivery_settings');
+  const deliverySettings = useMemo(
+    () => (deliverySettingsData ? normalizeDeliverySettings(deliverySettingsData) : null),
+    [deliverySettingsData],
+  );
+  const activeHubLat = deliverySettings?.hubLatitude ?? HUB_LAT;
+  const activeHubLng = deliverySettings?.hubLongitude ?? HUB_LNG;
   const productsQuery = useListProducts();
   const timeslotsQuery = useListTimeslots();
   const createOrder = useCreateAdminOrder();
@@ -73,6 +80,13 @@ export function AdminCreateOrderDialog() {
       items: [{ productId: 0, packOptionId: '', quantity: 1 }],
     },
   });
+
+  useEffect(() => {
+    if (!locationConfirmed && open) {
+      form.setValue('latitude', activeHubLat);
+      form.setValue('longitude', activeHubLng);
+    }
+  }, [activeHubLat, activeHubLng, form, locationConfirmed, open]);
   const itemFields = useFieldArray({ control: form.control, name: 'items' });
   const watched = useWatch({ control: form.control });
   const watchedItems = watched.items ?? [];
@@ -249,13 +263,13 @@ export function AdminCreateOrderDialog() {
                 <FormField control={form.control} name="deliveryAddress" render={({ field }) => (
                   <FormItem><FormLabel>Address</FormLabel><FormControl><Input data-testid="admin-order-address" placeholder="House, street, area, landmark" {...field} onChange={(event) => { field.onChange(event); setLocationConfirmed(false); invalidateRouteQuote(); }} /></FormControl><FormMessage /></FormItem>
                 )} />
-                <MapPicker lat={Number(watched.latitude ?? HUB_LAT)} lng={Number(watched.longitude ?? HUB_LNG)} onChange={handleLocationChange} />
+                <MapPicker lat={Number(watched.latitude ?? activeHubLat)} lng={Number(watched.longitude ?? activeHubLng)} onChange={handleLocationChange} />
                 <div className="grid gap-3 sm:grid-cols-2">
                   <FormField control={form.control} name="latitude" render={({ field }) => (
-                    <FormItem><FormLabel>Latitude</FormLabel><FormControl><Input data-testid="admin-order-latitude" type="number" step="any" value={field.value ?? HUB_LAT} onChange={(event) => { field.onChange(event.target.valueAsNumber); setLocationConfirmed(false); invalidateRouteQuote(); }} /></FormControl><FormMessage /></FormItem>
+                    <FormItem><FormLabel>Latitude</FormLabel><FormControl><Input data-testid="admin-order-latitude" type="number" step="any" value={field.value ?? activeHubLat} onChange={(event) => { field.onChange(event.target.valueAsNumber); setLocationConfirmed(false); invalidateRouteQuote(); }} /></FormControl><FormMessage /></FormItem>
                   )} />
                   <FormField control={form.control} name="longitude" render={({ field }) => (
-                    <FormItem><FormLabel>Longitude</FormLabel><FormControl><Input data-testid="admin-order-longitude" type="number" step="any" value={field.value ?? HUB_LNG} onChange={(event) => { field.onChange(event.target.valueAsNumber); setLocationConfirmed(false); invalidateRouteQuote(); }} /></FormControl><FormMessage /></FormItem>
+                    <FormItem><FormLabel>Longitude</FormLabel><FormControl><Input data-testid="admin-order-longitude" type="number" step="any" value={field.value ?? activeHubLng} onChange={(event) => { field.onChange(event.target.valueAsNumber); setLocationConfirmed(false); invalidateRouteQuote(); }} /></FormControl><FormMessage /></FormItem>
                   )} />
                 </div>
                 <div className="flex flex-wrap items-center justify-between gap-3">

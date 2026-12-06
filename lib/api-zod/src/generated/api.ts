@@ -872,6 +872,7 @@ export const ListOrdersResponseItem = zod.object({
   "total": zod.number()
 })),
   "notes": zod.string().nullish(),
+  "cancellationReason": zod.string().nullish(),
   "createdAt": zod.coerce.date(),
   "completedAt": zod.coerce.date().nullable()
 })
@@ -965,6 +966,7 @@ export const CreateOrderResponse = zod.object({
   "total": zod.number()
 })),
   "notes": zod.string().nullish(),
+  "cancellationReason": zod.string().nullish(),
   "createdAt": zod.coerce.date(),
   "completedAt": zod.coerce.date().nullable()
 })
@@ -1059,6 +1061,7 @@ export const CreateAdminOrderResponse = zod.object({
   "total": zod.number()
 })),
   "notes": zod.string().nullish(),
+  "cancellationReason": zod.string().nullish(),
   "createdAt": zod.coerce.date(),
   "completedAt": zod.coerce.date().nullable()
 })
@@ -1204,6 +1207,7 @@ export const GetOrderResponse = zod.object({
   "total": zod.number()
 })),
   "notes": zod.string().nullish(),
+  "cancellationReason": zod.string().nullish(),
   "createdAt": zod.coerce.date(),
   "completedAt": zod.coerce.date().nullable()
 })
@@ -1262,6 +1266,7 @@ export const AssignOrderResponse = zod.object({
   "total": zod.number()
 })),
   "notes": zod.string().nullish(),
+  "cancellationReason": zod.string().nullish(),
   "createdAt": zod.coerce.date(),
   "completedAt": zod.coerce.date().nullable()
 })
@@ -1320,6 +1325,7 @@ export const UpdateOrderStatusResponse = zod.object({
   "total": zod.number()
 })),
   "notes": zod.string().nullish(),
+  "cancellationReason": zod.string().nullish(),
   "createdAt": zod.coerce.date(),
   "completedAt": zod.coerce.date().nullable()
 })
@@ -1478,6 +1484,7 @@ export const CancelOrderResponse = zod.object({
   "total": zod.number()
 })),
   "notes": zod.string().nullish(),
+  "cancellationReason": zod.string().nullish(),
   "createdAt": zod.coerce.date(),
   "completedAt": zod.coerce.date().nullable()
 })
@@ -1566,6 +1573,7 @@ export const VerifyDeliveryOtpResponse = zod.object({
   "total": zod.number()
 })),
   "notes": zod.string().nullish(),
+  "cancellationReason": zod.string().nullish(),
   "createdAt": zod.coerce.date(),
   "completedAt": zod.coerce.date().nullable()
 })
@@ -1620,6 +1628,7 @@ export const MarkCashCollectedResponse = zod.object({
   "total": zod.number()
 })),
   "notes": zod.string().nullish(),
+  "cancellationReason": zod.string().nullish(),
   "createdAt": zod.coerce.date(),
   "completedAt": zod.coerce.date().nullable()
 })
@@ -1732,6 +1741,7 @@ export const ListDeliveriesForExecutiveResponseItem = zod.object({
   "total": zod.number()
 })),
   "notes": zod.string().nullish(),
+  "cancellationReason": zod.string().nullish(),
   "createdAt": zod.coerce.date(),
   "completedAt": zod.coerce.date().nullable()
 })
@@ -1787,6 +1797,7 @@ export const GetMyDeliveriesResponseItem = zod.object({
   "total": zod.number()
 })),
   "notes": zod.string().nullish(),
+  "cancellationReason": zod.string().nullish(),
   "createdAt": zod.coerce.date(),
   "completedAt": zod.coerce.date().nullable()
 })
@@ -1850,6 +1861,7 @@ export const GetMyAssignmentOffersResponseItem = zod.object({
   "total": zod.number()
 })),
   "notes": zod.string().nullish(),
+  "cancellationReason": zod.string().nullish(),
   "createdAt": zod.coerce.date(),
   "completedAt": zod.coerce.date().nullable()
 })

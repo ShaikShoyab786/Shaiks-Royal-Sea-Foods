@@ -53,6 +53,8 @@ export interface Order {
   items: OrderItem[];
   /** @nullable */
   notes?: string | null;
+  /** @nullable */
+  cancellationReason?: string | null;
   createdAt: Date;
   /** @nullable */
   completedAt: Date | null;

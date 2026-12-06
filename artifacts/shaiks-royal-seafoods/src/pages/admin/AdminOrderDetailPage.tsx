@@ -81,6 +81,10 @@ export default function AdminOrderDetailPage() {
     : order?.status === 'rejected'
       ? statusHistory?.find((entry) => entry.toStatus === 'rejected')?.note
       : null;
+  const fallbackReasonFromNote = terminalNote && terminalNote !== 'Order cancelled by customer'
+    ? terminalNote.replace(/^Order (?:cancelled by customer|rejected by admin):\s*/, '').trim() || null
+    : null;
+  const displayCancellationReason = order?.cancellationReason ?? fallbackReasonFromNote;
 
   const handleStatusUpdate = (newStatus: string) => {
     updateStatusMutation.mutate(
@@ -192,12 +196,16 @@ export default function AdminOrderDetailPage() {
           
           {/* Main info */}
           <div className="lg:col-span-2 space-y-6">
-            {(order.status === 'cancelled' || order.status === 'rejected') && terminalNote && (
-              <div className="rounded-xl border border-destructive/30 bg-destructive/5 p-4 text-sm">
-                <p className="font-semibold text-destructive">
-                  {order.status === 'cancelled' ? 'Cancelled by customer' : 'Rejected by store'}
+            {(order.status === 'cancelled' || order.status === 'rejected') && (
+              <div data-testid="admin-order-cancellation-reason" className="rounded-xl border border-destructive/30 bg-destructive/5 p-4 text-sm">
+                <p className="font-semibold text-destructive flex items-center gap-2">
+                  <XCircle className="h-4 w-4 shrink-0" />
+                  {order.status === 'cancelled' ? 'Order cancelled by customer' : 'Order rejected by store'}
                 </p>
-                <p className="mt-1 text-muted-foreground">{terminalNote}</p>
+                <p className="mt-1.5 text-foreground">
+                  <span className="font-medium text-muted-foreground">Reason: </span>
+                  {displayCancellationReason || 'No reason provided'}
+                </p>
               </div>
             )}
             

@@ -1950,6 +1950,8 @@ components:
             $ref: "#/components/schemas/OrderItem"
         notes:
           type: ["string", "null"]
+        cancellationReason:
+          type: ["string", "null"]
         createdAt:
           type: string
           format: date-time
