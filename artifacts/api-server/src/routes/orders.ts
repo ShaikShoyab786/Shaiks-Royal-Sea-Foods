@@ -323,6 +323,18 @@ function getRejectionReason(
   return reason ? predefined[reason] ?? null : null;
 }
 
+function getCustomerCancelReason(
+  reason: string | undefined,
+  customReason: string | undefined,
+): string | null {
+  const custom = customReason?.trim();
+  if (custom) return custom;
+  if (reason && reason !== "other") {
+    return reason.replace(/_/g, " ");
+  }
+  return null;
+}
+
 // GET /orders
 router.get("/orders", requireAuth, async (req, res): Promise<void> => {
   const queryParams = ListOrdersQueryParams.safeParse(req.query);
@@ -1693,12 +1705,14 @@ router.patch(
     }
     const isAdminReject = req.user!.role === "admin";
     if (
-      (isAdminReject &&
-        currentOrder.status !== "pending" &&
-        currentOrder.status !== "confirmed") ||
-      (!isAdminReject && currentOrder.status !== "pending")
+      currentOrder.status !== "pending" &&
+      currentOrder.status !== "confirmed"
     ) {
-      res.status(409).json({ error: "This order can no longer be cancelled" });
+      res.status(409).json({
+        error: isAdminReject
+          ? "This order can no longer be cancelled"
+          : "This order can no longer be cancelled after an executive accepts it",
+      });
       return;
     }
     const reason = isAdminReject
@@ -1714,10 +1728,15 @@ router.patch(
       });
       return;
     }
+    const customerReason = isAdminReject
+      ? null
+      : getCustomerCancelReason(parsed.data.reason, parsed.data.customReason);
     const nextStatus = isAdminReject ? "rejected" : "cancelled";
     const historyNote = isAdminReject
       ? `Order rejected by admin: ${reason}`
-      : "Order cancelled by customer";
+      : customerReason
+        ? `Order cancelled by customer: ${customerReason}`
+        : "Order cancelled by customer";
     const notificationRows = await db.transaction(async (tx) => {
       const [updatedOrder] = await tx
         .update(ordersTable)
@@ -1739,17 +1758,16 @@ router.patch(
         req.user!.userId,
         historyNote,
       );
-      if (isAdminReject) {
-        await tx
-          .update(orderAssignmentOffersTable)
-          .set({ status: "withdrawn", respondedAt: new Date() })
-          .where(
-            and(
-              eq(orderAssignmentOffersTable.orderId, currentOrder.id),
-              eq(orderAssignmentOffersTable.status, "offered"),
-            ),
-          );
-      }
+      const withdrawnOffers = await tx
+        .update(orderAssignmentOffersTable)
+        .set({ status: "withdrawn", respondedAt: new Date() })
+        .where(
+          and(
+            eq(orderAssignmentOffersTable.orderId, currentOrder.id),
+            eq(orderAssignmentOffersTable.status, "offered"),
+          ),
+        )
+        .returning({ executiveId: orderAssignmentOffersTable.executiveId });
       await tx
         .update(couponRedemptionsTable)
         .set({ status: "released", releasedAt: new Date() })
@@ -1786,12 +1804,29 @@ router.patch(
           orderId: currentOrder.id,
           type: "customer_cancelled",
           title: "Order cancelled by customer",
-          body: `Order #${currentOrder.id} was cancelled by the customer.`,
+          body: customerReason
+            ? `Order #${currentOrder.id} was cancelled by the customer (${customerReason}).`
+            : `Order #${currentOrder.id} was cancelled by the customer.`,
           url: `/admin/orders/${currentOrder.id}`,
           data: { orderId: currentOrder.id },
         },
       );
-      return [...customerNotificationRows, ...adminNotificationRows];
+      const executiveIds = withdrawnOffers.map((offer) => offer.executiveId);
+      const executiveNotificationRows = executiveIds.length > 0
+        ? await persistNotifications(tx, executiveIds, {
+            orderId: currentOrder.id,
+            type: "cancelled",
+            title: "Delivery request cancelled",
+            body: `Order #${currentOrder.id} was cancelled by the customer.`,
+            url: "/executive",
+            data: { orderId: currentOrder.id },
+          })
+        : [];
+      return [
+        ...customerNotificationRows,
+        ...adminNotificationRows,
+        ...executiveNotificationRows,
+      ];
     });
     if (!notificationRows) {
       res.status(409).json({ error: "This order has already changed" });

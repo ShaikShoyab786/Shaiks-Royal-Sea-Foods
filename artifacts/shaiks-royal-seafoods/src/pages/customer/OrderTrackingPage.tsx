@@ -1,3 +1,4 @@
+import { useState } from 'react';
 import { usePageContent } from '@/lib/pageContent';
 import { PageImageBanner } from '@/components/PageImageBanner';
 import { Navbar } from '@/components/Navbar';
@@ -7,14 +8,17 @@ import { useParams, Link } from 'wouter';
 import { format } from 'date-fns';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 import { Badge } from '@/components/ui/badge';
+import { Button } from '@/components/ui/button';
 import { Separator } from '@/components/ui/separator';
-import { ArrowLeft, CheckCircle2, Clock, Truck, Package, PackageCheck, MapPin, ReceiptText, Calendar, Phone } from 'lucide-react';
+import { ArrowLeft, CheckCircle2, Clock, Truck, Package, PackageCheck, MapPin, ReceiptText, Calendar, Phone, XCircle, Lock } from 'lucide-react';
 import { resolveCustomerMessage, type CustomerMessageCatalog } from '@/lib/customerMessages';
+import { CancelOrderDialog, isCustomerCancellable } from '@/components/customer/CancelOrderDialog';
 
 export default function OrderTrackingPage() {
   const t = usePageContent();
   const { user } = useRequireAuth();
   const { id } = useParams();
+  const [cancelDialogOpen, setCancelDialogOpen] = useState(false);
   const { data: customerMessages } = useGetContent<CustomerMessageCatalog>('customer_messages');
   
   const { data: order, isLoading } = useGetOrder(Number(id), { 
@@ -65,9 +69,16 @@ export default function OrderTrackingPage() {
   
   const isRejected = order?.status === 'rejected';
   const isCancelled = order?.status === 'cancelled' || isRejected;
+  const cancellable = isCustomer && isCustomerCancellable(order?.status);
   const rejectionReason = statusHistory
     ?.find((entry) => entry.toStatus === 'rejected')
     ?.note?.replace(/^Order rejected by admin:\s*/, '');
+  const cancellationNote = statusHistory
+    ?.find((entry) => entry.toStatus === 'cancelled')
+    ?.note;
+  const cancellationReason = cancellationNote && cancellationNote !== 'Order cancelled by customer'
+    ? cancellationNote.replace(/^Order cancelled by customer:\s*/, '')
+    : null;
   const statusMessage = order?.status === 'pending'
     ? resolveCustomerMessage(customerMessages, 'order_received')
     : order?.status === 'confirmed'
@@ -100,9 +111,23 @@ export default function OrderTrackingPage() {
             <h1 className="font-serif text-3xl font-bold text-foreground">Order #{order.id}</h1>
             <p className="text-muted-foreground mt-1">Placed on {format(new Date(order.createdAt), 'MMMM dd, yyyy - hh:mm a')}</p>
           </div>
-          <Badge variant="outline" className={`${getStatusColor(order.status)} text-sm px-4 py-1.5 uppercase tracking-wider`}>
-            {getStatusLabel(order.status)}
-          </Badge>
+          <div className="flex flex-wrap items-center gap-3">
+            {cancellable && (
+              <Button
+                variant="outline"
+                size="sm"
+                data-testid="button-cancel-order-tracking"
+                className="border-destructive/30 text-destructive hover:bg-destructive/10 hover:border-destructive/60 gap-2"
+                onClick={() => setCancelDialogOpen(true)}
+              >
+                <XCircle className="h-4 w-4" />
+                Cancel Order
+              </Button>
+            )}
+            <Badge variant="outline" className={`${getStatusColor(order.status)} text-sm px-4 py-1.5 uppercase tracking-wider`}>
+              {getStatusLabel(order.status)}
+            </Badge>
+          </div>
         </div>
 
         <div className="grid grid-cols-1 lg:grid-cols-3 gap-8">
@@ -131,6 +156,11 @@ export default function OrderTrackingPage() {
                     {isRejected && rejectionReason && (
                       <p className="mx-auto mt-4 max-w-lg rounded-lg border border-destructive/20 bg-destructive/5 p-4 text-left text-sm">
                         <span className="font-semibold">Reason from the store: </span>{rejectionReason}
+                      </p>
+                    )}
+                    {!isRejected && cancellationReason && (
+                      <p className="mx-auto mt-4 max-w-lg rounded-lg border border-border/60 bg-secondary/20 p-4 text-left text-sm">
+                        <span className="font-semibold">Cancellation reason: </span>{cancellationReason}
                       </p>
                     )}
                   </div>
@@ -165,6 +195,12 @@ export default function OrderTrackingPage() {
                         )
                       })}
                     </div>
+                  </div>
+                )}
+                {isCustomer && !isCancelled && !cancellable && order.status !== 'delivered' && (
+                  <div className="mt-6 flex items-center gap-2 rounded-lg border border-border/50 bg-secondary/20 px-4 py-3 text-xs text-muted-foreground">
+                    <Lock className="h-4 w-4 shrink-0 text-muted-foreground/70" />
+                    <span>Cancellation unavailable — a delivery executive has already accepted and packed your order.</span>
                   </div>
                 )}
                 {!isCancelled && canShowDeliveryCode && isCustomer && (
@@ -339,6 +375,13 @@ export default function OrderTrackingPage() {
           </div>
         </div>
       </div>
+
+      <CancelOrderDialog
+        open={cancelDialogOpen}
+        orderId={order.id}
+        paymentMethod={order.paymentMethod}
+        onOpenChange={setCancelDialogOpen}
+      />
     </div>
   );
 }

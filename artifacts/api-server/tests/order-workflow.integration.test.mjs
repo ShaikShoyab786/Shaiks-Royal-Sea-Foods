@@ -1697,6 +1697,38 @@ test("order workflow accepts only valid role-owned transitions and records match
       ],
       cancelledNotifications,
     );
+
+    const confirmedCancelOrder = await createOrder("customer", {
+      submissionKey: randomUUID(),
+    });
+    assert.equal(confirmedCancelOrder.status, 201, JSON.stringify(confirmedCancelOrder.body));
+    const confirmedCancelId = confirmedCancelOrder.body.id;
+    const confirmedForCancel = await request("admin", "PATCH", `/orders/${confirmedCancelId}/status`, {
+      status: "confirmed",
+    });
+    assert.equal(confirmedForCancel.status, 200);
+    const offeredBeforeCancel = await request("admin", "POST", `/orders/${confirmedCancelId}/assignment-offers`, {
+      executiveId: userIds.executiveA,
+    });
+    assert.equal(offeredBeforeCancel.status, 201);
+    const customerCancelConfirmed = await request(
+      "customer",
+      "PATCH",
+      `/orders/${confirmedCancelId}/cancel`,
+      { reason: "other", customReason: "Changed my mind" },
+    );
+    assert.equal(customerCancelConfirmed.status, 200, JSON.stringify(customerCancelConfirmed.body));
+    assert.equal(customerCancelConfirmed.body.status, "cancelled");
+    const withdrawnOfferRows = await database.query(
+      "SELECT status FROM order_assignment_offers WHERE id = $1",
+      [offeredBeforeCancel.body.id],
+    );
+    assert.equal(withdrawnOfferRows.rows[0].status, "withdrawn");
+    const cancelReasonHistory = await database.query(
+      "SELECT note FROM order_status_history WHERE order_id = $1 ORDER BY id DESC LIMIT 1",
+      [confirmedCancelId],
+    );
+    assert.equal(cancelReasonHistory.rows[0].note, "Order cancelled by customer: Changed my mind");
   } finally {
     if (server) {
       await new Promise((resolve) => server.close(resolve));

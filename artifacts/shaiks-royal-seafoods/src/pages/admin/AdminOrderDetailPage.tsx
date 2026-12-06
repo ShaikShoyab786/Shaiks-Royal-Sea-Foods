@@ -12,6 +12,8 @@ import {
   useCreateOrderAssignmentOffer,
   useListOrderAssignmentOffers,
   getListOrderAssignmentOffersQueryKey,
+  useListOrderStatusHistory,
+  getListOrderStatusHistoryQueryKey,
   useCancelOrder,
   useGetAdminManualOrderDeliveryCode,
   getGetAdminManualOrderDeliveryCodeQueryKey,
@@ -70,7 +72,15 @@ export default function AdminOrderDetailPage() {
   const { data: assignmentOffers } = useListOrderAssignmentOffers(orderId, {
     query: { queryKey: getListOrderAssignmentOffersQueryKey(orderId), enabled: Boolean(orderId), refetchInterval: 10_000 },
   });
+  const { data: statusHistory } = useListOrderStatusHistory(orderId, {
+    query: { queryKey: getListOrderStatusHistoryQueryKey(orderId), enabled: Boolean(orderId), refetchInterval: 10_000 },
+  });
   const pendingOffer = assignmentOffers?.find((offer) => offer.status === 'offered');
+  const terminalNote = order?.status === 'cancelled'
+    ? statusHistory?.find((entry) => entry.toStatus === 'cancelled')?.note
+    : order?.status === 'rejected'
+      ? statusHistory?.find((entry) => entry.toStatus === 'rejected')?.note
+      : null;
 
   const handleStatusUpdate = (newStatus: string) => {
     updateStatusMutation.mutate(
@@ -182,6 +192,14 @@ export default function AdminOrderDetailPage() {
           
           {/* Main info */}
           <div className="lg:col-span-2 space-y-6">
+            {(order.status === 'cancelled' || order.status === 'rejected') && terminalNote && (
+              <div className="rounded-xl border border-destructive/30 bg-destructive/5 p-4 text-sm">
+                <p className="font-semibold text-destructive">
+                  {order.status === 'cancelled' ? 'Cancelled by customer' : 'Rejected by store'}
+                </p>
+                <p className="mt-1 text-muted-foreground">{terminalNote}</p>
+              </div>
+            )}
             
             <Card className="bg-card border-border/50">
               <CardHeader className="border-b border-border/50 pb-4">
