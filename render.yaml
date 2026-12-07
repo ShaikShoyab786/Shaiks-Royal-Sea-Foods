@@ -39,3 +39,9 @@ services:
         sync: false
       - key: VAPID_SUBJECT
         value: mailto:no-reply@mail.shaiksroyalseafoods.shop
+      - key: RAZORPAY_KEY_ID
+        sync: false
+      - key: RAZORPAY_KEY_SECRET
+        sync: false
+      - key: RAZORPAY_WEBHOOK_SECRET
+        sync: false

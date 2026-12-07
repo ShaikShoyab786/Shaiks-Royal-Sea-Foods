@@ -12,8 +12,12 @@ import {
   getGetMeQueryKey,
   getListSavedAddressesQueryKey,
   useCreateOrder,
+  useCreateRazorpayOrder,
+  useGetRazorpayConfig,
   useQuoteDelivery,
+  useRecordRazorpayFailure,
   useValidateCoupon,
+  useVerifyRazorpayPayment,
   useGetMe,
   useListSavedAddresses,
   useListProducts,
@@ -39,8 +43,9 @@ import { RadioGroup, RadioGroupItem } from '@/components/ui/radio-group';
 import { Separator } from '@/components/ui/separator';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
 import { Checkbox } from '@/components/ui/checkbox';
-import { Loader2, MapPin, CheckCircle2, AlertCircle, ShoppingBag, Check, UserRound, UsersRound, ExternalLink, TicketPercent, X } from 'lucide-react';
+import { Loader2, MapPin, CheckCircle2, AlertCircle, ShoppingBag, Check, UserRound, UsersRound, ExternalLink, TicketPercent, X, Smartphone } from 'lucide-react';
 import { SavedAddressBook } from '@/components/customer/SavedAddressBook';
+import { openRazorpayUpiCheckout } from '@/lib/razorpay';
 import {
   HUB_LAT,
   HUB_LNG,
@@ -136,6 +141,7 @@ export default function CheckoutPage() {
   const [couponCodeInput, setCouponCodeInput] = useState('');
   const [appliedCoupon, setAppliedCoupon] = useState<CouponValidation | null>(null);
   const [pricingReview, setPricingReview] = useState<OrderPricingReview | null>(null);
+  const [verifyingUpiPayment, setVerifyingUpiPayment] = useState(false);
   const submissionKeyRef = useRef<string | null>(null);
   const routeQuoteRequestRef = useRef(0);
   const quotedCoordinatesRef = useRef<string | null>(null);
@@ -160,6 +166,10 @@ export default function CheckoutPage() {
     },
   });
   const createOrderMutation = useCreateOrder();
+  const createRazorpayOrderMutation = useCreateRazorpayOrder();
+  const verifyRazorpayPaymentMutation = useVerifyRazorpayPayment();
+  const recordRazorpayFailureMutation = useRecordRazorpayFailure();
+  const { data: razorpayConfig } = useGetRazorpayConfig();
   const quoteDeliveryMutation = useQuoteDelivery();
   const validateCouponMutation = useValidateCoupon();
   const setPrimaryAddressMutation = useSetPrimarySavedAddress();
@@ -337,7 +347,43 @@ export default function CheckoutPage() {
     setCouponCodeInput('');
   };
 
-  const placeOrder = (values: z.infer<typeof checkoutSchema>) => {
+  const handleOrderPricingError = (err: any) => {
+    const updatedQuote = err?.data as OrderPricingReview | undefined;
+    if (updatedQuote && typeof updatedQuote.total === 'number') {
+      setConfirmationOpen(false);
+      setPendingOrder(null);
+      submissionKeyRef.current = null;
+      setPricingReview(updatedQuote);
+      if (!updatedQuote.couponCode) {
+        setAppliedCoupon(null);
+      } else {
+        setAppliedCoupon(current => current ? {
+          ...current,
+          couponCode: updatedQuote.couponCode,
+          merchandiseSubtotal: updatedQuote.merchandiseSubtotal,
+          discountAmount: updatedQuote.couponDiscount,
+          merchandiseAfterCoupon: updatedQuote.merchandiseSubtotal - updatedQuote.couponDiscount,
+        } : current);
+      }
+      void queryClient.invalidateQueries({ queryKey: ['/api/products'] });
+      toast.error(updatedQuote.couponMessage || updatedQuote.error);
+      return;
+    }
+    toast.error(err?.data?.error || message('order_failed'));
+  };
+
+  const completeSuccessfulOrder = (orderId: number) => {
+    clearCart();
+    submissionKeyRef.current = null;
+    setConfirmationOpen(false);
+    setPendingOrder(null);
+    const auth = useAuthStore.getState();
+    if (soundEnabledFromStorage()) void playConfiguredSound('order_placed', auth.token, auth.user?.role ?? null);
+    toast.success(message('order_placed'));
+    setLocation(`/orders/${orderId}`);
+  };
+
+  const placeOrder = async (values: z.infer<typeof checkoutSchema>) => {
     if (!selectedAddress || !locationConfirmed || !hasValidCoordinates(values.latitude, values.longitude)) {
       form.setError('deliveryAddress', { message: message(selectedAddress ? 'delivery_pin_unconfirmed' : 'delivery_location_required') });
       locationSectionRef.current?.scrollIntoView({ behavior: 'smooth', block: 'center' });
@@ -359,41 +405,78 @@ export default function CheckoutPage() {
       items: couponItems(),
     };
 
-    createOrderMutation.mutate({ data: orderData }, {
-      onSuccess: (res) => {
-        clearCart();
+    if (values.paymentMethod === OrderInputPaymentMethod.online) {
+      let session;
+      try {
+        session = await createRazorpayOrderMutation.mutateAsync({ data: orderData });
+      } catch (err: any) {
+        handleOrderPricingError(err);
+        return;
+      }
+
+      // Close Radix confirmation dialog before opening Razorpay Checkout so its focus trap never blocks UPI inputs.
+      setConfirmationOpen(false);
+      setPendingOrder(null);
+
+      try {
+        await openRazorpayUpiCheckout({
+          keyId: session.keyId,
+          razorpayOrderId: session.razorpayOrderId,
+          amountPaise: session.amountPaise,
+          currency: session.currency,
+          businessName: session.businessName,
+          prefill: session.customerPrefill,
+          onSuccess: async (paymentResponse) => {
+            setVerifyingUpiPayment(true);
+            try {
+              const verifiedOrder = await verifyRazorpayPaymentMutation.mutateAsync({
+                data: {
+                  razorpayOrderId: paymentResponse.razorpay_order_id,
+                  razorpayPaymentId: paymentResponse.razorpay_payment_id,
+                  razorpaySignature: paymentResponse.razorpay_signature,
+                },
+              });
+              completeSuccessfulOrder(verifiedOrder.id);
+            } catch (verifyErr: any) {
+              toast.error(
+                verifyErr?.data?.error ||
+                  'Payment verification failed. Contact support if any amount was deducted.',
+              );
+            } finally {
+              setVerifyingUpiPayment(false);
+            }
+          },
+          onDismiss: () => {
+            submissionKeyRef.current = null;
+            recordRazorpayFailureMutation.mutate({
+              data: {
+                razorpayOrderId: session.razorpayOrderId,
+                reason: 'Cancelled by customer',
+              },
+            });
+            toast.info('UPI payment cancelled — no amount was charged.');
+          },
+          onFailure: (reason) => {
+            submissionKeyRef.current = null;
+            recordRazorpayFailureMutation.mutate({
+              data: {
+                razorpayOrderId: session.razorpayOrderId,
+                reason,
+              },
+            });
+            toast.error(reason);
+          },
+        });
+      } catch (loadErr: any) {
         submissionKeyRef.current = null;
-        setConfirmationOpen(false);
-        setPendingOrder(null);
-        const auth = useAuthStore.getState();
-        if (soundEnabledFromStorage()) void playConfiguredSound('order_placed', auth.token, auth.user?.role ?? null);
-        toast.success(message('order_placed'));
-        setLocation(`/orders/${res.id}`);
-      },
-      onError: (err: any) => {
-        const updatedQuote = err?.data as OrderPricingReview | undefined;
-        if (updatedQuote && typeof updatedQuote.total === 'number') {
-          setConfirmationOpen(false);
-          setPendingOrder(null);
-          submissionKeyRef.current = null;
-          setPricingReview(updatedQuote);
-          if (!updatedQuote.couponCode) {
-            setAppliedCoupon(null);
-          } else {
-            setAppliedCoupon(current => current ? {
-              ...current,
-              couponCode: updatedQuote.couponCode,
-              merchandiseSubtotal: updatedQuote.merchandiseSubtotal,
-              discountAmount: updatedQuote.couponDiscount,
-              merchandiseAfterCoupon: updatedQuote.merchandiseSubtotal - updatedQuote.couponDiscount,
-            } : current);
-          }
-          void queryClient.invalidateQueries({ queryKey: ['/api/products'] });
-          toast.error(updatedQuote.couponMessage || updatedQuote.error);
-          return;
-        }
-        toast.error(err?.data?.error || message('order_failed'));
-      },
+        toast.error(loadErr?.message || 'Could not open UPI checkout. Please try again.');
+      }
+      return;
+    }
+
+    createOrderMutation.mutate({ data: orderData }, {
+      onSuccess: (res) => completeSuccessfulOrder(res.id),
+      onError: handleOrderPricingError,
     });
   };
 
@@ -456,11 +539,17 @@ export default function CheckoutPage() {
         return;
       }
     }
-    placeOrder(pendingOrder);
+    await placeOrder(pendingOrder);
   };
 
+  const isPlacingOrPaying =
+    createOrderMutation.isPending ||
+    createRazorpayOrderMutation.isPending ||
+    setPrimaryAddressMutation.isPending ||
+    verifyingUpiPayment;
+
   const closeConfirmation = () => {
-    if (createOrderMutation.isPending || setPrimaryAddressMutation.isPending) return;
+    if (isPlacingOrPaying) return;
     setConfirmationOpen(false);
     setPendingOrder(null);
     submissionKeyRef.current = null;
@@ -773,16 +862,46 @@ export default function CheckoutPage() {
                                 </FormLabel>
                               </FormItem>
 
-                              <FormItem className="flex items-center space-x-3 space-y-0 rounded-lg border border-border p-4 bg-background opacity-50 cursor-not-allowed">
-                                <FormControl>
-                                  <RadioGroupItem value={OrderInputPaymentMethod.online} disabled />
-                                </FormControl>
-                                <FormLabel className="flex-1 font-medium">
-                                  Online Payment
-                                  <span className="ml-2 inline-flex items-center rounded-full bg-primary/20 px-2 py-0.5 text-xs font-semibold text-primary">Coming Soon</span>
-                                  <p className="text-xs text-muted-foreground mt-1 font-normal">UPI, Cards, Netbanking</p>
-                                </FormLabel>
-                              </FormItem>
+                              {(() => {
+                                const onlineEnabled = razorpayConfig?.enabled ?? false;
+                                return (
+                                  <FormItem
+                                    className={`flex items-center space-x-3 space-y-0 rounded-lg border border-border p-4 bg-background transition-colors duration-150 ${
+                                      onlineEnabled
+                                        ? 'hover:bg-secondary/20 cursor-pointer'
+                                        : 'opacity-50 cursor-not-allowed'
+                                    }`}
+                                  >
+                                    <FormControl>
+                                      <RadioGroupItem
+                                        value={OrderInputPaymentMethod.online}
+                                        disabled={!onlineEnabled}
+                                        data-testid="radio-payment-online-upi"
+                                      />
+                                    </FormControl>
+                                    <FormLabel
+                                      className={`flex-1 font-medium ${
+                                        onlineEnabled ? 'cursor-pointer' : 'cursor-not-allowed'
+                                      }`}
+                                    >
+                                      <div className="flex flex-wrap items-center gap-2">
+                                        <span className="inline-flex items-center gap-1.5">
+                                          <Smartphone className="h-4 w-4 text-primary" />
+                                          Online Payment (UPI)
+                                        </span>
+                                        <span className="inline-flex items-center rounded-full bg-primary/15 px-2 py-0.5 text-xs font-semibold text-primary">
+                                          {onlineEnabled ? 'GPay · PhonePe · Paytm · QR' : 'Unavailable'}
+                                        </span>
+                                      </div>
+                                      <p className="text-xs text-muted-foreground mt-1 font-normal">
+                                        {onlineEnabled
+                                          ? 'Fast, secure UPI payment via Razorpay — instant confirmation'
+                                          : 'Online UPI payment is currently unavailable. Please use Cash on Delivery.'}
+                                      </p>
+                                    </FormLabel>
+                                  </FormItem>
+                                );
+                              })()}
                             </RadioGroup>
                           </FormControl>
                           <FormMessage />
@@ -908,7 +1027,7 @@ export default function CheckoutPage() {
                         type="submit"
                         size="lg"
                         className="w-full h-14 rounded-xl text-lg shadow-[0_0_20px_rgba(212,175,55,0.15)] hover:shadow-[0_0_30px_rgba(212,175,55,0.25)] hover:scale-[1.01] active:scale-[0.99] transition-all duration-200"
-                        disabled={createOrderMutation.isPending || setPrimaryAddressMutation.isPending || !locationConfirmed || !selectedAddress || !routeQuoteReady}
+                        disabled={isPlacingOrPaying || !locationConfirmed || !selectedAddress || !routeQuoteReady}
                       >
                         Review order
                       </Button>
@@ -934,7 +1053,7 @@ export default function CheckoutPage() {
       <Dialog
         open={confirmationOpen}
         onOpenChange={(open) => {
-          if (createOrderMutation.isPending || setPrimaryAddressMutation.isPending) return;
+          if (isPlacingOrPaying) return;
           setConfirmationOpen(open);
           if (!open) {
             setPendingOrder(null);
@@ -1006,21 +1125,39 @@ export default function CheckoutPage() {
               type="button"
               variant="outline"
               onClick={closeConfirmation}
-              disabled={createOrderMutation.isPending || setPrimaryAddressMutation.isPending}
+              disabled={isPlacingOrPaying}
             >
               Change details
             </Button>
             <Button
               type="button"
               onClick={() => void confirmPlaceOrder()}
-              disabled={createOrderMutation.isPending || setPrimaryAddressMutation.isPending || !pendingOrder || !selectedAddress}
+              disabled={isPlacingOrPaying || !pendingOrder || !selectedAddress}
+              data-testid="button-confirm-place-order"
             >
-              {(createOrderMutation.isPending || setPrimaryAddressMutation.isPending) && <Loader2 className="mr-2 h-4 w-4 animate-spin" />}
-              Confirm &amp; place order
+              {isPlacingOrPaying && <Loader2 className="mr-2 h-4 w-4 animate-spin" />}
+              {pendingOrder?.paymentMethod === OrderInputPaymentMethod.online
+                ? 'Pay via UPI & Place Order'
+                : 'Confirm & place order'}
             </Button>
           </DialogFooter>
         </DialogContent>
       </Dialog>
+      {verifyingUpiPayment && (
+        <div
+          role="status"
+          aria-live="polite"
+          className="fixed inset-0 z-50 flex items-center justify-center bg-background/80 backdrop-blur-sm p-4"
+        >
+          <div className="max-w-sm rounded-2xl border border-primary/30 bg-card p-6 text-center shadow-xl space-y-3">
+            <Loader2 className="mx-auto h-8 w-8 animate-spin text-primary" />
+            <h3 className="font-serif text-lg font-bold">Verifying UPI payment</h3>
+            <p className="text-sm text-muted-foreground">
+              Please wait a moment while we confirm your payment and create your order.
+            </p>
+          </div>
+        </div>
+      )}
     </div>
   );
 }

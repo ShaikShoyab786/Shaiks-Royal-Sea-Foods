@@ -10,6 +10,7 @@ import type { OrderItem } from './orderItem';
 import type { OrderOrderSource } from './orderOrderSource';
 import type { OrderPaymentMethod } from './orderPaymentMethod';
 import type { OrderPaymentStatus } from './orderPaymentStatus';
+import type { OrderRefundStatus } from './orderRefundStatus';
 import type { OrderStatus } from './orderStatus';
 
 export interface Order {
@@ -55,6 +56,10 @@ export interface Order {
   notes?: string | null;
   /** @nullable */
   cancellationReason?: string | null;
+  /** @nullable */
+  razorpayPaymentId?: string | null;
+  /** @nullable */
+  refundStatus?: OrderRefundStatus;
   createdAt: Date;
   /** @nullable */
   completedAt: Date | null;

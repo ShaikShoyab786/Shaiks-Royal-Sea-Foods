@@ -48,7 +48,13 @@ export function createApp(storage?: MediaStorageService): Express {
     }),
   );
   app.use(cors());
-  app.use(express.json());
+  app.use(
+    express.json({
+      verify: (req, _res, buf) => {
+        (req as express.Request & { rawBody?: Buffer }).rawBody = buf;
+      },
+    }),
+  );
   app.use(express.urlencoded({ extended: true }));
 
   app.use("/api", createRoutes(storage));

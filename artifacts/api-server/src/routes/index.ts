@@ -4,6 +4,7 @@ import authRouter from "./auth";
 import { createProductsRouter } from "./products";
 import timeslotsRouter from "./timeslots";
 import ordersRouter from "./orders";
+import paymentsRouter from "./payments";
 import executivesRouter from "./executives";
 import reportsRouter from "./reports";
 import manualSalesRouter from "./manualSales";
@@ -25,6 +26,7 @@ export function createRoutes(storage?: MediaStorageService) {
   router.use(createProductsRouter(storage));
   router.use(timeslotsRouter);
   router.use(ordersRouter);
+  router.use(paymentsRouter);
   router.use(executivesRouter);
   router.use(reportsRouter);
   router.use(manualSalesRouter);

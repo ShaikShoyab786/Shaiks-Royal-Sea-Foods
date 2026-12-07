@@ -409,7 +409,7 @@ export default function AdminOrderDetailPage() {
               <CardContent className="p-6 space-y-4">
                 <div className="flex justify-between items-center text-sm">
                   <span className="text-muted-foreground">Method</span>
-                  <span className="font-medium uppercase">{order.paymentMethod}</span>
+                  <span className="font-medium uppercase">{order.paymentMethod === 'online' ? 'Online (UPI)' : 'COD'}</span>
                 </div>
                 <div className="flex justify-between items-center text-sm">
                   <span className="text-muted-foreground">Status</span>
@@ -417,6 +417,20 @@ export default function AdminOrderDetailPage() {
                     {order.paymentStatus.toUpperCase()}
                   </Badge>
                 </div>
+                {order.razorpayPaymentId && (
+                  <div className="flex justify-between items-start gap-2 text-xs">
+                    <span className="text-muted-foreground">Razorpay ID</span>
+                    <span className="font-mono text-right break-all">{order.razorpayPaymentId}</span>
+                  </div>
+                )}
+                {order.refundStatus && (
+                  <div className="flex justify-between items-center text-sm">
+                    <span className="text-muted-foreground">Refund</span>
+                    <Badge variant="outline" className={order.refundStatus === 'failed' ? 'bg-red-500/10 text-red-500 border-red-500/20' : 'bg-blue-500/10 text-blue-500 border-blue-500/20'}>
+                      {order.refundStatus.toUpperCase()}
+                    </Badge>
+                  </div>
+                )}
                 
                 <Separator className="bg-border/50" />
                 

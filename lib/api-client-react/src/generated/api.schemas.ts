@@ -346,6 +346,18 @@ export const OrderStatus = {
   rejected: 'rejected',
 } as const;
 
+/**
+ * @nullable
+ */
+export type OrderRefundStatus = typeof OrderRefundStatus[keyof typeof OrderRefundStatus] | null;
+
+
+export const OrderRefundStatus = {
+  initiated: 'initiated',
+  processed: 'processed',
+  failed: 'failed',
+} as const;
+
 export interface Order {
   id: number;
   /** @nullable */
@@ -389,6 +401,10 @@ export interface Order {
   notes?: string | null;
   /** @nullable */
   cancellationReason?: string | null;
+  /** @nullable */
+  razorpayPaymentId?: string | null;
+  /** @nullable */
+  refundStatus?: OrderRefundStatus;
   createdAt: string;
   /** @nullable */
   completedAt: string | null;
@@ -1076,6 +1092,55 @@ export interface OrderSummary {
   weekOrders: number;
   weekRevenue: number;
 }
+
+export type RazorpayConfigMode = typeof RazorpayConfigMode[keyof typeof RazorpayConfigMode];
+
+
+export const RazorpayConfigMode = {
+  test: 'test',
+  live: 'live',
+  unconfigured: 'unconfigured',
+} as const;
+
+export interface RazorpayConfig {
+  enabled: boolean;
+  mode: RazorpayConfigMode;
+}
+
+export type RazorpayOrderSessionCustomerPrefill = {
+  name: string;
+  email: string;
+  contact: string;
+};
+
+export interface RazorpayOrderSession {
+  keyId: string;
+  razorpayOrderId: string;
+  amountPaise: number;
+  currency: string;
+  businessName: string;
+  customerPrefill: RazorpayOrderSessionCustomerPrefill;
+}
+
+export interface RazorpayVerifyInput {
+  /** @minLength 1 */
+  razorpayOrderId: string;
+  /** @minLength 1 */
+  razorpayPaymentId: string;
+  /** @minLength 1 */
+  razorpaySignature: string;
+}
+
+export interface RazorpayFailInput {
+  /** @minLength 1 */
+  razorpayOrderId: string;
+  /** @maxLength 500 */
+  reason?: string;
+}
+
+export type RecordRazorpayFailure200 = {
+  recorded: boolean;
+};
 
 export type ListOrdersParams = {
 status?: ListOrdersStatus;

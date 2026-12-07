@@ -22,6 +22,7 @@ import {
   savedAddressesTable,
   couponsTable,
   couponRedemptionsTable,
+  razorpayCheckoutsTable,
   type ProductPackOption,
 } from "@workspace/db";
 import { requireAuth, requireRole } from "../middlewares/auth";
@@ -69,7 +70,13 @@ import {
   ListOrderStatusHistoryResponse,
   GetMyAssignmentOffersResponse,
 } from "@workspace/api-zod";
-import { buildOrderResponse } from "./orderUtils";
+import {
+  buildOrderResponse,
+  insertCustomerOrderInTx,
+  prepareCustomerOrderDraftInTx,
+  resolveValidatedSavedAddress,
+} from "./orderUtils";
+import { refundRazorpayPayment } from "../lib/razorpay";
 import {
   centsToMoney,
   getCouponDiscountCents,
@@ -435,28 +442,16 @@ router.post(
       return;
     }
 
-    const {
-      timeslotId,
-      mobileNumber,
-      deliveryAddress: rawDeliveryAddress,
-      latitude: submittedLatitude,
-      longitude: submittedLongitude,
-      savedAddressId,
-      savedAddressVersion,
-      recipientType,
-      recipientName: rawRecipientName,
-      submissionKey,
-      paymentMethod,
-      notes,
-      items,
-      couponCode: requestedCouponCode,
-      expectedTotal,
-    } = parsed.data;
-    const [priorSubmission] = await db.select({ id: ordersTable.id }).from(ordersTable)
-      .where(and(
-        eq(ordersTable.customerId, req.user!.userId),
-        eq(ordersTable.submissionKey, submissionKey),
-      ))
+    const { submissionKey, paymentMethod } = parsed.data;
+    const [priorSubmission] = await db
+      .select({ id: ordersTable.id })
+      .from(ordersTable)
+      .where(
+        and(
+          eq(ordersTable.customerId, req.user!.userId),
+          eq(ordersTable.submissionKey, submissionKey),
+        ),
+      )
       .limit(1);
     if (priorSubmission) {
       const priorOrder = await buildOrderResponse(priorSubmission.id);
@@ -465,281 +460,109 @@ router.post(
         return;
       }
     }
-    const [savedAddress] = await db.select().from(savedAddressesTable)
-      .where(and(
-        eq(savedAddressesTable.id, savedAddressId),
-        eq(savedAddressesTable.userId, req.user!.userId),
-      ))
-      .limit(1);
-    if (!savedAddress) {
-      res.status(400).json({ error: "Choose one of your saved delivery addresses" });
-      return;
-    }
-    if (
-      savedAddress.version !== savedAddressVersion ||
-      savedAddress.address !== rawDeliveryAddress.trim() ||
-      savedAddress.latitude == null ||
-      savedAddress.longitude == null ||
-      savedAddress.latitude !== submittedLatitude ||
-      savedAddress.longitude !== submittedLongitude
-    ) {
-      res.status(409).json({ error: "This address changed or needs map confirmation. Refresh it and confirm the pin before ordering." });
-      return;
-    }
-    const deliveryAddress = savedAddress.address;
-    const latitude = savedAddress.latitude;
-    const longitude = savedAddress.longitude;
-    if (deliveryAddress.length < 10) {
-      res.status(400).json({ error: "Enter a complete delivery address before placing the order" });
-      return;
-    }
-    if (
-      !Number.isFinite(latitude) ||
-      latitude < -90 ||
-      latitude > 90 ||
-      !Number.isFinite(longitude) ||
-      longitude < -180 ||
-      longitude > 180
-    ) {
+
+    if (paymentMethod === "online") {
       res.status(400).json({
-        error: "Enter valid delivery coordinates before placing the order",
+        error: "Online UPI payments must be verified through Razorpay checkout.",
       });
       return;
     }
 
-    const deliveryPhone = normalizeIndianPhone(mobileNumber);
-    if (!deliveryPhone) {
-      res.status(400).json({ error: "Enter a valid Indian mobile number" });
+    const resolvedAddress = await resolveValidatedSavedAddress(
+      req.user!.userId,
+      parsed.data,
+    );
+    if (!resolvedAddress.ok) {
+      res.status(resolvedAddress.status).json(resolvedAddress.body);
       return;
     }
-    const recipientName = recipientType === "other" ? rawRecipientName?.trim() : null;
-    if (recipientType === "other" && (!recipientName || recipientName.length < 2)) {
-      res.status(400).json({ error: "Enter the recipient's name" });
-      return;
-    }
-    // Orval coerces format:date to Date object; convert back to YYYY-MM-DD string for DB
-    const deliveryDate =
-      parsed.data.deliveryDate instanceof Date
-        ? parsed.data.deliveryDate.toISOString().slice(0, 10)
-        : String(parsed.data.deliveryDate);
 
     const deliverySettings = await getActiveDeliverySettings();
     let distanceKm: number;
     let deliveryCharge: number;
     try {
-      const quote = await getRoadDeliveryQuote(latitude, longitude, deliverySettings);
+      const quote = await getRoadDeliveryQuote(
+        resolvedAddress.latitude,
+        resolvedAddress.longitude,
+        deliverySettings,
+      );
       distanceKm = quote.distanceKm;
       deliveryCharge = quote.deliveryCharge;
     } catch (error) {
-      await sendRoadDistanceUnavailable(req, res, error, deliverySettings.maxDistanceKm);
+      await sendRoadDistanceUnavailable(
+        req,
+        res,
+        error,
+        deliverySettings.maxDistanceKm,
+      );
       return;
     }
 
     const transactionResult = await db.transaction(async (tx) => {
-      await tx.execute(sql`select pg_advisory_xact_lock(hashtext(${`order-submit:${req.user!.userId}:${submissionKey}`}))`);
-      const [existingOrder] = await tx.select().from(ordersTable)
-        .where(and(
-          eq(ordersTable.customerId, req.user!.userId),
-          eq(ordersTable.submissionKey, submissionKey),
-        ))
+      await tx.execute(
+        sql`select pg_advisory_xact_lock(hashtext(${`order-submit:${req.user!.userId}:${submissionKey}`}))`,
+      );
+      const [existingOrder] = await tx
+        .select()
+        .from(ordersTable)
+        .where(
+          and(
+            eq(ordersTable.customerId, req.user!.userId),
+            eq(ordersTable.submissionKey, submissionKey),
+          ),
+        )
         .limit(1);
       if (existingOrder) {
-        return { order: existingOrder, notificationRows: [], duplicate: true, staleAddress: false, priceReview: null };
+        return {
+          order: existingOrder,
+          notificationRows: [],
+          duplicate: true,
+          failure: null,
+        };
       }
 
-      await tx.execute(sql`select pg_advisory_xact_lock(hashtext(${`saved-addresses:${req.user!.userId}`}))`);
-      const [currentAddress] = await tx.select().from(savedAddressesTable)
-        .where(and(
-          eq(savedAddressesTable.id, savedAddressId),
-          eq(savedAddressesTable.userId, req.user!.userId),
-        ))
-        .limit(1);
-      if (
-        !currentAddress ||
-        currentAddress.version !== savedAddressVersion ||
-        currentAddress.address !== deliveryAddress ||
-        currentAddress.latitude !== latitude ||
-        currentAddress.longitude !== longitude
-      ) {
-        return { order: null, notificationRows: [], duplicate: false, staleAddress: true, priceReview: null };
-      }
-
-      let subtotalCents = 0;
-      const itemsWithPrices = [];
-      for (const item of items) {
-        const [product] = await tx
-          .select()
-          .from(productsTable)
-          .where(eq(productsTable.id, item.productId))
-          .for("update")
-          .limit(1);
-        if (!product || product.archivedAt || !product.inStock) {
-          throw new Error(`Product ${item.productId} is unavailable`);
-        }
-        const pack = product.packOptions.find((option: ProductPackOption) => option.id === item.packOptionId)
-          ?? (item.packOptionId === "default"
-            ? product.packOptions.find((option: ProductPackOption) => option.weightGrams === Math.round(item.weightKg * 1000))
-            : undefined);
-        if (!pack) throw new Error(`Pack option ${item.packOptionId} is unavailable`);
-        const unitPriceCents = moneyToCents(getEffectivePackPrice(pack));
-        const totalCents = unitPriceCents * item.quantity;
-        const quantity = item.quantity;
-        subtotalCents += totalCents;
-        itemsWithPrices.push({
-          productId: item.productId,
-          weightKg: (pack.weightGrams / 1000) * quantity,
-          pricePerKg: (pack.regularPrice ?? pack.price) / (pack.weightGrams / 1000),
-          packOptionId: pack.id,
-          packLabel: quantity > 1 ? `${pack.label} × ${quantity}` : pack.label,
-          unitPrice: centsToMoney(unitPriceCents),
-          total: centsToMoney(totalCents),
-        });
-      }
-      const subtotal = centsToMoney(subtotalCents);
-      let couponId: number | null = null;
-      let appliedCoupon: typeof couponsTable.$inferSelect | null = null;
-      let couponDiscountCents = 0;
-      let couponFailureMessage: string | null = null;
-      const normalizedCouponCode = requestedCouponCode
-        ? normalizeCouponCode(requestedCouponCode)
-        : null;
-      if (normalizedCouponCode) {
-        const [coupon] = await tx.select().from(couponsTable)
-          .where(eq(couponsTable.code, normalizedCouponCode))
-          .for("update")
-          .limit(1);
-        if (!coupon) {
-          couponFailureMessage = await getCouponCustomerMessage("invalid");
-        } else {
-          const [usage] = await tx.select({
-            total: sql<number>`count(*) filter (where ${couponRedemptionsTable.status} in ('reserved', 'redeemed'))::int`.mapWith(Number),
-            customer: sql<number>`count(*) filter (
-              where ${couponRedemptionsTable.customerId} = ${req.user!.userId}
-                and ${couponRedemptionsTable.status} in ('reserved', 'redeemed')
-            )::int`.mapWith(Number),
-          }).from(couponRedemptionsTable)
-            .where(eq(couponRedemptionsTable.couponId, coupon.id));
-          const failureReason = getCouponFailureReason(coupon, {
-            subtotalCents,
-            usageCount: usage?.total ?? 0,
-            customerUsageCount: usage?.customer ?? 0,
-          });
-          if (failureReason) {
-            couponFailureMessage = await getCouponCustomerMessage(failureReason, {
-              minimum: coupon.minimumSubtotal,
-              subtotal: subtotalCents / 100,
-            });
-          } else {
-            appliedCoupon = coupon;
-            couponId = coupon.id;
-            couponDiscountCents = getCouponDiscountCents(coupon, subtotalCents);
-          }
-        }
-      }
-      const deliveryChargeCents = moneyToCents(deliveryCharge);
-      const totalCents = subtotalCents - couponDiscountCents + deliveryChargeCents;
-      const pricingReview: OrderPricingReview = {
-        error: couponFailureMessage ?? "The order total changed. Review the updated price before placing it.",
-        reason: couponFailureMessage ? "coupon_unavailable" : "pricing_changed",
-        couponMessage: couponFailureMessage,
-        couponCode: appliedCoupon?.code ?? null,
-        merchandiseSubtotal: subtotal,
-        couponDiscount: centsToMoney(couponDiscountCents),
-        deliveryCharge: centsToMoney(deliveryChargeCents),
-        total: centsToMoney(totalCents),
-      };
-      if (
-        couponFailureMessage ||
-        (expectedTotal !== undefined && moneyToCents(expectedTotal) !== totalCents)
-      ) {
+      const draftResult = await prepareCustomerOrderDraftInTx(
+        tx,
+        req.user!.userId,
+        parsed.data,
+        {
+          ...resolvedAddress,
+          distanceKm,
+          deliveryCharge,
+        },
+      );
+      if (!draftResult.ok) {
         return {
           order: null,
           notificationRows: [],
           duplicate: false,
-          staleAddress: false,
-          priceReview: pricingReview,
+          failure: draftResult,
         };
       }
-      const total = centsToMoney(totalCents);
 
-      const [order] = await tx
-        .insert(ordersTable)
-        .values({
-          customerId: req.user!.userId,
-          submissionKey,
-          timeslotId,
-          deliveryDate,
-          deliveryPhone,
-          recipientName,
-          deliveryAddress,
-          latitude,
-          longitude,
-          distanceKm,
-          deliveryCharge,
-          subtotal,
-          couponId,
-          couponCodeSnapshot: appliedCoupon?.code ?? null,
-          couponDiscountTypeSnapshot: appliedCoupon?.discountType ?? null,
-          couponDiscountValueSnapshot: appliedCoupon?.discountValue ?? null,
-          couponDiscount: centsToMoney(couponDiscountCents),
-          total,
-          paymentMethod,
-          paymentStatus: paymentMethod === "online" ? "paid" : "pending",
-          status: "pending",
-          notes: notes ?? null,
-        })
-        .returning();
-
-      if (appliedCoupon) {
-        await tx.insert(couponRedemptionsTable).values({
-          couponId: appliedCoupon.id,
-          orderId: order.id,
-          customerId: req.user!.userId,
-          status: "reserved",
-        });
-      }
-      await createDeliveryOtp(tx, order.id, deliveryDate);
-      await tx
-        .insert(orderItemsTable)
-        .values(
-          itemsWithPrices.map((item) => ({ orderId: order.id, ...item })),
-        );
-      await recordStatusChange(
-        tx,
-        order.id,
-        null,
-        "pending",
-        req.user!.userId,
-        "Order placed by customer",
-      );
-
-      const admins = await tx
-        .select({ id: usersTable.id })
-        .from(usersTable)
-        .where(eq(usersTable.role, "admin"));
-      const notification = {
-        orderId: order.id,
-        type: "order_placed",
-        title: "New order received",
-        body: `Order #${order.id} is waiting for confirmation.`,
-        url: `/admin/orders/${order.id}`,
-        data: { orderId: order.id },
-      };
-      const notificationRows = await persistNotifications(
-        tx,
-        [...admins.map((admin) => admin.id), req.user!.userId],
-        notification,
-      );
-      return { order, notificationRows, duplicate: false, staleAddress: false, priceReview: null };
+      const { order, notificationRows } = await insertCustomerOrderInTx(tx, {
+        customerId: req.user!.userId,
+        submissionKey,
+        draft: draftResult.draft,
+        paymentMethod,
+        paymentStatus: "pending",
+      });
+      return { order, notificationRows, duplicate: false, failure: null };
     });
-    if (transactionResult.priceReview) {
-      res.status(409).json(transactionResult.priceReview);
+
+    if (transactionResult.failure) {
+      res
+        .status(transactionResult.failure.status)
+        .json(transactionResult.failure.body);
       return;
     }
-    if (transactionResult.staleAddress || !transactionResult.order) {
-      res.status(409).json({ error: "This address changed while the order was being confirmed. Review the current address and try again." });
+    if (!transactionResult.order) {
+      res.status(409).json({
+        error: "Could not complete order placement. Please try again.",
+      });
       return;
     }
+
     const { order, notificationRows, duplicate } = transactionResult;
     if (!duplicate) await deliverPushNotifications(notificationRows);
 
@@ -1753,10 +1576,17 @@ router.patch(
       : customerReason
         ? `Order cancelled by customer: ${customerReason}`
         : "Order cancelled by customer";
+    const shouldRefundRazorpay =
+      currentOrder.paymentMethod === "online" &&
+      currentOrder.paymentStatus === "paid" &&
+      Boolean(currentOrder.razorpayPaymentId);
     const notificationRows = await db.transaction(async (tx) => {
       const [updatedOrder] = await tx
         .update(ordersTable)
-        .set({ status: nextStatus })
+        .set({
+          status: nextStatus,
+          ...(shouldRefundRazorpay ? { refundStatus: "initiated" } : {}),
+        })
         .where(
           and(
             eq(ordersTable.id, params.data.id),
@@ -1848,6 +1678,46 @@ router.patch(
       res.status(409).json({ error: "This order has already changed" });
       return;
     }
+
+    if (shouldRefundRazorpay && currentOrder.razorpayPaymentId) {
+      try {
+        const refund = await refundRazorpayPayment({
+          paymentId: currentOrder.razorpayPaymentId,
+          amountPaise: Math.round(currentOrder.total * 100),
+          notes: {
+            orderId: String(currentOrder.id),
+            reason: isAdminReject ? "admin_rejected" : "customer_cancelled",
+          },
+        });
+        const nextRefundStatus =
+          refund.status === "processed" ? "processed" : "initiated";
+        await db
+          .update(ordersTable)
+          .set({
+            razorpayRefundId: refund.id,
+            refundStatus: nextRefundStatus,
+          })
+          .where(eq(ordersTable.id, currentOrder.id));
+        await db
+          .update(razorpayCheckoutsTable)
+          .set({
+            status: nextRefundStatus === "processed" ? "refunded" : "refund_pending",
+            razorpayRefundId: refund.id,
+            refundStatus: nextRefundStatus,
+          })
+          .where(eq(razorpayCheckoutsTable.orderId, currentOrder.id));
+      } catch (refundError) {
+        req.log.error(
+          { err: refundError, orderId: currentOrder.id },
+          "Automatic Razorpay refund failed after order cancellation",
+        );
+        await db
+          .update(ordersTable)
+          .set({ refundStatus: "failed" })
+          .where(eq(ordersTable.id, currentOrder.id));
+      }
+    }
+
     await deliverPushNotifications(notificationRows);
     const order = await buildOrderResponse(params.data.id);
     res.json(CancelOrderResponse.parse(order));

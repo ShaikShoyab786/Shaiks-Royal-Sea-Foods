@@ -626,6 +626,105 @@ paths:
               schema:
                 $ref: "#/components/schemas/ErrorResponse"
 
+  /payments/razorpay/config:
+    get:
+      operationId: getRazorpayConfig
+      tags: [payments]
+      summary: Check whether Razorpay online UPI checkout is enabled
+      responses:
+        "200":
+          description: Razorpay public checkout capability
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/RazorpayConfig"
+
+  /payments/razorpay/create-order:
+    post:
+      operationId: createRazorpayOrder
+      tags: [payments]
+      summary: Validate checkout draft and create a Razorpay order for UPI payment
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/OrderInput"
+      responses:
+        "200":
+          description: Razorpay checkout session details
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/RazorpayOrderSession"
+        "400":
+          description: Invalid checkout details or order amount below ₹1
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        "409":
+          description: Order total or coupon availability changed before payment
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/OrderPricingReview"
+        "422":
+          description: Destination is outside the delivery radius
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+
+  /payments/razorpay/verify:
+    post:
+      operationId: verifyRazorpayPayment
+      tags: [payments]
+      summary: Verify Razorpay UPI signature and place the paid order
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/RazorpayVerifyInput"
+      responses:
+        "200":
+          description: Verified and confirmed paid order
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Order"
+        "400":
+          description: Invalid or mismatched Razorpay payment signature
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+
+  /payments/razorpay/fail:
+    post:
+      operationId: recordRazorpayFailure
+      tags: [payments]
+      summary: Record a cancelled or failed Razorpay checkout attempt
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/RazorpayFailInput"
+      responses:
+        "200":
+          description: Failure recorded
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  recorded:
+                    type: boolean
+                required:
+                  - recorded
+
   /orders:
     get:
       operationId: listOrders
@@ -1952,6 +2051,11 @@ components:
           type: ["string", "null"]
         cancellationReason:
           type: ["string", "null"]
+        razorpayPaymentId:
+          type: ["string", "null"]
+        refundStatus:
+          type: ["string", "null"]
+          enum: [initiated, processed, failed, null]
         createdAt:
           type: string
           format: date-time
@@ -2929,3 +3033,78 @@ components:
         - todayCodCashOutstanding
         - weekOrders
         - weekRevenue
+
+    RazorpayConfig:
+      type: object
+      properties:
+        enabled:
+          type: boolean
+        mode:
+          type: string
+          enum: [test, live, unconfigured]
+      required:
+        - enabled
+        - mode
+
+    RazorpayOrderSession:
+      type: object
+      properties:
+        keyId:
+          type: string
+        razorpayOrderId:
+          type: string
+        amountPaise:
+          type: integer
+        currency:
+          type: string
+        businessName:
+          type: string
+        customerPrefill:
+          type: object
+          properties:
+            name:
+              type: string
+            email:
+              type: string
+            contact:
+              type: string
+          required:
+            - name
+            - email
+            - contact
+      required:
+        - keyId
+        - razorpayOrderId
+        - amountPaise
+        - currency
+        - businessName
+        - customerPrefill
+
+    RazorpayVerifyInput:
+      type: object
+      properties:
+        razorpayOrderId:
+          type: string
+          minLength: 1
+        razorpayPaymentId:
+          type: string
+          minLength: 1
+        razorpaySignature:
+          type: string
+          minLength: 1
+      required:
+        - razorpayOrderId
+        - razorpayPaymentId
+        - razorpaySignature
+
+    RazorpayFailInput:
+      type: object
+      properties:
+        razorpayOrderId:
+          type: string
+          minLength: 1
+        reason:
+          type: string
+          maxLength: 500
+      required:
+        - razorpayOrderId

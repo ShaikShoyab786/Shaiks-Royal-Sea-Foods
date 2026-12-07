@@ -71,6 +71,11 @@ import type {
   PushConfiguration,
   PushSubscriptionDeleteInput,
   PushSubscriptionInput,
+  RazorpayConfig,
+  RazorpayFailInput,
+  RazorpayOrderSession,
+  RazorpayVerifyInput,
+  RecordRazorpayFailure200,
   SavedAddress,
   SavedAddressInput,
   SavedAddressList,
@@ -1856,6 +1861,296 @@ export const useQuoteDelivery = <TError = ErrorType<ErrorResponse>,
         TContext
       > => {
       return useMutation(getQuoteDeliveryMutationOptions(options));
+    }
+
+export const getGetRazorpayConfigUrl = () => {
+
+
+
+
+  return `/api/payments/razorpay/config`
+}
+
+/**
+ * @summary Check whether Razorpay online UPI checkout is enabled
+ */
+export const getRazorpayConfig = async ( options?: RequestInit): Promise<RazorpayConfig> => {
+
+  return customFetch<RazorpayConfig>(getGetRazorpayConfigUrl(),
+  {
+    ...options,
+    method: 'GET'
+
+
+  }
+);}
+
+
+
+
+
+export const getGetRazorpayConfigQueryKey = () => {
+    return [
+    `/api/payments/razorpay/config`
+    ] as const;
+    }
+
+
+export const getGetRazorpayConfigQueryOptions = <TData = Awaited<ReturnType<typeof getRazorpayConfig>>, TError = ErrorType<unknown>>( options?: { query?:UseQueryOptions<Awaited<ReturnType<typeof getRazorpayConfig>>, TError, TData>, request?: SecondParameter<typeof customFetch>}
+) => {
+
+const {query: queryOptions, request: requestOptions} = options ?? {};
+
+  const queryKey =  queryOptions?.queryKey ?? getGetRazorpayConfigQueryKey();
+
+
+
+    const queryFn: QueryFunction<Awaited<ReturnType<typeof getRazorpayConfig>>> = ({ signal }) => getRazorpayConfig({ signal, ...requestOptions });
+
+
+
+
+
+   return  { queryKey, queryFn, ...queryOptions} as UseQueryOptions<Awaited<ReturnType<typeof getRazorpayConfig>>, TError, TData> & { queryKey: QueryKey }
+}
+
+export type GetRazorpayConfigQueryResult = NonNullable<Awaited<ReturnType<typeof getRazorpayConfig>>>
+export type GetRazorpayConfigQueryError = ErrorType<unknown>
+
+
+/**
+ * @summary Check whether Razorpay online UPI checkout is enabled
+ */
+
+export function useGetRazorpayConfig<TData = Awaited<ReturnType<typeof getRazorpayConfig>>, TError = ErrorType<unknown>>(
+  options?: { query?:UseQueryOptions<Awaited<ReturnType<typeof getRazorpayConfig>>, TError, TData>, request?: SecondParameter<typeof customFetch>}
+
+ ):  UseQueryResult<TData, TError> & { queryKey: QueryKey } {
+
+  const queryOptions = getGetRazorpayConfigQueryOptions(options)
+
+  const query = useQuery(queryOptions) as  UseQueryResult<TData, TError> & { queryKey: QueryKey };
+
+  return withQueryKey(query, queryOptions.queryKey);
+}
+
+
+
+
+
+
+
+export const getCreateRazorpayOrderUrl = () => {
+
+
+
+
+  return `/api/payments/razorpay/create-order`
+}
+
+/**
+ * @summary Validate checkout draft and create a Razorpay order for UPI payment
+ */
+export const createRazorpayOrder = async (orderInput: OrderInput, options?: RequestInit): Promise<RazorpayOrderSession> => {
+
+  return customFetch<RazorpayOrderSession>(getCreateRazorpayOrderUrl(),
+  {
+    ...options,
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json', ...options?.headers },
+    body: JSON.stringify(orderInput)
+  }
+);}
+
+
+
+
+
+export const getCreateRazorpayOrderMutationOptions = <TError = ErrorType<ErrorResponse | OrderPricingReview>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof createRazorpayOrder>>, TError,{data: BodyType<OrderInput>}, TContext>, request?: SecondParameter<typeof customFetch>}
+): UseMutationOptions<Awaited<ReturnType<typeof createRazorpayOrder>>, TError,{data: BodyType<OrderInput>}, TContext> => {
+
+const mutationKey = ['createRazorpayOrder'];
+const {mutation: mutationOptions, request: requestOptions} = options ?
+      options.mutation && 'mutationKey' in options.mutation && options.mutation.mutationKey ?
+      options
+      : {...options, mutation: {...options.mutation, mutationKey}}
+      : {mutation: { mutationKey, }, request: undefined};
+
+
+
+
+      const mutationFn: MutationFunction<Awaited<ReturnType<typeof createRazorpayOrder>>, {data: BodyType<OrderInput>}> = (props) => {
+          const {data} = props ?? {};
+
+          return  createRazorpayOrder(data,requestOptions)
+        }
+
+
+
+
+
+
+  return  { mutationFn, ...mutationOptions }}
+
+    export type CreateRazorpayOrderMutationResult = NonNullable<Awaited<ReturnType<typeof createRazorpayOrder>>>
+    export type CreateRazorpayOrderMutationBody = BodyType<OrderInput>
+    export type CreateRazorpayOrderMutationError = ErrorType<ErrorResponse | OrderPricingReview>
+
+    /**
+ * @summary Validate checkout draft and create a Razorpay order for UPI payment
+ */
+export const useCreateRazorpayOrder = <TError = ErrorType<ErrorResponse | OrderPricingReview>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof createRazorpayOrder>>, TError,{data: BodyType<OrderInput>}, TContext>, request?: SecondParameter<typeof customFetch>}
+ ): UseMutationResult<
+        Awaited<ReturnType<typeof createRazorpayOrder>>,
+        TError,
+        {data: BodyType<OrderInput>},
+        TContext
+      > => {
+      return useMutation(getCreateRazorpayOrderMutationOptions(options));
+    }
+
+export const getVerifyRazorpayPaymentUrl = () => {
+
+
+
+
+  return `/api/payments/razorpay/verify`
+}
+
+/**
+ * @summary Verify Razorpay UPI signature and place the paid order
+ */
+export const verifyRazorpayPayment = async (razorpayVerifyInput: RazorpayVerifyInput, options?: RequestInit): Promise<Order> => {
+
+  return customFetch<Order>(getVerifyRazorpayPaymentUrl(),
+  {
+    ...options,
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json', ...options?.headers },
+    body: JSON.stringify(razorpayVerifyInput)
+  }
+);}
+
+
+
+
+
+export const getVerifyRazorpayPaymentMutationOptions = <TError = ErrorType<ErrorResponse>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof verifyRazorpayPayment>>, TError,{data: BodyType<RazorpayVerifyInput>}, TContext>, request?: SecondParameter<typeof customFetch>}
+): UseMutationOptions<Awaited<ReturnType<typeof verifyRazorpayPayment>>, TError,{data: BodyType<RazorpayVerifyInput>}, TContext> => {
+
+const mutationKey = ['verifyRazorpayPayment'];
+const {mutation: mutationOptions, request: requestOptions} = options ?
+      options.mutation && 'mutationKey' in options.mutation && options.mutation.mutationKey ?
+      options
+      : {...options, mutation: {...options.mutation, mutationKey}}
+      : {mutation: { mutationKey, }, request: undefined};
+
+
+
+
+      const mutationFn: MutationFunction<Awaited<ReturnType<typeof verifyRazorpayPayment>>, {data: BodyType<RazorpayVerifyInput>}> = (props) => {
+          const {data} = props ?? {};
+
+          return  verifyRazorpayPayment(data,requestOptions)
+        }
+
+
+
+
+
+
+  return  { mutationFn, ...mutationOptions }}
+
+    export type VerifyRazorpayPaymentMutationResult = NonNullable<Awaited<ReturnType<typeof verifyRazorpayPayment>>>
+    export type VerifyRazorpayPaymentMutationBody = BodyType<RazorpayVerifyInput>
+    export type VerifyRazorpayPaymentMutationError = ErrorType<ErrorResponse>
+
+    /**
+ * @summary Verify Razorpay UPI signature and place the paid order
+ */
+export const useVerifyRazorpayPayment = <TError = ErrorType<ErrorResponse>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof verifyRazorpayPayment>>, TError,{data: BodyType<RazorpayVerifyInput>}, TContext>, request?: SecondParameter<typeof customFetch>}
+ ): UseMutationResult<
+        Awaited<ReturnType<typeof verifyRazorpayPayment>>,
+        TError,
+        {data: BodyType<RazorpayVerifyInput>},
+        TContext
+      > => {
+      return useMutation(getVerifyRazorpayPaymentMutationOptions(options));
+    }
+
+export const getRecordRazorpayFailureUrl = () => {
+
+
+
+
+  return `/api/payments/razorpay/fail`
+}
+
+/**
+ * @summary Record a cancelled or failed Razorpay checkout attempt
+ */
+export const recordRazorpayFailure = async (razorpayFailInput: RazorpayFailInput, options?: RequestInit): Promise<RecordRazorpayFailure200> => {
+
+  return customFetch<RecordRazorpayFailure200>(getRecordRazorpayFailureUrl(),
+  {
+    ...options,
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json', ...options?.headers },
+    body: JSON.stringify(razorpayFailInput)
+  }
+);}
+
+
+
+
+
+export const getRecordRazorpayFailureMutationOptions = <TError = ErrorType<unknown>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof recordRazorpayFailure>>, TError,{data: BodyType<RazorpayFailInput>}, TContext>, request?: SecondParameter<typeof customFetch>}
+): UseMutationOptions<Awaited<ReturnType<typeof recordRazorpayFailure>>, TError,{data: BodyType<RazorpayFailInput>}, TContext> => {
+
+const mutationKey = ['recordRazorpayFailure'];
+const {mutation: mutationOptions, request: requestOptions} = options ?
+      options.mutation && 'mutationKey' in options.mutation && options.mutation.mutationKey ?
+      options
+      : {...options, mutation: {...options.mutation, mutationKey}}
+      : {mutation: { mutationKey, }, request: undefined};
+
+
+
+
+      const mutationFn: MutationFunction<Awaited<ReturnType<typeof recordRazorpayFailure>>, {data: BodyType<RazorpayFailInput>}> = (props) => {
+          const {data} = props ?? {};
+
+          return  recordRazorpayFailure(data,requestOptions)
+        }
+
+
+
+
+
+
+  return  { mutationFn, ...mutationOptions }}
+
+    export type RecordRazorpayFailureMutationResult = NonNullable<Awaited<ReturnType<typeof recordRazorpayFailure>>>
+    export type RecordRazorpayFailureMutationBody = BodyType<RazorpayFailInput>
+    export type RecordRazorpayFailureMutationError = ErrorType<unknown>
+
+    /**
+ * @summary Record a cancelled or failed Razorpay checkout attempt
+ */
+export const useRecordRazorpayFailure = <TError = ErrorType<unknown>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof recordRazorpayFailure>>, TError,{data: BodyType<RazorpayFailInput>}, TContext>, request?: SecondParameter<typeof customFetch>}
+ ): UseMutationResult<
+        Awaited<ReturnType<typeof recordRazorpayFailure>>,
+        TError,
+        {data: BodyType<RazorpayFailInput>},
+        TContext
+      > => {
+      return useMutation(getRecordRazorpayFailureMutationOptions(options));
     }
 
 export const getListOrdersUrl = (params?: ListOrdersParams,) => {

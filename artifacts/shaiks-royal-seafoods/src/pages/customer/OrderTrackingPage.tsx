@@ -329,7 +329,7 @@ export default function OrderTrackingPage() {
                 <div className="pt-4 mt-4 border-t border-border/50 space-y-3">
                   <div>
                     <p className="text-xs text-muted-foreground mb-1">Payment Method</p>
-                    <p className="font-medium uppercase">{order.paymentMethod === 'cod' ? 'Cash on Delivery' : 'Online'}</p>
+                    <p className="font-medium uppercase">{order.paymentMethod === 'cod' ? 'Cash on Delivery' : 'Online (UPI)'}</p>
                   </div>
                   <div>
                     <p className="text-xs text-muted-foreground mb-1">Payment Status</p>
@@ -337,6 +337,24 @@ export default function OrderTrackingPage() {
                       {order.paymentStatus.toUpperCase()}
                     </Badge>
                   </div>
+                  {order.razorpayPaymentId && (
+                    <div>
+                      <p className="text-xs text-muted-foreground mb-1">Transaction Reference</p>
+                      <p className="font-mono text-xs text-foreground break-all">{order.razorpayPaymentId}</p>
+                    </div>
+                  )}
+                  {order.refundStatus && (
+                    <div>
+                      <p className="text-xs text-muted-foreground mb-1">Refund Status</p>
+                      <Badge variant="outline" className={order.refundStatus === 'failed' ? 'bg-red-500/10 text-red-500 border-red-500/20' : 'bg-blue-500/10 text-blue-500 border-blue-500/20'}>
+                        {order.refundStatus === 'processed'
+                          ? 'Refunded'
+                          : order.refundStatus === 'initiated'
+                            ? 'Refund initiated · 5–7 business days'
+                            : 'Refund needs support follow-up'}
+                      </Badge>
+                    </div>
+                  )}
                 </div>
               </CardContent>
             </Card>

@@ -817,6 +817,156 @@ export const QuoteDeliveryResponse = zod.object({
 
 
 /**
+ * @summary Check whether Razorpay online UPI checkout is enabled
+ */
+export const GetRazorpayConfigResponse = zod.object({
+  "enabled": zod.boolean(),
+  "mode": zod.enum(['test', 'live', 'unconfigured'])
+})
+
+
+/**
+ * @summary Validate checkout draft and create a Razorpay order for UPI payment
+ */
+export const createRazorpayOrderBodyMobileNumberMin = 10;
+export const createRazorpayOrderBodyMobileNumberMax = 16;
+
+export const createRazorpayOrderBodyRecipientNameMin = 2;
+export const createRazorpayOrderBodyRecipientNameMax = 160;
+
+export const createRazorpayOrderBodySubmissionKeyRegExp = new RegExp('^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}$');
+export const createRazorpayOrderBodyCouponCodeMin = 3;
+export const createRazorpayOrderBodyCouponCodeMax = 32;
+
+
+export const createRazorpayOrderBodyCouponCodeRegExp = new RegExp('^[A-Za-z0-9_-]+$');
+export const createRazorpayOrderBodyExpectedTotalMin = 0;
+export const createRazorpayOrderBodyExpectedTotalMultipleOf = 0.01;
+
+
+
+
+export const CreateRazorpayOrderBody = zod.object({
+  "timeslotId": zod.number(),
+  "deliveryDate": zod.coerce.date(),
+  "mobileNumber": zod.string().min(createRazorpayOrderBodyMobileNumberMin).max(createRazorpayOrderBodyMobileNumberMax),
+  "deliveryAddress": zod.string(),
+  "latitude": zod.number(),
+  "longitude": zod.number(),
+  "paymentMethod": zod.enum(['cod', 'online']),
+  "notes": zod.string().optional(),
+  "savedAddressId": zod.number(),
+  "savedAddressVersion": zod.number(),
+  "recipientType": zod.enum(['self', 'other']),
+  "recipientName": zod.string().min(createRazorpayOrderBodyRecipientNameMin).max(createRazorpayOrderBodyRecipientNameMax).optional(),
+  "submissionKey": zod.string().regex(createRazorpayOrderBodySubmissionKeyRegExp),
+  "couponCode": zod.string().min(createRazorpayOrderBodyCouponCodeMin).max(createRazorpayOrderBodyCouponCodeMax).regex(createRazorpayOrderBodyCouponCodeRegExp).optional(),
+  "expectedTotal": zod.number().min(createRazorpayOrderBodyExpectedTotalMin).multipleOf(createRazorpayOrderBodyExpectedTotalMultipleOf).optional(),
+  "items": zod.array(zod.object({
+  "productId": zod.number(),
+  "weightKg": zod.number(),
+  "packOptionId": zod.string(),
+  "quantity": zod.number().min(1)
+}))
+})
+
+export const CreateRazorpayOrderResponse = zod.object({
+  "keyId": zod.string(),
+  "razorpayOrderId": zod.string(),
+  "amountPaise": zod.number(),
+  "currency": zod.string(),
+  "businessName": zod.string(),
+  "customerPrefill": zod.object({
+  "name": zod.string(),
+  "email": zod.string(),
+  "contact": zod.string()
+})
+})
+
+
+/**
+ * @summary Verify Razorpay UPI signature and place the paid order
+ */
+
+
+
+
+
+export const VerifyRazorpayPaymentBody = zod.object({
+  "razorpayOrderId": zod.string().min(1),
+  "razorpayPaymentId": zod.string().min(1),
+  "razorpaySignature": zod.string().min(1)
+})
+
+export const VerifyRazorpayPaymentResponse = zod.object({
+  "id": zod.number(),
+  "customerId": zod.number().nullable(),
+  "customerName": zod.string(),
+  "customerPhone": zod.string(),
+  "orderSource": zod.enum(['customer', 'admin']),
+  "timeslotId": zod.number(),
+  "timeslotLabel": zod.string(),
+  "deliveryDate": zod.coerce.date(),
+  "deliveryAddress": zod.string(),
+  "recipientName": zod.string().nullable(),
+  "latitude": zod.number(),
+  "longitude": zod.number(),
+  "distanceKm": zod.number(),
+  "deliveryCharge": zod.number(),
+  "subtotal": zod.number(),
+  "couponCode": zod.string().nullable(),
+  "couponDiscountType": zod.union([zod.literal('fixed'),zod.literal('percentage'),zod.literal(null)]).nullable(),
+  "couponDiscountValue": zod.number().nullable(),
+  "couponDiscount": zod.number(),
+  "total": zod.number(),
+  "paymentMethod": zod.enum(['cod', 'online']),
+  "paymentStatus": zod.enum(['pending', 'paid']),
+  "status": zod.enum(['pending', 'confirmed', 'assigned', 'out_for_delivery', 'delivered', 'cancelled', 'rejected']),
+  "executiveId": zod.number().nullable(),
+  "executiveName": zod.string().nullable(),
+  "executivePhone": zod.string().nullable(),
+  "cashCollected": zod.boolean(),
+  "deliveryCodeRequested": zod.boolean(),
+  "deliveryCodeVerified": zod.boolean(),
+  "items": zod.array(zod.object({
+  "id": zod.number(),
+  "productId": zod.number(),
+  "productName": zod.string(),
+  "weightKg": zod.number(),
+  "pricePerKg": zod.number(),
+  "packOptionId": zod.string().nullish(),
+  "packLabel": zod.string().nullish(),
+  "unitPrice": zod.number().nullish(),
+  "total": zod.number()
+})),
+  "notes": zod.string().nullish(),
+  "cancellationReason": zod.string().nullish(),
+  "razorpayPaymentId": zod.string().nullish(),
+  "refundStatus": zod.union([zod.literal('initiated'),zod.literal('processed'),zod.literal('failed'),zod.literal(null)]).nullish(),
+  "createdAt": zod.coerce.date(),
+  "completedAt": zod.coerce.date().nullable()
+})
+
+
+/**
+ * @summary Record a cancelled or failed Razorpay checkout attempt
+ */
+
+export const recordRazorpayFailureBodyReasonMax = 500;
+
+
+
+export const RecordRazorpayFailureBody = zod.object({
+  "razorpayOrderId": zod.string().min(1),
+  "reason": zod.string().max(recordRazorpayFailureBodyReasonMax).optional()
+})
+
+export const RecordRazorpayFailureResponse = zod.object({
+  "recorded": zod.boolean()
+})
+
+
+/**
  * @summary List orders (customer sees own, admin sees all)
  */
 export const listOrdersQuerySearchMax = 100;
@@ -873,6 +1023,8 @@ export const ListOrdersResponseItem = zod.object({
 })),
   "notes": zod.string().nullish(),
   "cancellationReason": zod.string().nullish(),
+  "razorpayPaymentId": zod.string().nullish(),
+  "refundStatus": zod.union([zod.literal('initiated'),zod.literal('processed'),zod.literal('failed'),zod.literal(null)]).nullish(),
   "createdAt": zod.coerce.date(),
   "completedAt": zod.coerce.date().nullable()
 })
@@ -967,6 +1119,8 @@ export const CreateOrderResponse = zod.object({
 })),
   "notes": zod.string().nullish(),
   "cancellationReason": zod.string().nullish(),
+  "razorpayPaymentId": zod.string().nullish(),
+  "refundStatus": zod.union([zod.literal('initiated'),zod.literal('processed'),zod.literal('failed'),zod.literal(null)]).nullish(),
   "createdAt": zod.coerce.date(),
   "completedAt": zod.coerce.date().nullable()
 })
@@ -1062,6 +1216,8 @@ export const CreateAdminOrderResponse = zod.object({
 })),
   "notes": zod.string().nullish(),
   "cancellationReason": zod.string().nullish(),
+  "razorpayPaymentId": zod.string().nullish(),
+  "refundStatus": zod.union([zod.literal('initiated'),zod.literal('processed'),zod.literal('failed'),zod.literal(null)]).nullish(),
   "createdAt": zod.coerce.date(),
   "completedAt": zod.coerce.date().nullable()
 })
@@ -1208,6 +1364,8 @@ export const GetOrderResponse = zod.object({
 })),
   "notes": zod.string().nullish(),
   "cancellationReason": zod.string().nullish(),
+  "razorpayPaymentId": zod.string().nullish(),
+  "refundStatus": zod.union([zod.literal('initiated'),zod.literal('processed'),zod.literal('failed'),zod.literal(null)]).nullish(),
   "createdAt": zod.coerce.date(),
   "completedAt": zod.coerce.date().nullable()
 })
@@ -1267,6 +1425,8 @@ export const AssignOrderResponse = zod.object({
 })),
   "notes": zod.string().nullish(),
   "cancellationReason": zod.string().nullish(),
+  "razorpayPaymentId": zod.string().nullish(),
+  "refundStatus": zod.union([zod.literal('initiated'),zod.literal('processed'),zod.literal('failed'),zod.literal(null)]).nullish(),
   "createdAt": zod.coerce.date(),
   "completedAt": zod.coerce.date().nullable()
 })
@@ -1326,6 +1486,8 @@ export const UpdateOrderStatusResponse = zod.object({
 })),
   "notes": zod.string().nullish(),
   "cancellationReason": zod.string().nullish(),
+  "razorpayPaymentId": zod.string().nullish(),
+  "refundStatus": zod.union([zod.literal('initiated'),zod.literal('processed'),zod.literal('failed'),zod.literal(null)]).nullish(),
   "createdAt": zod.coerce.date(),
   "completedAt": zod.coerce.date().nullable()
 })
@@ -1485,6 +1647,8 @@ export const CancelOrderResponse = zod.object({
 })),
   "notes": zod.string().nullish(),
   "cancellationReason": zod.string().nullish(),
+  "razorpayPaymentId": zod.string().nullish(),
+  "refundStatus": zod.union([zod.literal('initiated'),zod.literal('processed'),zod.literal('failed'),zod.literal(null)]).nullish(),
   "createdAt": zod.coerce.date(),
   "completedAt": zod.coerce.date().nullable()
 })
@@ -1574,6 +1738,8 @@ export const VerifyDeliveryOtpResponse = zod.object({
 })),
   "notes": zod.string().nullish(),
   "cancellationReason": zod.string().nullish(),
+  "razorpayPaymentId": zod.string().nullish(),
+  "refundStatus": zod.union([zod.literal('initiated'),zod.literal('processed'),zod.literal('failed'),zod.literal(null)]).nullish(),
   "createdAt": zod.coerce.date(),
   "completedAt": zod.coerce.date().nullable()
 })
@@ -1629,6 +1795,8 @@ export const MarkCashCollectedResponse = zod.object({
 })),
   "notes": zod.string().nullish(),
   "cancellationReason": zod.string().nullish(),
+  "razorpayPaymentId": zod.string().nullish(),
+  "refundStatus": zod.union([zod.literal('initiated'),zod.literal('processed'),zod.literal('failed'),zod.literal(null)]).nullish(),
   "createdAt": zod.coerce.date(),
   "completedAt": zod.coerce.date().nullable()
 })
@@ -1742,6 +1910,8 @@ export const ListDeliveriesForExecutiveResponseItem = zod.object({
 })),
   "notes": zod.string().nullish(),
   "cancellationReason": zod.string().nullish(),
+  "razorpayPaymentId": zod.string().nullish(),
+  "refundStatus": zod.union([zod.literal('initiated'),zod.literal('processed'),zod.literal('failed'),zod.literal(null)]).nullish(),
   "createdAt": zod.coerce.date(),
   "completedAt": zod.coerce.date().nullable()
 })
@@ -1798,6 +1968,8 @@ export const GetMyDeliveriesResponseItem = zod.object({
 })),
   "notes": zod.string().nullish(),
   "cancellationReason": zod.string().nullish(),
+  "razorpayPaymentId": zod.string().nullish(),
+  "refundStatus": zod.union([zod.literal('initiated'),zod.literal('processed'),zod.literal('failed'),zod.literal(null)]).nullish(),
   "createdAt": zod.coerce.date(),
   "completedAt": zod.coerce.date().nullable()
 })
@@ -1862,6 +2034,8 @@ export const GetMyAssignmentOffersResponseItem = zod.object({
 })),
   "notes": zod.string().nullish(),
   "cancellationReason": zod.string().nullish(),
+  "razorpayPaymentId": zod.string().nullish(),
+  "refundStatus": zod.union([zod.literal('initiated'),zod.literal('processed'),zod.literal('failed'),zod.literal(null)]).nullish(),
   "createdAt": zod.coerce.date(),
   "completedAt": zod.coerce.date().nullable()
 })
