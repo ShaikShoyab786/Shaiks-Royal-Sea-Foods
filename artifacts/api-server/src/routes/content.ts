@@ -90,6 +90,37 @@ const DEFAULT_THEME_SETTINGS = {
   }],
 };
 
+const BusinessInfoSchema = z.object({
+  version: z.literal(1),
+  businessName: z.string().trim().min(2).max(120),
+  operationalAddress: z.string().trim().min(10).max(500),
+  supportEmail: z.string().trim().email().max(254),
+  supportPhones: z
+    .array(
+      z
+        .string()
+        .trim()
+        .regex(/^[0-9+\-\s]{10,16}$/, "Enter valid support phone numbers"),
+    )
+    .min(1)
+    .max(5),
+  supportHours: z.string().trim().min(3).max(120),
+  refundTimelineText: z.string().trim().min(3).max(120),
+  damageReportWindowHours: z.number().int().min(1).max(48),
+});
+
+const DEFAULT_BUSINESS_INFO = {
+  version: 1 as const,
+  businessName: "Shaik's Royal Sea Foods",
+  operationalAddress:
+    "Sri Keerthi Function Hall, 80 Feet Road, Kanuru, Vijayawada, Andhra Pradesh – 520007",
+  supportEmail: "support@shaiksroyalseafoods.shop",
+  supportPhones: ["9908998659", "9908352959"],
+  supportHours: "Daily, 7:00 AM – 8:00 PM IST",
+  refundTimelineText: "5–7 business days",
+  damageReportWindowHours: 2,
+};
+
 export function createContentRouter(
   mediaStorage: MediaStorageService = new ObjectStorageService(),
 ) {
@@ -167,6 +198,7 @@ const SEED_DATA: Record<string, unknown> = {
   theme_settings: DEFAULT_THEME_SETTINGS,
   customer_messages: DEFAULT_CUSTOMER_MESSAGE_CATALOG,
   delivery_settings: DEFAULT_DELIVERY_SETTINGS,
+  business_info: DEFAULT_BUSINESS_INFO,
 };
 
 /** Insert seed if key doesn't exist yet. Returns current value. */
@@ -199,6 +231,12 @@ async function getOrSeed(key: string): Promise<unknown> {
     }
     if (key === "delivery_settings") {
       return normalizeDeliverySettings(value);
+    }
+    if (key === "business_info") {
+      const parsedBusinessInfo = BusinessInfoSchema.safeParse(value);
+      return parsedBusinessInfo.success
+        ? parsedBusinessInfo.data
+        : DEFAULT_BUSINESS_INFO;
     }
     return value;
   }
@@ -274,6 +312,18 @@ router.put("/content/:key", requireAuth, requireRole("admin"), async (req, res):
       return;
     }
     value = validated.data;
+  }
+  if (key === "business_info") {
+    const parsedBusinessInfo = BusinessInfoSchema.safeParse(value);
+    if (!parsedBusinessInfo.success) {
+      res.status(400).json({
+        error:
+          parsedBusinessInfo.error.issues[0]?.message ??
+          "Invalid business contact & policy settings",
+      });
+      return;
+    }
+    value = parsedBusinessInfo.data;
   }
 
   try {

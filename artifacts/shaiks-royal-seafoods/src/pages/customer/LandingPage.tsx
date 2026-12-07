@@ -376,19 +376,25 @@ export default function LandingPage() {
           <p className={`text-sm font-medium drop-shadow-sm sm:text-base ${isFooterBackgroundLoaded ? 'text-[#fffaf0]' : 'text-muted-foreground'}`}>
             © {new Date().getFullYear()} Shaik's Royal Sea Foods. All rights reserved.
           </p>
-          <div className="flex items-center gap-2">
-            {['Terms', 'Privacy'].map(label => (
-              <span
-                key={label}
-                tabIndex={0}
-                className={`inline-flex min-h-11 items-center rounded-md px-3 text-sm font-semibold underline underline-offset-4 transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-offset-2 ${
+          <div className="flex flex-wrap items-center justify-center gap-x-2 gap-y-1">
+            {[
+              { href: '/terms', label: 'Terms' },
+              { href: '/privacy', label: 'Privacy' },
+              { href: '/refund-policy', label: 'Refunds' },
+              { href: '/shipping-policy', label: 'Shipping' },
+              { href: '/contact', label: 'Contact' },
+            ].map((item) => (
+              <Link
+                key={item.href}
+                href={item.href}
+                className={`inline-flex min-h-10 items-center rounded-md px-2.5 text-sm font-semibold underline underline-offset-4 transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-offset-2 ${
                   isFooterBackgroundLoaded
                     ? 'text-[#fffaf0] decoration-[#fffaf0]/80 hover:bg-white/10 hover:text-white focus-visible:ring-[#fffaf0] focus-visible:ring-offset-[#061827]'
                     : 'text-muted-foreground decoration-primary/50 hover:bg-muted hover:text-primary focus-visible:ring-primary focus-visible:ring-offset-background'
                 }`}
               >
-                {label}
-              </span>
+                {item.label}
+              </Link>
             ))}
           </div>
         </div>

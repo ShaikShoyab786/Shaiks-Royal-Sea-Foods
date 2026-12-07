@@ -14,6 +14,13 @@ import CheckoutPage from '@/pages/customer/CheckoutPage';
 import OrdersPage from '@/pages/customer/OrdersPage';
 import OrderTrackingPage from '@/pages/customer/OrderTrackingPage';
 import AccountPage from '@/pages/customer/AccountPage';
+import {
+  ContactPage,
+  PrivacyPage,
+  RefundPolicyPage,
+  ShippingPolicyPage,
+  TermsPage,
+} from '@/pages/customer/LegalPages';
 import NotificationsPage from '@/pages/NotificationsPage';
 import { NotificationRuntime } from '@/components/NotificationRuntime';
 import { ThemeRuntime } from '@/components/ThemeRuntime';
@@ -54,6 +61,11 @@ function Router() {
       <Route path="/orders" component={OrdersPage} />
       <Route path="/orders/:id" component={OrderTrackingPage} />
       <Route path="/account" component={AccountPage} />
+      <Route path="/terms" component={TermsPage} />
+      <Route path="/privacy" component={PrivacyPage} />
+      <Route path="/refund-policy" component={RefundPolicyPage} />
+      <Route path="/shipping-policy" component={ShippingPolicyPage} />
+      <Route path="/contact" component={ContactPage} />
       <Route path="/notifications" component={NotificationsPage} />
 
       {/* Admin Routes */}
