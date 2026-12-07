@@ -15,6 +15,7 @@ import {
   useCreateRazorpayOrder,
   useGetRazorpayConfig,
   useQuoteDelivery,
+  useReconcileRazorpayOrder,
   useRecordRazorpayFailure,
   useValidateCoupon,
   useVerifyRazorpayPayment,
@@ -168,6 +169,7 @@ export default function CheckoutPage() {
   const createOrderMutation = useCreateOrder();
   const createRazorpayOrderMutation = useCreateRazorpayOrder();
   const verifyRazorpayPaymentMutation = useVerifyRazorpayPayment();
+  const reconcileRazorpayOrderMutation = useReconcileRazorpayOrder();
   const recordRazorpayFailureMutation = useRecordRazorpayFailure();
   const { data: razorpayConfig } = useGetRazorpayConfig();
   const quoteDeliveryMutation = useQuoteDelivery();
@@ -256,8 +258,42 @@ export default function CheckoutPage() {
   }, [quoteDeliveryMutation.mutate]);
 
   useEffect(() => {
-    if (items.length === 0) setLocation('/cart');
-  }, [items, setLocation]);
+    if (!token) return;
+    const pendingRzpOrderId =
+      typeof window !== 'undefined'
+        ? sessionStorage.getItem('sr_pending_rzp_order')
+        : null;
+    if (!pendingRzpOrderId) return;
+
+    let cancelled = false;
+    setVerifyingUpiPayment(true);
+    void reconcileRazorpayOrderMutation
+      .mutateAsync({ data: { razorpayOrderId: pendingRzpOrderId } })
+      .then((res) => {
+        if (cancelled) return;
+        sessionStorage.removeItem('sr_pending_rzp_order');
+        if (res.paid && res.order) {
+          clearCart();
+          submissionKeyRef.current = null;
+          toast.success(message('order_placed'));
+          setLocation(`/orders/${res.order.id}`);
+        }
+      })
+      .catch(() => {
+        if (!cancelled) sessionStorage.removeItem('sr_pending_rzp_order');
+      })
+      .finally(() => {
+        if (!cancelled) setVerifyingUpiPayment(false);
+      });
+
+    return () => {
+      cancelled = true;
+    };
+  }, [token]);
+
+  useEffect(() => {
+    if (items.length === 0 && !verifyingUpiPayment) setLocation('/cart');
+  }, [items, setLocation, verifyingUpiPayment]);
 
   useEffect(() => {
     if (!addressesQuery.data || form.formState.isDirty) return;
@@ -417,6 +453,11 @@ export default function CheckoutPage() {
       // Close Radix confirmation dialog before opening Razorpay Checkout so its focus trap never blocks UPI inputs.
       setConfirmationOpen(false);
       setPendingOrder(null);
+      try {
+        sessionStorage.setItem('sr_pending_rzp_order', session.razorpayOrderId);
+      } catch {
+        // Ignore storage restriction errors in private browsing.
+      }
 
       try {
         await openRazorpayUpiCheckout({
@@ -436,8 +477,21 @@ export default function CheckoutPage() {
                   razorpaySignature: paymentResponse.razorpay_signature,
                 },
               });
+              try { sessionStorage.removeItem('sr_pending_rzp_order'); } catch {}
               completeSuccessfulOrder(verifiedOrder.id);
             } catch (verifyErr: any) {
+              try {
+                const recovered = await reconcileRazorpayOrderMutation.mutateAsync({
+                  data: { razorpayOrderId: session.razorpayOrderId },
+                });
+                if (recovered.paid && recovered.order) {
+                  try { sessionStorage.removeItem('sr_pending_rzp_order'); } catch {}
+                  completeSuccessfulOrder(recovered.order.id);
+                  return;
+                }
+              } catch {
+                // Fall through to showing error toast.
+              }
               toast.error(
                 verifyErr?.data?.error ||
                   'Payment verification failed. Contact support if any amount was deducted.',
@@ -446,7 +500,23 @@ export default function CheckoutPage() {
               setVerifyingUpiPayment(false);
             }
           },
-          onDismiss: () => {
+          onDismiss: async () => {
+            setVerifyingUpiPayment(true);
+            try {
+              const reconciled = await reconcileRazorpayOrderMutation.mutateAsync({
+                data: { razorpayOrderId: session.razorpayOrderId },
+              });
+              if (reconciled.paid && reconciled.order) {
+                try { sessionStorage.removeItem('sr_pending_rzp_order'); } catch {}
+                completeSuccessfulOrder(reconciled.order.id);
+                return;
+              }
+            } catch {
+              // Fall back to treating as cancelled.
+            } finally {
+              setVerifyingUpiPayment(false);
+            }
+            try { sessionStorage.removeItem('sr_pending_rzp_order'); } catch {}
             submissionKeyRef.current = null;
             recordRazorpayFailureMutation.mutate({
               data: {
@@ -457,7 +527,6 @@ export default function CheckoutPage() {
             toast.info('UPI payment cancelled — no amount was charged.');
           },
           onFailure: (reason) => {
-            submissionKeyRef.current = null;
             recordRazorpayFailureMutation.mutate({
               data: {
                 razorpayOrderId: session.razorpayOrderId,
@@ -468,6 +537,7 @@ export default function CheckoutPage() {
           },
         });
       } catch (loadErr: any) {
+        try { sessionStorage.removeItem('sr_pending_rzp_order'); } catch {}
         submissionKeyRef.current = null;
         toast.error(loadErr?.message || 'Could not open UPI checkout. Please try again.');
       }

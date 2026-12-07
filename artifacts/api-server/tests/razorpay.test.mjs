@@ -3,6 +3,7 @@ import { createHmac } from "node:crypto";
 import { test } from "node:test";
 import {
   createRazorpayOrder,
+  fetchRazorpayOrderPayments,
   RazorpayError,
   refundRazorpayPayment,
   verifyRazorpayPaymentSignature,
@@ -131,4 +132,28 @@ test("refundRazorpayPayment calls Razorpay refunds API cleanly", async (t) => {
   assert.equal(capturedUrl, "https://api.razorpay.com/v1/payments/pay_XYZ789/refund");
   assert.equal(refund.id, "rfnd_123");
   assert.equal(refund.status, "processed");
+});
+
+test("fetchRazorpayOrderPayments queries captured payments for reconciliation", async (t) => {
+  withEnv(t, "RAZORPAY_KEY_ID", "rzp_test_sample_key");
+  withEnv(t, "RAZORPAY_KEY_SECRET", "sample_secret_123");
+
+  let capturedUrl = "";
+  const mockFetch = async (url) => {
+    capturedUrl = url;
+    return new Response(
+      JSON.stringify({
+        items: [
+          { id: "pay_failed_1", status: "failed", amount: 200, method: "upi" },
+          { id: "pay_ok_2", status: "captured", amount: 200, method: "upi" },
+        ],
+      }),
+      { status: 200, headers: { "Content-Type": "application/json" } },
+    );
+  };
+
+  const payments = await fetchRazorpayOrderPayments("order_test123", mockFetch);
+  assert.equal(capturedUrl, "https://api.razorpay.com/v1/orders/order_test123/payments");
+  assert.equal(payments.length, 2);
+  assert.equal(payments.find((p) => p.status === "captured")?.id, "pay_ok_2");
 });

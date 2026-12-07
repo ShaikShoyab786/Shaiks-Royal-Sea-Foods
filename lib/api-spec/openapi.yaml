@@ -725,6 +725,31 @@ paths:
                 required:
                   - recorded
 
+  /payments/razorpay/reconcile:
+    post:
+      operationId: reconcileRazorpayOrder
+      tags: [payments]
+      summary: Check Razorpay API for a captured payment on a checkout session and finalize order if paid
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/RazorpayReconcileInput"
+      responses:
+        "200":
+          description: Reconciliation result
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/RazorpayReconcileResponse"
+        "400":
+          description: Invalid request
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+
   /orders:
     get:
       operationId: listOrders
@@ -3108,3 +3133,25 @@ components:
           maxLength: 500
       required:
         - razorpayOrderId
+
+    RazorpayReconcileInput:
+      type: object
+      properties:
+        razorpayOrderId:
+          type: string
+          minLength: 1
+      required:
+        - razorpayOrderId
+
+    RazorpayReconcileResponse:
+      type: object
+      properties:
+        paid:
+          type: boolean
+        order:
+          nullable: true
+          allOf:
+            - $ref: "#/components/schemas/Order"
+      required:
+        - paid
+        - order

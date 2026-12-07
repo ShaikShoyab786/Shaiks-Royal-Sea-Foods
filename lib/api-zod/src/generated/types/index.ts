@@ -97,6 +97,8 @@ export * from './razorpayConfigMode';
 export * from './razorpayFailInput';
 export * from './razorpayOrderSession';
 export * from './razorpayOrderSessionCustomerPrefill';
+export * from './razorpayReconcileInput';
+export * from './razorpayReconcileResponse';
 export * from './razorpayVerifyInput';
 export * from './recordRazorpayFailure200';
 export * from './savedAddress';

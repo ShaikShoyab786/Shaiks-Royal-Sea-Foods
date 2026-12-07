@@ -967,6 +967,69 @@ export const RecordRazorpayFailureResponse = zod.object({
 
 
 /**
+ * @summary Check Razorpay API for a captured payment on a checkout session and finalize order if paid
+ */
+
+
+
+export const ReconcileRazorpayOrderBody = zod.object({
+  "razorpayOrderId": zod.string().min(1)
+})
+
+export const ReconcileRazorpayOrderResponse = zod.object({
+  "paid": zod.boolean(),
+  "order": zod.object({
+  "id": zod.number(),
+  "customerId": zod.number().nullable(),
+  "customerName": zod.string(),
+  "customerPhone": zod.string(),
+  "orderSource": zod.enum(['customer', 'admin']),
+  "timeslotId": zod.number(),
+  "timeslotLabel": zod.string(),
+  "deliveryDate": zod.coerce.date(),
+  "deliveryAddress": zod.string(),
+  "recipientName": zod.string().nullable(),
+  "latitude": zod.number(),
+  "longitude": zod.number(),
+  "distanceKm": zod.number(),
+  "deliveryCharge": zod.number(),
+  "subtotal": zod.number(),
+  "couponCode": zod.string().nullable(),
+  "couponDiscountType": zod.union([zod.literal('fixed'),zod.literal('percentage'),zod.literal(null)]).nullable(),
+  "couponDiscountValue": zod.number().nullable(),
+  "couponDiscount": zod.number(),
+  "total": zod.number(),
+  "paymentMethod": zod.enum(['cod', 'online']),
+  "paymentStatus": zod.enum(['pending', 'paid']),
+  "status": zod.enum(['pending', 'confirmed', 'assigned', 'out_for_delivery', 'delivered', 'cancelled', 'rejected']),
+  "executiveId": zod.number().nullable(),
+  "executiveName": zod.string().nullable(),
+  "executivePhone": zod.string().nullable(),
+  "cashCollected": zod.boolean(),
+  "deliveryCodeRequested": zod.boolean(),
+  "deliveryCodeVerified": zod.boolean(),
+  "items": zod.array(zod.object({
+  "id": zod.number(),
+  "productId": zod.number(),
+  "productName": zod.string(),
+  "weightKg": zod.number(),
+  "pricePerKg": zod.number(),
+  "packOptionId": zod.string().nullish(),
+  "packLabel": zod.string().nullish(),
+  "unitPrice": zod.number().nullish(),
+  "total": zod.number()
+})),
+  "notes": zod.string().nullish(),
+  "cancellationReason": zod.string().nullish(),
+  "razorpayPaymentId": zod.string().nullish(),
+  "refundStatus": zod.union([zod.literal('initiated'),zod.literal('processed'),zod.literal('failed'),zod.literal(null)]).nullish(),
+  "createdAt": zod.coerce.date(),
+  "completedAt": zod.coerce.date().nullable()
+}).nullable()
+})
+
+
+/**
  * @summary List orders (customer sees own, admin sees all)
  */
 export const listOrdersQuerySearchMax = 100;

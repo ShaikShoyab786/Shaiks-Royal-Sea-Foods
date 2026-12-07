@@ -198,3 +198,61 @@ export async function refundRazorpayPayment(
     amount: Number(data.amount ?? input.amountPaise ?? 0),
   };
 }
+
+export async function fetchRazorpayOrderPayments(
+  razorpayOrderId: string,
+  fetchImpl: FetchLike = fetch,
+): Promise<Array<{ id: string; status: string; amount: number; method?: string }>> {
+  const creds = getRazorpayCredentials();
+  if (!creds) {
+    throw new RazorpayError("Razorpay credentials are not configured.", 503);
+  }
+  if (!razorpayOrderId) {
+    throw new RazorpayError("Missing Razorpay order ID.", 400);
+  }
+
+  let response: Response;
+  try {
+    response = await fetchImpl(
+      `${RAZORPAY_API_BASE}/orders/${encodeURIComponent(razorpayOrderId)}/payments`,
+      {
+        method: "GET",
+        headers: {
+          Authorization: authHeader(creds.keyId, creds.keySecret),
+        },
+        signal: AbortSignal.timeout(15_000),
+      },
+    );
+  } catch {
+    throw new RazorpayError("Could not reach Razorpay to verify payment status.", 502);
+  }
+
+  if (response.status === 401 || response.status === 403) {
+    throw new RazorpayError("Razorpay authentication failed. Check API credentials.", 401);
+  }
+
+  const data = (await response.json().catch(() => null)) as
+    | {
+        items?: Array<{ id?: string; status?: string; amount?: number; method?: string }>;
+        error?: { description?: string };
+      }
+    | null;
+
+  if (!response.ok || !Array.isArray(data?.items)) {
+    throw new RazorpayError(
+      data?.error?.description || `Could not fetch payment status (${response.status}).`,
+      response.status >= 400 && response.status < 500 ? response.status : 502,
+    );
+  }
+
+  return data.items
+    .filter((item): item is { id: string; status: string; amount?: number; method?: string } =>
+      Boolean(item?.id && item?.status),
+    )
+    .map((item) => ({
+      id: item.id,
+      status: item.status,
+      amount: Number(item.amount ?? 0),
+      method: item.method,
+    }));
+}

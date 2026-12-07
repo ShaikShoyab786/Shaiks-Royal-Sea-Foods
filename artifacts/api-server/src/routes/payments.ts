@@ -6,6 +6,8 @@ import {
   CreateRazorpayOrderBody,
   CreateRazorpayOrderResponse,
   GetRazorpayConfigResponse,
+  ReconcileRazorpayOrderBody,
+  ReconcileRazorpayOrderResponse,
   RecordRazorpayFailureBody,
   VerifyRazorpayPaymentBody,
   VerifyRazorpayPaymentResponse,
@@ -15,6 +17,7 @@ import { getRoadDeliveryQuote } from "../lib/routeDistance";
 import { deliverPushNotifications } from "../lib/notifications";
 import {
   createRazorpayOrder,
+  fetchRazorpayOrderPayments,
   getRazorpayCredentials,
   getRazorpayMode,
   isRazorpayConfigured,
@@ -363,6 +366,80 @@ router.post(
       );
 
     res.json({ recorded: true });
+  },
+);
+
+// POST /payments/razorpay/reconcile
+router.post(
+  "/payments/razorpay/reconcile",
+  requireAuth,
+  requireRole("customer"),
+  async (req, res): Promise<void> => {
+    const parsed = ReconcileRazorpayOrderBody.safeParse(req.body);
+    if (!parsed.success) {
+      res.status(400).json({ error: parsed.error.message });
+      return;
+    }
+
+    const { razorpayOrderId } = parsed.data;
+    const [checkout] = await db
+      .select()
+      .from(razorpayCheckoutsTable)
+      .where(eq(razorpayCheckoutsTable.razorpayOrderId, razorpayOrderId))
+      .limit(1);
+
+    if (!checkout) {
+      res.status(404).json({ error: "Payment session not found." });
+      return;
+    }
+    if (checkout.customerId !== req.user!.userId) {
+      res.status(403).json({ error: "Forbidden" });
+      return;
+    }
+
+    if (checkout.orderId) {
+      const existingOrder = await buildOrderResponse(checkout.orderId);
+      res.json(
+        ReconcileRazorpayOrderResponse.parse({
+          paid: Boolean(existingOrder),
+          order: existingOrder ?? null,
+        }),
+      );
+      return;
+    }
+
+    if (!isRazorpayConfigured()) {
+      res.json(ReconcileRazorpayOrderResponse.parse({ paid: false, order: null }));
+      return;
+    }
+
+    try {
+      const payments = await fetchRazorpayOrderPayments(razorpayOrderId);
+      const capturedPayment = payments.find((item) => item.status === "captured");
+      if (!capturedPayment) {
+        res.json(ReconcileRazorpayOrderResponse.parse({ paid: false, order: null }));
+        return;
+      }
+
+      const finalized = await finalizePaidRazorpayCheckout({
+        razorpayOrderId,
+        razorpayPaymentId: capturedPayment.id,
+        expectedCustomerId: req.user!.userId,
+      });
+      if (!finalized.orderId) {
+        res.json(ReconcileRazorpayOrderResponse.parse({ paid: false, order: null }));
+        return;
+      }
+      const order = await buildOrderResponse(finalized.orderId);
+      res.json(
+        ReconcileRazorpayOrderResponse.parse({
+          paid: Boolean(order),
+          order: order ?? null,
+        }),
+      );
+    } catch {
+      res.json(ReconcileRazorpayOrderResponse.parse({ paid: false, order: null }));
+    }
   },
 );
 

@@ -1138,6 +1138,16 @@ export interface RazorpayFailInput {
   reason?: string;
 }
 
+export interface RazorpayReconcileInput {
+  /** @minLength 1 */
+  razorpayOrderId: string;
+}
+
+export interface RazorpayReconcileResponse {
+  paid: boolean;
+  order: Order | null;
+}
+
 export type RecordRazorpayFailure200 = {
   recorded: boolean;
 };

@@ -104,7 +104,7 @@ export async function openRazorpayUpiCheckout(params: {
   onFailure: (reason: string) => void;
 }): Promise<void> {
   const Razorpay = await loadRazorpayCheckout();
-  let handled = false;
+  let paymentCompletedOrDismissed = false;
 
   const instance = new Razorpay({
     key: params.keyId,
@@ -134,29 +134,28 @@ export async function openRazorpayUpiCheckout(params: {
     modal: {
       backdropclose: false,
       ondismiss: () => {
-        if (!handled) {
-          handled = true;
+        if (!paymentCompletedOrDismissed) {
+          paymentCompletedOrDismissed = true;
           params.onDismiss();
         }
       },
     },
     handler: (response) => {
-      if (!handled) {
-        handled = true;
+      if (!paymentCompletedOrDismissed) {
+        paymentCompletedOrDismissed = true;
         params.onSuccess(response);
       }
     },
   });
 
+  // Never lock out future retries inside the open Razorpay modal when payment.failed fires:
+  // customers can cancel/fail inside a UPI app and succeed with GPay/PhonePe right afterward.
   instance.on("payment.failed", (event: any) => {
-    if (!handled) {
-      handled = true;
-      const reason =
-        event?.error?.description ||
-        event?.error?.reason ||
-        "UPI payment failed. Please try again.";
-      params.onFailure(reason);
-    }
+    const reason =
+      event?.error?.description ||
+      event?.error?.reason ||
+      "UPI payment attempt did not succeed. You can retry inside the window.";
+    params.onFailure(reason);
   });
 
   instance.open();
