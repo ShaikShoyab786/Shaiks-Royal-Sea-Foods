@@ -131,7 +131,7 @@ export default function CheckoutPage() {
   const t = usePageContent();
   const { user: authUser, token } = useRequireAuth();
   const [, setLocation] = useLocation();
-  const { items, getTotal, clearCart, syncCatalog } = useCartStore();
+  const { items, getTotal, clearCart, syncCatalog, preferredDeliveryDate } = useCartStore();
   const queryClient = useQueryClient();
   const [distanceKm, setDistanceKm] = useState<number>(0);
   const [deliveryQuote, setDeliveryQuote] = useState<{ distanceKm: number; deliveryCharge: number } | null>(null);
@@ -292,8 +292,21 @@ export default function CheckoutPage() {
     },
   });
 
+  const preferredAppliedRef = useRef(false);
   const selectedDate = form.watch('deliveryDate');
   const recipientType = form.watch('recipientType');
+
+  useEffect(() => {
+    if (preferredAppliedRef.current || !preferredDeliveryDate || !liveStock?.settings.enabled) return;
+    if (preferredDeliveryDate <= today) return;
+    const isEligible =
+      dateOptions.some((opt) => opt.date === preferredDeliveryDate) &&
+      (dateEligibility.get(preferredDeliveryDate)?.eligible ?? true);
+    if (isEligible) {
+      preferredAppliedRef.current = true;
+      form.setValue('deliveryDate', preferredDeliveryDate, { shouldValidate: true });
+    }
+  }, [preferredDeliveryDate, liveStock, today, dateOptions, dateEligibility, form]);
 
   useEffect(() => {
     if (!todayCheck.eligible && selectedDate === today) {

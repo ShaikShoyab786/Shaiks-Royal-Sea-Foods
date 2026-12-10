@@ -23,7 +23,7 @@ export default function CartPage() {
     },
   });
   const { data: customerMessages } = useGetContent<CustomerMessageCatalog>('customer_messages');
-  const { items, updateQuantity, removeItem, getTotal, syncCatalog } = useCartStore();
+  const { items, updateQuantity, removeItem, getTotal, syncCatalog, preferredDeliveryDate, setPreferredDeliveryDate } = useCartStore();
   React.useEffect(() => {
     if (catalog) syncCatalog(catalog);
   }, [catalog, syncCatalog]);
@@ -194,15 +194,28 @@ export default function CartPage() {
                     </div>
                   </div>
 
-                  {anyNeedsAdvance && liveStock?.settings.advanceBookingEnabled && (
+                  {(anyNeedsAdvance || (liveStock?.settings.enabled && preferredDeliveryDate && preferredDeliveryDate > liveStock.todayDate)) && liveStock?.settings.advanceBookingEnabled && (
                     <div className="mt-5 rounded-xl border border-indigo-500/30 bg-indigo-500/10 p-3 text-xs text-indigo-950 dark:text-indigo-100">
                       <p className="flex items-center gap-1.5 font-semibold">
                         <CalendarClock className="h-4 w-4 shrink-0" />
-                        Advance Booking Scheduled
+                        {preferredDeliveryDate && preferredDeliveryDate > liveStock.todayDate
+                          ? `Advance Booking for ${liveStock.advanceDates.find((d) => d.date === preferredDeliveryDate)?.label ?? preferredDeliveryDate}`
+                          : 'Advance Booking Scheduled'}
                       </p>
                       <p className="mt-1 opacity-90">
-                        Your cart includes items sold out for today. At checkout you can choose Tomorrow or up to {liveStock.settings.advanceBookingDays} days ahead.
+                        {anyNeedsAdvance
+                          ? `Your cart includes items sold out for today. At checkout you can choose Tomorrow or up to ${liveStock.settings.advanceBookingDays} days ahead.`
+                          : 'Your selected future delivery date will be pre-selected at checkout.'}
                       </p>
+                      {!anyNeedsAdvance && preferredDeliveryDate && (
+                        <button
+                          type="button"
+                          onClick={() => setPreferredDeliveryDate(null)}
+                          className="mt-1.5 underline font-semibold text-primary"
+                        >
+                          Switch back to Today
+                        </button>
+                      )}
                       {liveStock.advanceCoupons.length > 0 && (
                         <p className="mt-1.5 flex items-center gap-1 font-semibold text-primary">
                           <TicketPercent className="h-3.5 w-3.5 shrink-0" />

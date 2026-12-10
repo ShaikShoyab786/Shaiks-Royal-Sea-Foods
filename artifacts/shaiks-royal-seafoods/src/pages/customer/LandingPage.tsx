@@ -1,25 +1,31 @@
 import { usePageContentState } from '@/lib/pageContent';
 import React, { useRef, useState, useEffect } from 'react';
 import { Navbar } from '@/components/Navbar';
-import { Link } from 'wouter';
+import { Link, useLocation } from 'wouter';
 import { ArrowRight, ShieldCheck, Snowflake, Truck, Droplets, Star, Package, Phone, MessageCircle, Info, CalendarClock, Flame, Sparkles, TicketPercent } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { Badge } from '@/components/ui/badge';
-import { getGetPublicLiveStockQueryKey, useListProducts, useGetContent, useGetPublicLiveStock, type EventCta } from '@workspace/api-client-react';
+import { getGetPublicLiveStockQueryKey, useListProducts, useListTimeslots, useGetContent, useGetPublicLiveStock, type EventCta } from '@workspace/api-client-react';
 import { RoyalStandardSection } from '@/components/RoyalStandardSection';
 import { JourneySection } from '@/components/JourneySection';
 import { useSiteIdentity, type FooterBackgroundSettings } from '@/lib/site-identity';
-import { getPacks } from '@/store/useCartStore';
+import { getPacks, useCartStore } from '@/store/useCartStore';
 import { formatRupees, getPackPricing } from '@/lib/productPricing';
 import { resolveCustomerMessage, type CustomerMessageCatalog } from '@/lib/customerMessages';
 import { formatAdvanceCouponSummary, getPackStockStatus } from '@/lib/liveStockUi';
+import { AdvanceBookingDateModal, HeroLiveStockCard } from '@/components/customer/HeroLiveStockWidget';
+import { toast } from 'sonner';
 
 export default function LandingPage() {
   const { t, isLoading: isPageContentLoading } = usePageContentState();
   const customHeroImage = t('homeHeroImage');
   const heroImageSrc = customHeroImage || (isPageContentLoading ? '' : '/images/hero.jpg');
   const siteIdentity = useSiteIdentity();
+  const [, navigate] = useLocation();
+  const { preferredDeliveryDate, setPreferredDeliveryDate } = useCartStore();
+  const [advanceModalOpen, setAdvanceModalOpen] = useState(false);
   const { data: products } = useListProducts();
+  const { data: timeslots } = useListTimeslots();
   const { data: liveStock } = useGetPublicLiveStock({
     query: {
       queryKey: getGetPublicLiveStockQueryKey(),
@@ -66,13 +72,34 @@ export default function LandingPage() {
           <div className="home-hero-image-overlay absolute inset-0" />
         </div>
 
-        {/* Hero content — tighter vertical padding, content pushed up */}
+        {/* Hero content — balanced 2-column desktop + compact mobile flow */}
         <div className="relative z-10 container mx-auto px-4 sm:px-6 lg:px-8 pt-10 pb-0 lg:pt-14 lg:pb-0">
-          <div className="max-w-xl space-y-5">
-            {/* Brand badge */}
-            <div className="hero-brand-badge inline-flex items-center gap-2 px-3 py-1 rounded-full border backdrop-blur-sm">
-              <Star className="h-3 w-3" />
-              <span className="text-xs font-semibold tracking-widest uppercase">{t('homeBadge')}</span>
+          <div className={`grid grid-cols-1 gap-8 items-center ${liveStock?.settings.enabled ? 'lg:grid-cols-12 lg:gap-10' : ''}`}>
+          <div className={`max-w-xl space-y-5 ${liveStock?.settings.enabled ? 'lg:col-span-7' : ''}`}>
+            {/* Brand badge + Live Catch pill */}
+            <div className="flex flex-wrap items-center gap-2">
+              <div className="hero-brand-badge inline-flex items-center gap-2 px-3 py-1 rounded-full border backdrop-blur-sm">
+                <Star className="h-3 w-3" />
+                <span className="text-xs font-semibold tracking-widest uppercase">{t('homeBadge')}</span>
+              </div>
+              {liveStock?.settings.enabled && (
+                <button
+                  type="button"
+                  onClick={() => {
+                    if (liveStock.settings.advanceBookingEnabled) setAdvanceModalOpen(true);
+                  }}
+                  className="inline-flex items-center gap-1.5 rounded-full border border-emerald-500/40 bg-emerald-500/15 px-3 py-1 text-[11px] font-bold uppercase tracking-wider text-emerald-700 dark:text-emerald-300 backdrop-blur-sm transition hover:bg-emerald-500/25"
+                  data-testid="hero-top-live-pill"
+                >
+                  <span className="relative flex h-2 w-2">
+                    <span className="absolute inline-flex h-full w-full animate-ping rounded-full bg-emerald-500 opacity-75" />
+                    <span className="relative inline-flex h-2 w-2 rounded-full bg-emerald-500" />
+                  </span>
+                  Live Catch · {liveStock.items
+                    .filter((i) => i.trackStock)
+                    .reduce((sum, i) => sum + (i.todayRemaining ?? 0), 0)} Packs Left
+                </button>
+              )}
             </div>
 
             {/* Headline */}
@@ -108,21 +135,77 @@ export default function LandingPage() {
             </div>
 
             {/* CTA buttons */}
-            <div className="flex flex-col sm:flex-row gap-3 pt-1">
+            <div className="flex flex-col sm:flex-row flex-wrap gap-3 pt-1">
               <Link href="/products">
-                <Button size="lg" className="w-full sm:w-auto px-8 rounded-full shadow-[0_0_24px_rgba(212,175,55,0.35)] hover:shadow-[0_0_36px_rgba(212,175,55,0.55)] transition-all duration-300 hover:scale-[1.02] active:scale-[0.98]">
+                <Button size="lg" className="w-full sm:w-auto px-7 rounded-full shadow-[0_0_24px_rgba(212,175,55,0.35)] hover:shadow-[0_0_36px_rgba(212,175,55,0.55)] transition-all duration-300 hover:scale-[1.02] active:scale-[0.98]">
                   Shop Now
                 </Button>
               </Link>
-              <a href="#products">
-                <Button variant="outline" size="lg" className="w-full sm:w-auto px-8 rounded-full border-primary/40 text-primary hover:bg-primary/10 hover:border-primary/60 transition-all duration-200">
-                  Explore Products
-                  <ArrowRight className="ml-2 h-4 w-4" />
+              {liveStock?.settings.enabled && liveStock.settings.advanceBookingEnabled ? (
+                <Button
+                  type="button"
+                  variant="outline"
+                  size="lg"
+                  onClick={() => setAdvanceModalOpen(true)}
+                  className="w-full sm:w-auto px-7 rounded-full border-primary/50 bg-card/60 backdrop-blur-sm text-primary hover:bg-primary hover:text-primary-foreground transition-all duration-200 gap-2"
+                  data-testid="button-hero-advance-book"
+                >
+                  <CalendarClock className="h-4 w-4" />
+                  Advance Book ({liveStock.settings.advanceBookingDays}d)
                 </Button>
-              </a>
+              ) : (
+                <a href="#products">
+                  <Button variant="outline" size="lg" className="w-full sm:w-auto px-8 rounded-full border-primary/40 text-primary hover:bg-primary/10 hover:border-primary/60 transition-all duration-200">
+                    Explore Products
+                    <ArrowRight className="ml-2 h-4 w-4" />
+                  </Button>
+                </a>
+              )}
+              {liveStock?.settings.enabled && liveStock.settings.advanceBookingEnabled && (
+                <a href="#products" className="sm:hidden lg:inline-flex">
+                  <Button variant="ghost" size="lg" className="w-full sm:w-auto px-5 rounded-full text-primary hover:bg-primary/10 gap-1.5">
+                    Explore Catch
+                    <ArrowRight className="h-4 w-4" />
+                  </Button>
+                </a>
+              )}
             </div>
           </div>
+
+          {liveStock?.settings.enabled && (
+            <div className="lg:col-span-5">
+              <HeroLiveStockCard
+                liveStock={liveStock}
+                products={products ?? []}
+                timeslots={timeslots ?? []}
+                preferredDate={preferredDeliveryDate}
+                onOpenAdvanceDialog={setAdvanceModalOpen}
+              />
+            </div>
+          )}
+          </div>
         </div>
+
+        {liveStock && (
+          <AdvanceBookingDateModal
+            open={advanceModalOpen}
+            onOpenChange={setAdvanceModalOpen}
+            liveStock={liveStock}
+            preferredDate={preferredDeliveryDate}
+            onSelectAdvanceDate={(date, label) => {
+              const isToday = date <= liveStock.todayDate;
+              setPreferredDeliveryDate(isToday ? null : date);
+              toast.success(
+                isToday
+                  ? 'Switched to Today delivery'
+                  : `Advance Booking set for ${label} — choose your seafood!`,
+              );
+              if (!isToday) {
+                navigate('/products');
+              }
+            }}
+          />
+        )}
 
         {/* Bottom trust bar */}
         <div className="relative z-10 mt-10 border-t border-border/30 bg-card/80 backdrop-blur-sm">

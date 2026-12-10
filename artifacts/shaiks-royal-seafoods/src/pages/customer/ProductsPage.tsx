@@ -27,7 +27,7 @@ export default function ProductsPage() {
     },
   });
   const { data: customerMessages } = useGetContent<CustomerMessageCatalog>('customer_messages');
-  const { items, addItem, removeItem, updateQuantity, syncCatalog } = useCartStore();
+  const { items, addItem, removeItem, updateQuantity, syncCatalog, preferredDeliveryDate, setPreferredDeliveryDate } = useCartStore();
 
   const { data: productsHero } = useGetContent<ProductsHero>('products_hero');
   const [heroIn, setHeroIn] = useState(false);
@@ -162,6 +162,31 @@ export default function ProductsPage() {
 
       {/* ── Products grid ── */}
       <div className="container mx-auto px-4 py-10">
+        {liveStock?.settings.enabled && preferredDeliveryDate && preferredDeliveryDate > liveStock.todayDate && (() => {
+          const matchedDay = liveStock.advanceDates.find((d) => d.date === preferredDeliveryDate);
+          return (
+            <div
+              className="mb-6 flex flex-col gap-2 rounded-2xl border border-indigo-500/35 bg-indigo-500/10 p-3.5 text-xs sm:flex-row sm:items-center sm:justify-between sm:text-sm"
+              data-testid="products-advance-date-banner"
+            >
+              <div className="flex items-center gap-2 font-semibold text-indigo-950 dark:text-indigo-100">
+                <CalendarClock className="h-4 w-4 shrink-0 text-indigo-600 dark:text-indigo-300" />
+                <span>
+                  Advance Booking Selected: <span className="font-bold">{matchedDay?.label ?? preferredDeliveryDate}</span>
+                </span>
+              </div>
+              <Button
+                type="button"
+                variant="outline"
+                size="sm"
+                onClick={() => setPreferredDeliveryDate(null)}
+                className="self-start sm:self-auto border-indigo-500/30 text-xs"
+              >
+                Switch to Today
+              </Button>
+            </div>
+          );
+        })()}
         <div className="mb-7">
           <h2 className="font-serif text-2xl font-bold">{t('productsSectionTitle')}</h2>
           <p className="mt-1 text-sm text-muted-foreground">{t('productsSectionSubtitle')}</p>

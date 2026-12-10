@@ -42,8 +42,19 @@ function load(): CartItem[] {
 }
 const persist = (items: CartItem[]) => localStorage.setItem('cart_items', JSON.stringify(items));
 
+function loadPreferredDate(): string | null {
+  try {
+    const val = localStorage.getItem('preferred_delivery_date');
+    return val && /^\d{4}-\d{2}-\d{2}$/.test(val) ? val : null;
+  } catch {
+    return null;
+  }
+}
+
 interface CartState {
   items: CartItem[];
+  preferredDeliveryDate: string | null;
+  setPreferredDeliveryDate: (date: string | null) => void;
   addItem: (product: Product, pack: PackOption, quantity?: number) => void;
   removeItem: (productId: number, packId: string) => void;
   updateQuantity: (productId: number, packId: string, quantity: number) => void;
@@ -54,6 +65,16 @@ interface CartState {
 
 export const useCartStore = create<CartState>((set, get) => ({
   items: load(),
+  preferredDeliveryDate: loadPreferredDate(),
+  setPreferredDeliveryDate: (date) => {
+    try {
+      if (date) localStorage.setItem('preferred_delivery_date', date);
+      else localStorage.removeItem('preferred_delivery_date');
+    } catch {
+      // Ignore storage errors
+    }
+    set({ preferredDeliveryDate: date });
+  },
   addItem: (product, pack, quantity = 1) =>
     set((s) => {
       const k = lineKey(product.id, pack.id);
@@ -88,6 +109,10 @@ export const useCartStore = create<CartState>((set, get) => ({
       persist(items);
       return { items };
     }),
-  clearCart: () => { localStorage.removeItem('cart_items'); set({ items: [] }); },
+  clearCart: () => {
+    localStorage.removeItem('cart_items');
+    localStorage.removeItem('preferred_delivery_date');
+    set({ items: [], preferredDeliveryDate: null });
+  },
   getTotal: () => get().items.reduce((totalCents, item) => totalCents + Math.round(item.pack.price * 100) * item.quantity, 0) / 100,
 }));
