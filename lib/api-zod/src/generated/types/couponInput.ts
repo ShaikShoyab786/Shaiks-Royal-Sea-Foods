@@ -6,6 +6,7 @@
  * OpenAPI spec version: 0.1.0
  */
 import type { CouponInputDiscountType } from './couponInputDiscountType';
+import type { CouponInputOrderDateScope } from './couponInputOrderDateScope';
 
 export interface CouponInput {
   /**
@@ -38,5 +39,6 @@ export interface CouponInput {
      * @nullable
      */
   maxRedemptionsPerCustomer?: number | null;
+  orderDateScope?: CouponInputOrderDateScope;
   isActive?: boolean;
 }

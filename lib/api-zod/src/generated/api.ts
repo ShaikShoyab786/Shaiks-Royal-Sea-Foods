@@ -311,6 +311,7 @@ export const listProductsResponsePackOptionsItemOfferPriceMultipleOf = 0.01;
 
 
 
+
 export const ListProductsResponseItem = zod.object({
   "id": zod.number(),
   "name": zod.string(),
@@ -328,7 +329,10 @@ export const ListProductsResponseItem = zod.object({
   "price": zod.number().min(listProductsResponsePackOptionsItemPriceMin).multipleOf(listProductsResponsePackOptionsItemPriceMultipleOf).describe('Current customer selling price, maintained by the server as regular price or active offer price.'),
   "regularPrice": zod.number().min(listProductsResponsePackOptionsItemRegularPriceMin).multipleOf(listProductsResponsePackOptionsItemRegularPriceMultipleOf).optional(),
   "offerPrice": zod.number().min(listProductsResponsePackOptionsItemOfferPriceMin).multipleOf(listProductsResponsePackOptionsItemOfferPriceMultipleOf).optional(),
-  "discountEnabled": zod.boolean().optional()
+  "discountEnabled": zod.boolean().optional(),
+  "trackStock": zod.boolean().optional(),
+  "advanceBookingEnabled": zod.boolean().optional(),
+  "advanceMaxPerDay": zod.number().min(1).nullish()
 })),
   "inStock": zod.boolean(),
   "category": zod.string(),
@@ -357,6 +361,7 @@ export const createProductBodyPackOptionsItemOfferPriceMultipleOf = 0.01;
 
 
 
+
 export const CreateProductBody = zod.object({
   "name": zod.string(),
   "description": zod.string(),
@@ -373,7 +378,10 @@ export const CreateProductBody = zod.object({
   "price": zod.number().min(createProductBodyPackOptionsItemPriceMin).multipleOf(createProductBodyPackOptionsItemPriceMultipleOf).describe('Current customer selling price, maintained by the server as regular price or active offer price.'),
   "regularPrice": zod.number().min(createProductBodyPackOptionsItemRegularPriceMin).multipleOf(createProductBodyPackOptionsItemRegularPriceMultipleOf).optional(),
   "offerPrice": zod.number().min(createProductBodyPackOptionsItemOfferPriceMin).multipleOf(createProductBodyPackOptionsItemOfferPriceMultipleOf).optional(),
-  "discountEnabled": zod.boolean().optional()
+  "discountEnabled": zod.boolean().optional(),
+  "trackStock": zod.boolean().optional(),
+  "advanceBookingEnabled": zod.boolean().optional(),
+  "advanceMaxPerDay": zod.number().min(1).nullish()
 })).min(1),
   "inStock": zod.boolean().optional(),
   "category": zod.string()
@@ -395,6 +403,7 @@ export const createProductResponsePackOptionsItemOfferPriceMultipleOf = 0.01;
 
 
 
+
 export const CreateProductResponse = zod.object({
   "id": zod.number(),
   "name": zod.string(),
@@ -412,7 +421,10 @@ export const CreateProductResponse = zod.object({
   "price": zod.number().min(createProductResponsePackOptionsItemPriceMin).multipleOf(createProductResponsePackOptionsItemPriceMultipleOf).describe('Current customer selling price, maintained by the server as regular price or active offer price.'),
   "regularPrice": zod.number().min(createProductResponsePackOptionsItemRegularPriceMin).multipleOf(createProductResponsePackOptionsItemRegularPriceMultipleOf).optional(),
   "offerPrice": zod.number().min(createProductResponsePackOptionsItemOfferPriceMin).multipleOf(createProductResponsePackOptionsItemOfferPriceMultipleOf).optional(),
-  "discountEnabled": zod.boolean().optional()
+  "discountEnabled": zod.boolean().optional(),
+  "trackStock": zod.boolean().optional(),
+  "advanceBookingEnabled": zod.boolean().optional(),
+  "advanceMaxPerDay": zod.number().min(1).nullish()
 })),
   "inStock": zod.boolean(),
   "category": zod.string(),
@@ -443,6 +455,7 @@ export const getProductResponsePackOptionsItemOfferPriceMultipleOf = 0.01;
 
 
 
+
 export const GetProductResponse = zod.object({
   "id": zod.number(),
   "name": zod.string(),
@@ -460,7 +473,10 @@ export const GetProductResponse = zod.object({
   "price": zod.number().min(getProductResponsePackOptionsItemPriceMin).multipleOf(getProductResponsePackOptionsItemPriceMultipleOf).describe('Current customer selling price, maintained by the server as regular price or active offer price.'),
   "regularPrice": zod.number().min(getProductResponsePackOptionsItemRegularPriceMin).multipleOf(getProductResponsePackOptionsItemRegularPriceMultipleOf).optional(),
   "offerPrice": zod.number().min(getProductResponsePackOptionsItemOfferPriceMin).multipleOf(getProductResponsePackOptionsItemOfferPriceMultipleOf).optional(),
-  "discountEnabled": zod.boolean().optional()
+  "discountEnabled": zod.boolean().optional(),
+  "trackStock": zod.boolean().optional(),
+  "advanceBookingEnabled": zod.boolean().optional(),
+  "advanceMaxPerDay": zod.number().min(1).nullish()
 })),
   "inStock": zod.boolean(),
   "category": zod.string(),
@@ -486,6 +502,7 @@ export const updateProductBodyPackOptionsItemOfferPriceMin = 0;
 export const updateProductBodyPackOptionsItemOfferPriceMultipleOf = 0.01;
 
 
+
 export const updateProductBodyAdditionalImageUrlsMax = 10;
 
 export const updateProductBodyHighlightsMax = 20;
@@ -505,7 +522,10 @@ export const UpdateProductBody = zod.object({
   "price": zod.number().min(updateProductBodyPackOptionsItemPriceMin).multipleOf(updateProductBodyPackOptionsItemPriceMultipleOf).describe('Current customer selling price, maintained by the server as regular price or active offer price.'),
   "regularPrice": zod.number().min(updateProductBodyPackOptionsItemRegularPriceMin).multipleOf(updateProductBodyPackOptionsItemRegularPriceMultipleOf).optional(),
   "offerPrice": zod.number().min(updateProductBodyPackOptionsItemOfferPriceMin).multipleOf(updateProductBodyPackOptionsItemOfferPriceMultipleOf).optional(),
-  "discountEnabled": zod.boolean().optional()
+  "discountEnabled": zod.boolean().optional(),
+  "trackStock": zod.boolean().optional(),
+  "advanceBookingEnabled": zod.boolean().optional(),
+  "advanceMaxPerDay": zod.number().min(1).nullish()
 })).min(1).optional(),
   "inStock": zod.boolean().optional(),
   "category": zod.string().optional(),
@@ -530,6 +550,7 @@ export const updateProductResponsePackOptionsItemOfferPriceMultipleOf = 0.01;
 
 
 
+
 export const UpdateProductResponse = zod.object({
   "id": zod.number(),
   "name": zod.string(),
@@ -547,7 +568,10 @@ export const UpdateProductResponse = zod.object({
   "price": zod.number().min(updateProductResponsePackOptionsItemPriceMin).multipleOf(updateProductResponsePackOptionsItemPriceMultipleOf).describe('Current customer selling price, maintained by the server as regular price or active offer price.'),
   "regularPrice": zod.number().min(updateProductResponsePackOptionsItemRegularPriceMin).multipleOf(updateProductResponsePackOptionsItemRegularPriceMultipleOf).optional(),
   "offerPrice": zod.number().min(updateProductResponsePackOptionsItemOfferPriceMin).multipleOf(updateProductResponsePackOptionsItemOfferPriceMultipleOf).optional(),
-  "discountEnabled": zod.boolean().optional()
+  "discountEnabled": zod.boolean().optional(),
+  "trackStock": zod.boolean().optional(),
+  "advanceBookingEnabled": zod.boolean().optional(),
+  "advanceMaxPerDay": zod.number().min(1).nullish()
 })),
   "inStock": zod.boolean(),
   "category": zod.string(),
@@ -617,6 +641,7 @@ export const ListCouponsResponseItem = zod.object({
   "expiresAt": zod.coerce.date().nullable(),
   "maxRedemptions": zod.number().nullable(),
   "maxRedemptionsPerCustomer": zod.number().nullable(),
+  "orderDateScope": zod.enum(['all', 'advance_only']).optional(),
   "isActive": zod.boolean(),
   "archivedAt": zod.coerce.date().nullable(),
   "status": zod.enum(['active', 'inactive', 'expired', 'not_yet_active', 'archived']),
@@ -645,6 +670,7 @@ export const createCouponBodyMaximumDiscountAmountMultipleOf = 0.01;
 
 
 
+export const createCouponBodyOrderDateScopeDefault = `all`;
 export const createCouponBodyIsActiveDefault = false;
 
 export const CreateCouponBody = zod.object({
@@ -657,6 +683,7 @@ export const CreateCouponBody = zod.object({
   "expiresAt": zod.coerce.date().nullish(),
   "maxRedemptions": zod.number().min(1).nullish(),
   "maxRedemptionsPerCustomer": zod.number().min(1).nullish(),
+  "orderDateScope": zod.enum(['all', 'advance_only']).default(createCouponBodyOrderDateScopeDefault),
   "isActive": zod.boolean().default(createCouponBodyIsActiveDefault)
 })
 
@@ -671,6 +698,7 @@ export const CreateCouponResponse = zod.object({
   "expiresAt": zod.coerce.date().nullable(),
   "maxRedemptions": zod.number().nullable(),
   "maxRedemptionsPerCustomer": zod.number().nullable(),
+  "orderDateScope": zod.enum(['all', 'advance_only']).optional(),
   "isActive": zod.boolean(),
   "archivedAt": zod.coerce.date().nullable(),
   "status": zod.enum(['active', 'inactive', 'expired', 'not_yet_active', 'archived']),
@@ -690,6 +718,7 @@ export const validateCouponBodyCodeMax = 64;
 
 export const ValidateCouponBody = zod.object({
   "code": zod.string().min(1).max(validateCouponBodyCodeMax),
+  "deliveryDate": zod.coerce.date().nullish(),
   "items": zod.array(zod.object({
   "productId": zod.number(),
   "weightKg": zod.number(),
@@ -700,7 +729,7 @@ export const ValidateCouponBody = zod.object({
 
 export const ValidateCouponResponse = zod.object({
   "valid": zod.boolean(),
-  "reason": zod.union([zod.literal('invalid'),zod.literal('unavailable'),zod.literal('expired'),zod.literal('not_yet_active'),zod.literal('minimum_subtotal'),zod.literal('usage_limit'),zod.literal('customer_limit'),zod.literal(null)]).nullable(),
+  "reason": zod.union([zod.literal('invalid'),zod.literal('unavailable'),zod.literal('expired'),zod.literal('not_yet_active'),zod.literal('minimum_subtotal'),zod.literal('usage_limit'),zod.literal('customer_limit'),zod.literal('advance_only'),zod.literal(null)]).nullable(),
   "message": zod.string(),
   "couponCode": zod.string().nullable(),
   "discountType": zod.union([zod.literal('fixed'),zod.literal('percentage'),zod.literal(null)]).nullable(),
@@ -746,6 +775,7 @@ export const UpdateCouponBody = zod.object({
   "expiresAt": zod.coerce.date().nullish(),
   "maxRedemptions": zod.number().min(1).nullish(),
   "maxRedemptionsPerCustomer": zod.number().min(1).nullish(),
+  "orderDateScope": zod.enum(['all', 'advance_only']).optional(),
   "isActive": zod.boolean().optional()
 })
 
@@ -760,6 +790,7 @@ export const UpdateCouponResponse = zod.object({
   "expiresAt": zod.coerce.date().nullable(),
   "maxRedemptions": zod.number().nullable(),
   "maxRedemptionsPerCustomer": zod.number().nullable(),
+  "orderDateScope": zod.enum(['all', 'advance_only']).optional(),
   "isActive": zod.boolean(),
   "archivedAt": zod.coerce.date().nullable(),
   "status": zod.enum(['active', 'inactive', 'expired', 'not_yet_active', 'archived']),
@@ -786,6 +817,7 @@ export const ArchiveCouponResponse = zod.object({
   "expiresAt": zod.coerce.date().nullable(),
   "maxRedemptions": zod.number().nullable(),
   "maxRedemptionsPerCustomer": zod.number().nullable(),
+  "orderDateScope": zod.enum(['all', 'advance_only']).optional(),
   "isActive": zod.boolean(),
   "archivedAt": zod.coerce.date().nullable(),
   "status": zod.enum(['active', 'inactive', 'expired', 'not_yet_active', 'archived']),
@@ -2328,5 +2360,156 @@ export const GetUploadedAssetParams = zod.object({
 })
 
 export const GetUploadedAssetResponse = zod.unknown()
+
+
+/**
+ * @summary Get live product pack availability, today/7-day advance dates, and advance booking coupons
+ */
+export const getPublicLiveStockResponseSettingsAdvanceBookingDaysMax = 7;
+
+export const getPublicLiveStockResponseSettingsLowStockThresholdMax = 50;
+
+
+
+export const GetPublicLiveStockResponse = zod.object({
+  "settings": zod.object({
+  "version": zod.literal(1),
+  "enabled": zod.boolean(),
+  "advanceBookingEnabled": zod.boolean(),
+  "advanceBookingDays": zod.number().min(1).max(getPublicLiveStockResponseSettingsAdvanceBookingDaysMax),
+  "lowStockThreshold": zod.number().min(1).max(getPublicLiveStockResponseSettingsLowStockThresholdMax),
+  "showAdvanceBookedCount": zod.boolean()
+}),
+  "todayDate": zod.string(),
+  "advanceDates": zod.array(zod.object({
+  "date": zod.string(),
+  "label": zod.string(),
+  "shortLabel": zod.string()
+})),
+  "advanceCoupons": zod.array(zod.object({
+  "code": zod.string(),
+  "discountType": zod.enum(['fixed', 'percentage']),
+  "discountValue": zod.number(),
+  "minimumSubtotal": zod.number(),
+  "maximumDiscountAmount": zod.number().nullable()
+})),
+  "items": zod.array(zod.object({
+  "productId": zod.number(),
+  "packOptionId": zod.string(),
+  "trackStock": zod.boolean(),
+  "todayTotalStock": zod.number().nullable(),
+  "todayBooked": zod.number(),
+  "todayRemaining": zod.number().nullable(),
+  "advanceBookingEnabled": zod.boolean(),
+  "advanceMaxPerDay": zod.number().nullable(),
+  "futureByDate": zod.record(zod.string(), zod.object({
+  "totalStock": zod.number().nullable(),
+  "advanceCap": zod.number().nullable(),
+  "booked": zod.number(),
+  "remaining": zod.number().nullable()
+}))
+}))
+})
+
+
+/**
+ * @summary Update global live stock tracking & advance booking settings (Admin)
+ */
+export const updateLiveStockSettingsBodyAdvanceBookingDaysMax = 7;
+
+export const updateLiveStockSettingsBodyLowStockThresholdMax = 50;
+
+
+
+export const UpdateLiveStockSettingsBody = zod.object({
+  "version": zod.literal(1),
+  "enabled": zod.boolean(),
+  "advanceBookingEnabled": zod.boolean(),
+  "advanceBookingDays": zod.number().min(1).max(updateLiveStockSettingsBodyAdvanceBookingDaysMax),
+  "lowStockThreshold": zod.number().min(1).max(updateLiveStockSettingsBodyLowStockThresholdMax),
+  "showAdvanceBookedCount": zod.boolean()
+})
+
+export const updateLiveStockSettingsResponseAdvanceBookingDaysMax = 7;
+
+export const updateLiveStockSettingsResponseLowStockThresholdMax = 50;
+
+
+
+export const UpdateLiveStockSettingsResponse = zod.object({
+  "version": zod.literal(1),
+  "enabled": zod.boolean(),
+  "advanceBookingEnabled": zod.boolean(),
+  "advanceBookingDays": zod.number().min(1).max(updateLiveStockSettingsResponseAdvanceBookingDaysMax),
+  "lowStockThreshold": zod.number().min(1).max(updateLiveStockSettingsResponseLowStockThresholdMax),
+  "showAdvanceBookedCount": zod.boolean()
+})
+
+
+/**
+ * @summary Update pack stock quota, date allocation, or advance booking settings (Admin)
+ */
+export const updateLiveStockEntryBodyTotalStockMin = 0;
+
+
+
+
+
+export const UpdateLiveStockEntryBody = zod.object({
+  "productId": zod.number(),
+  "packOptionId": zod.string(),
+  "stockDate": zod.coerce.date().nullish(),
+  "totalStock": zod.number().min(updateLiveStockEntryBodyTotalStockMin).nullish(),
+  "advanceCap": zod.number().min(1).nullish(),
+  "trackStock": zod.boolean().optional(),
+  "advanceBookingEnabled": zod.boolean().optional(),
+  "advanceMaxPerDay": zod.number().min(1).nullish()
+})
+
+export const updateLiveStockEntryResponseSettingsAdvanceBookingDaysMax = 7;
+
+export const updateLiveStockEntryResponseSettingsLowStockThresholdMax = 50;
+
+
+
+export const UpdateLiveStockEntryResponse = zod.object({
+  "settings": zod.object({
+  "version": zod.literal(1),
+  "enabled": zod.boolean(),
+  "advanceBookingEnabled": zod.boolean(),
+  "advanceBookingDays": zod.number().min(1).max(updateLiveStockEntryResponseSettingsAdvanceBookingDaysMax),
+  "lowStockThreshold": zod.number().min(1).max(updateLiveStockEntryResponseSettingsLowStockThresholdMax),
+  "showAdvanceBookedCount": zod.boolean()
+}),
+  "todayDate": zod.string(),
+  "advanceDates": zod.array(zod.object({
+  "date": zod.string(),
+  "label": zod.string(),
+  "shortLabel": zod.string()
+})),
+  "advanceCoupons": zod.array(zod.object({
+  "code": zod.string(),
+  "discountType": zod.enum(['fixed', 'percentage']),
+  "discountValue": zod.number(),
+  "minimumSubtotal": zod.number(),
+  "maximumDiscountAmount": zod.number().nullable()
+})),
+  "items": zod.array(zod.object({
+  "productId": zod.number(),
+  "packOptionId": zod.string(),
+  "trackStock": zod.boolean(),
+  "todayTotalStock": zod.number().nullable(),
+  "todayBooked": zod.number(),
+  "todayRemaining": zod.number().nullable(),
+  "advanceBookingEnabled": zod.boolean(),
+  "advanceMaxPerDay": zod.number().nullable(),
+  "futureByDate": zod.record(zod.string(), zod.object({
+  "totalStock": zod.number().nullable(),
+  "advanceCap": zod.number().nullable(),
+  "booked": zod.number(),
+  "remaining": zod.number().nullable()
+}))
+}))
+})
 
 

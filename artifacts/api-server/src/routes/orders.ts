@@ -731,6 +731,7 @@ router.post(
             pricePerKg: (pack.regularPrice ?? pack.price) / (pack.weightGrams / 1000),
             packOptionId: pack.id,
             packLabel: item.quantity > 1 ? `${pack.label} × ${item.quantity}` : pack.label,
+            quantity: item.quantity,
             unitPrice: pack.price,
             total,
           });

@@ -36,6 +36,9 @@ function serializePackOptions(options: ProductPackOption[] | null | undefined): 
       regularPrice,
       offerPrice,
       discountEnabled,
+      trackStock: option.trackStock ?? false,
+      advanceBookingEnabled: option.advanceBookingEnabled ?? true,
+      advanceMaxPerDay: option.advanceMaxPerDay ?? null,
       price: discountEnabled ? offerPrice : regularPrice,
     };
   });
@@ -66,6 +69,12 @@ function validateAndNormalizePackOptions(options: ProductPackOption[]): ProductP
       regularPrice: normalizedRegularPrice,
       offerPrice: normalizedOfferPrice,
       discountEnabled,
+      trackStock: Boolean(option.trackStock),
+      advanceBookingEnabled: option.advanceBookingEnabled ?? true,
+      advanceMaxPerDay:
+        option.advanceMaxPerDay !== undefined && option.advanceMaxPerDay !== null
+          ? Math.max(1, Math.trunc(option.advanceMaxPerDay))
+          : null,
       price: discountEnabled ? normalizedOfferPrice : normalizedRegularPrice,
     };
   });

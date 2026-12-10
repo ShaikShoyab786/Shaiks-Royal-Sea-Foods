@@ -13,3 +13,4 @@ export * from "./siteContent";
 export * from "./manualSales";
 export * from "./savedAddresses";
 export * from "./payments";
+export * from "./stock";

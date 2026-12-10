@@ -49,6 +49,9 @@ import type {
   HealthStatus,
   ListManualSalesParams,
   ListOrdersParams,
+  LiveStockEntryInput,
+  LiveStockSettings,
+  LiveStockSnapshot,
   ManualSale,
   ManualSaleInput,
   MarkAllNotificationsReadResult,
@@ -4990,4 +4993,223 @@ export function useGetUploadedAsset<TData = Awaited<ReturnType<typeof getUploade
 
 
 
+
+export const getGetPublicLiveStockUrl = () => {
+
+
+
+
+  return `/api/live-stock`
+}
+
+/**
+ * @summary Get live product pack availability, today/7-day advance dates, and advance booking coupons
+ */
+export const getPublicLiveStock = async ( options?: RequestInit): Promise<LiveStockSnapshot> => {
+
+  return customFetch<LiveStockSnapshot>(getGetPublicLiveStockUrl(),
+  {
+    ...options,
+    method: 'GET'
+
+
+  }
+);}
+
+
+
+
+
+export const getGetPublicLiveStockQueryKey = () => {
+    return [
+    `/api/live-stock`
+    ] as const;
+    }
+
+
+export const getGetPublicLiveStockQueryOptions = <TData = Awaited<ReturnType<typeof getPublicLiveStock>>, TError = ErrorType<unknown>>( options?: { query?:UseQueryOptions<Awaited<ReturnType<typeof getPublicLiveStock>>, TError, TData>, request?: SecondParameter<typeof customFetch>}
+) => {
+
+const {query: queryOptions, request: requestOptions} = options ?? {};
+
+  const queryKey =  queryOptions?.queryKey ?? getGetPublicLiveStockQueryKey();
+
+
+
+    const queryFn: QueryFunction<Awaited<ReturnType<typeof getPublicLiveStock>>> = ({ signal }) => getPublicLiveStock({ signal, ...requestOptions });
+
+
+
+
+
+   return  { queryKey, queryFn, ...queryOptions} as UseQueryOptions<Awaited<ReturnType<typeof getPublicLiveStock>>, TError, TData> & { queryKey: QueryKey }
+}
+
+export type GetPublicLiveStockQueryResult = NonNullable<Awaited<ReturnType<typeof getPublicLiveStock>>>
+export type GetPublicLiveStockQueryError = ErrorType<unknown>
+
+
+/**
+ * @summary Get live product pack availability, today/7-day advance dates, and advance booking coupons
+ */
+
+export function useGetPublicLiveStock<TData = Awaited<ReturnType<typeof getPublicLiveStock>>, TError = ErrorType<unknown>>(
+  options?: { query?:UseQueryOptions<Awaited<ReturnType<typeof getPublicLiveStock>>, TError, TData>, request?: SecondParameter<typeof customFetch>}
+
+ ):  UseQueryResult<TData, TError> & { queryKey: QueryKey } {
+
+  const queryOptions = getGetPublicLiveStockQueryOptions(options)
+
+  const query = useQuery(queryOptions) as  UseQueryResult<TData, TError> & { queryKey: QueryKey };
+
+  return withQueryKey(query, queryOptions.queryKey);
+}
+
+
+
+
+
+
+
+export const getUpdateLiveStockSettingsUrl = () => {
+
+
+
+
+  return `/api/admin/live-stock/settings`
+}
+
+/**
+ * @summary Update global live stock tracking & advance booking settings (Admin)
+ */
+export const updateLiveStockSettings = async (liveStockSettings: LiveStockSettings, options?: RequestInit): Promise<LiveStockSettings> => {
+
+  return customFetch<LiveStockSettings>(getUpdateLiveStockSettingsUrl(),
+  {
+    ...options,
+    method: 'PUT',
+    headers: { 'Content-Type': 'application/json', ...options?.headers },
+    body: JSON.stringify(liveStockSettings)
+  }
+);}
+
+
+
+
+
+export const getUpdateLiveStockSettingsMutationOptions = <TError = ErrorType<ErrorResponse>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof updateLiveStockSettings>>, TError,{data: BodyType<LiveStockSettings>}, TContext>, request?: SecondParameter<typeof customFetch>}
+): UseMutationOptions<Awaited<ReturnType<typeof updateLiveStockSettings>>, TError,{data: BodyType<LiveStockSettings>}, TContext> => {
+
+const mutationKey = ['updateLiveStockSettings'];
+const {mutation: mutationOptions, request: requestOptions} = options ?
+      options.mutation && 'mutationKey' in options.mutation && options.mutation.mutationKey ?
+      options
+      : {...options, mutation: {...options.mutation, mutationKey}}
+      : {mutation: { mutationKey, }, request: undefined};
+
+
+
+
+      const mutationFn: MutationFunction<Awaited<ReturnType<typeof updateLiveStockSettings>>, {data: BodyType<LiveStockSettings>}> = (props) => {
+          const {data} = props ?? {};
+
+          return  updateLiveStockSettings(data,requestOptions)
+        }
+
+
+
+
+
+
+  return  { mutationFn, ...mutationOptions }}
+
+    export type UpdateLiveStockSettingsMutationResult = NonNullable<Awaited<ReturnType<typeof updateLiveStockSettings>>>
+    export type UpdateLiveStockSettingsMutationBody = BodyType<LiveStockSettings>
+    export type UpdateLiveStockSettingsMutationError = ErrorType<ErrorResponse>
+
+    /**
+ * @summary Update global live stock tracking & advance booking settings (Admin)
+ */
+export const useUpdateLiveStockSettings = <TError = ErrorType<ErrorResponse>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof updateLiveStockSettings>>, TError,{data: BodyType<LiveStockSettings>}, TContext>, request?: SecondParameter<typeof customFetch>}
+ ): UseMutationResult<
+        Awaited<ReturnType<typeof updateLiveStockSettings>>,
+        TError,
+        {data: BodyType<LiveStockSettings>},
+        TContext
+      > => {
+      return useMutation(getUpdateLiveStockSettingsMutationOptions(options));
+    }
+
+export const getUpdateLiveStockEntryUrl = () => {
+
+
+
+
+  return `/api/admin/live-stock/entry`
+}
+
+/**
+ * @summary Update pack stock quota, date allocation, or advance booking settings (Admin)
+ */
+export const updateLiveStockEntry = async (liveStockEntryInput: LiveStockEntryInput, options?: RequestInit): Promise<LiveStockSnapshot> => {
+
+  return customFetch<LiveStockSnapshot>(getUpdateLiveStockEntryUrl(),
+  {
+    ...options,
+    method: 'PUT',
+    headers: { 'Content-Type': 'application/json', ...options?.headers },
+    body: JSON.stringify(liveStockEntryInput)
+  }
+);}
+
+
+
+
+
+export const getUpdateLiveStockEntryMutationOptions = <TError = ErrorType<ErrorResponse>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof updateLiveStockEntry>>, TError,{data: BodyType<LiveStockEntryInput>}, TContext>, request?: SecondParameter<typeof customFetch>}
+): UseMutationOptions<Awaited<ReturnType<typeof updateLiveStockEntry>>, TError,{data: BodyType<LiveStockEntryInput>}, TContext> => {
+
+const mutationKey = ['updateLiveStockEntry'];
+const {mutation: mutationOptions, request: requestOptions} = options ?
+      options.mutation && 'mutationKey' in options.mutation && options.mutation.mutationKey ?
+      options
+      : {...options, mutation: {...options.mutation, mutationKey}}
+      : {mutation: { mutationKey, }, request: undefined};
+
+
+
+
+      const mutationFn: MutationFunction<Awaited<ReturnType<typeof updateLiveStockEntry>>, {data: BodyType<LiveStockEntryInput>}> = (props) => {
+          const {data} = props ?? {};
+
+          return  updateLiveStockEntry(data,requestOptions)
+        }
+
+
+
+
+
+
+  return  { mutationFn, ...mutationOptions }}
+
+    export type UpdateLiveStockEntryMutationResult = NonNullable<Awaited<ReturnType<typeof updateLiveStockEntry>>>
+    export type UpdateLiveStockEntryMutationBody = BodyType<LiveStockEntryInput>
+    export type UpdateLiveStockEntryMutationError = ErrorType<ErrorResponse>
+
+    /**
+ * @summary Update pack stock quota, date allocation, or advance booking settings (Admin)
+ */
+export const useUpdateLiveStockEntry = <TError = ErrorType<ErrorResponse>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof updateLiveStockEntry>>, TError,{data: BodyType<LiveStockEntryInput>}, TContext>, request?: SecondParameter<typeof customFetch>}
+ ): UseMutationResult<
+        Awaited<ReturnType<typeof updateLiveStockEntry>>,
+        TError,
+        {data: BodyType<LiveStockEntryInput>},
+        TContext
+      > => {
+      return useMutation(getUpdateLiveStockEntryMutationOptions(options));
+    }
 

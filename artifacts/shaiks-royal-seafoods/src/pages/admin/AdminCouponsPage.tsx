@@ -51,6 +51,7 @@ type CouponForm = {
   expiresAt: string;
   maxRedemptions: string;
   maxRedemptionsPerCustomer: string;
+  orderDateScope: 'all' | 'advance_only';
   isActive: boolean;
 };
 
@@ -64,6 +65,7 @@ const blankForm: CouponForm = {
   expiresAt: '',
   maxRedemptions: '',
   maxRedemptionsPerCustomer: '',
+  orderDateScope: 'all',
   isActive: false,
 };
 
@@ -170,6 +172,7 @@ export default function AdminCouponsPage() {
       expiresAt: toLocalDateTime(coupon.expiresAt),
       maxRedemptions: coupon.maxRedemptions == null ? '' : String(coupon.maxRedemptions),
       maxRedemptionsPerCustomer: coupon.maxRedemptionsPerCustomer == null ? '' : String(coupon.maxRedemptionsPerCustomer),
+      orderDateScope: coupon.orderDateScope === 'advance_only' ? 'advance_only' : 'all',
       isActive: coupon.isActive,
     });
     setFormError('');
@@ -211,6 +214,7 @@ export default function AdminCouponsPage() {
       expiresAt: dateToIso(form.expiresAt),
       maxRedemptions: maxUses,
       maxRedemptionsPerCustomer: maxPerCustomer,
+      orderDateScope: form.orderDateScope,
       isActive: form.isActive,
     };
     const handlers = {
@@ -348,7 +352,14 @@ export default function AdminCouponsPage() {
                     {visibleCoupons.map(coupon => (
                       <tr key={coupon.id} className={`transition-colors hover:bg-secondary/[0.035] ${coupon.archivedAt ? 'opacity-65' : ''}`} data-testid={`row-coupon-${coupon.id}`}>
                         <td className="px-5 py-4">
-                          <div className="font-mono text-sm font-bold tracking-wide text-primary" data-testid={`text-coupon-code-${coupon.id}`}>{coupon.code}</div>
+                          <div className="flex flex-wrap items-center gap-2">
+                            <span className="font-mono text-sm font-bold tracking-wide text-primary" data-testid={`text-coupon-code-${coupon.id}`}>{coupon.code}</span>
+                            {coupon.orderDateScope === 'advance_only' && (
+                              <span className="rounded-full border border-amber-500/30 bg-amber-500/10 px-2 py-0.5 text-[10px] font-semibold uppercase tracking-wide text-amber-800 dark:text-amber-200">
+                                Advance Only
+                              </span>
+                            )}
+                          </div>
                           <div className="mt-1 text-xs text-muted-foreground">Min. order {formatRupees(coupon.minimumSubtotal)}</div>
                         </td>
                         <td className="px-4 py-4 text-sm font-medium text-primary">{couponDescription(coupon)}</td>
@@ -377,7 +388,14 @@ export default function AdminCouponsPage() {
                   <article key={coupon.id} className={`space-y-3 p-4 ${coupon.archivedAt ? 'opacity-65' : ''}`} data-testid={`card-coupon-${coupon.id}`}>
                     <div className="flex items-start justify-between gap-3">
                       <div className="min-w-0">
-                        <p className="truncate font-mono text-base font-bold tracking-wide text-primary">{coupon.code}</p>
+                        <div className="flex flex-wrap items-center gap-1.5">
+                          <p className="truncate font-mono text-base font-bold tracking-wide text-primary">{coupon.code}</p>
+                          {coupon.orderDateScope === 'advance_only' && (
+                            <span className="rounded-full border border-amber-500/30 bg-amber-500/10 px-2 py-0.5 text-[10px] font-semibold uppercase tracking-wide text-amber-800 dark:text-amber-200">
+                              Advance Only
+                            </span>
+                          )}
+                        </div>
                         <p className="mt-1 text-sm font-medium text-foreground">{couponDescription(coupon)}</p>
                       </div>
                       <CouponStatus status={coupon.status} />
@@ -454,6 +472,22 @@ export default function AdminCouponsPage() {
                 <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
                   <div><label htmlFor="coupon-max-redemptions" className="mb-1.5 block text-sm font-medium">Total redemptions</label><Input id="coupon-max-redemptions" data-testid="input-coupon-max-redemptions" type="number" min="1" step="1" value={form.maxRedemptions} onChange={event => setField('maxRedemptions', event.target.value)} placeholder="Unlimited" /></div>
                   <div><label htmlFor="coupon-per-customer" className="mb-1.5 block text-sm font-medium">Per customer</label><Input id="coupon-per-customer" data-testid="input-coupon-per-customer" type="number" min="1" step="1" value={form.maxRedemptionsPerCustomer} onChange={event => setField('maxRedemptionsPerCustomer', event.target.value)} placeholder="Unlimited" /></div>
+                </div>
+                <div>
+                  <label htmlFor="coupon-order-scope" className="mb-1.5 block text-sm font-medium">Eligible delivery dates</label>
+                  <select
+                    id="coupon-order-scope"
+                    data-testid="select-coupon-scope"
+                    value={form.orderDateScope}
+                    onChange={event => setField('orderDateScope', event.target.value as CouponForm['orderDateScope'])}
+                    className="h-10 w-full rounded-md border border-input bg-card px-3 text-sm"
+                  >
+                    <option value="all">All delivery dates (Today & Advance Booking)</option>
+                    <option value="advance_only">Advance Bookings Only (Tomorrow to +7 days)</option>
+                  </select>
+                  <p className="mt-1.5 text-xs text-muted-foreground">
+                    Advance-only coupons are promoted automatically on the Home page &amp; Checkout when customers book for tomorrow or future days.
+                  </p>
                 </div>
                 <div className="flex items-center justify-between rounded-xl border border-border/70 bg-card px-4 py-3">
                   <div><p className="text-sm font-semibold text-primary">Make offer live</p><p className="mt-0.5 text-xs text-muted-foreground">{editing ? 'Customers can redeem this code while it is active.' : 'New coupons default to paused.'}</p></div>

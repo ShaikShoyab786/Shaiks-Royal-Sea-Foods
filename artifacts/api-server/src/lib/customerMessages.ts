@@ -49,6 +49,7 @@ export async function getCouponCustomerMessage(
     usage_limit: "coupon_usage_limit",
     customer_limit: "coupon_customer_limit",
     not_applicable: "coupon_not_applicable",
+    advance_only: "coupon_advance_only",
   };
   const minimum = values.minimum ?? 0;
   const subtotal = values.subtotal ?? 0;

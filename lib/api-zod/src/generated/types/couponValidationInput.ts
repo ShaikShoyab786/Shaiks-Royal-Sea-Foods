@@ -13,6 +13,8 @@ export interface CouponValidationInput {
      * @maxLength 64
      */
   code: string;
+  /** @nullable */
+  deliveryDate?: Date | null;
   /** @minItems 1 */
   items: OrderItemInput[];
 }

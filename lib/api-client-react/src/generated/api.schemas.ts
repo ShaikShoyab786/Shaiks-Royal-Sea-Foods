@@ -212,6 +212,13 @@ export interface PackOption {
   /** @minimum 0 */
   offerPrice?: number;
   discountEnabled?: boolean;
+  trackStock?: boolean;
+  advanceBookingEnabled?: boolean;
+  /**
+     * @minimum 1
+     * @nullable
+     */
+  advanceMaxPerDay?: number | null;
 }
 
 export interface Product {
@@ -494,6 +501,14 @@ export const CouponDiscountType = {
   percentage: 'percentage',
 } as const;
 
+export type CouponOrderDateScope = typeof CouponOrderDateScope[keyof typeof CouponOrderDateScope];
+
+
+export const CouponOrderDateScope = {
+  all: 'all',
+  advance_only: 'advance_only',
+} as const;
+
 export type CouponStatus = typeof CouponStatus[keyof typeof CouponStatus];
 
 
@@ -521,6 +536,7 @@ export interface Coupon {
   maxRedemptions: number | null;
   /** @nullable */
   maxRedemptionsPerCustomer: number | null;
+  orderDateScope?: CouponOrderDateScope;
   isActive: boolean;
   /** @nullable */
   archivedAt: string | null;
@@ -535,6 +551,14 @@ export type CouponInputDiscountType = typeof CouponInputDiscountType[keyof typeo
 export const CouponInputDiscountType = {
   fixed: 'fixed',
   percentage: 'percentage',
+} as const;
+
+export type CouponInputOrderDateScope = typeof CouponInputOrderDateScope[keyof typeof CouponInputOrderDateScope];
+
+
+export const CouponInputOrderDateScope = {
+  all: 'all',
+  advance_only: 'advance_only',
 } as const;
 
 export interface CouponInput {
@@ -568,6 +592,7 @@ export interface CouponInput {
      * @nullable
      */
   maxRedemptionsPerCustomer?: number | null;
+  orderDateScope?: CouponInputOrderDateScope;
   isActive?: boolean;
 }
 
@@ -577,6 +602,14 @@ export type CouponUpdateDiscountType = typeof CouponUpdateDiscountType[keyof typ
 export const CouponUpdateDiscountType = {
   fixed: 'fixed',
   percentage: 'percentage',
+} as const;
+
+export type CouponUpdateOrderDateScope = typeof CouponUpdateOrderDateScope[keyof typeof CouponUpdateOrderDateScope];
+
+
+export const CouponUpdateOrderDateScope = {
+  all: 'all',
+  advance_only: 'advance_only',
 } as const;
 
 export interface CouponUpdate {
@@ -610,6 +643,7 @@ export interface CouponUpdate {
      * @nullable
      */
   maxRedemptionsPerCustomer?: number | null;
+  orderDateScope?: CouponUpdateOrderDateScope;
   isActive?: boolean;
 }
 
@@ -619,6 +653,8 @@ export interface CouponValidationInput {
      * @maxLength 64
      */
   code: string;
+  /** @nullable */
+  deliveryDate?: string | null;
   /** @minItems 1 */
   items: OrderItemInput[];
 }
@@ -637,6 +673,7 @@ export const CouponValidationReason = {
   minimum_subtotal: 'minimum_subtotal',
   usage_limit: 'usage_limit',
   customer_limit: 'customer_limit',
+  advance_only: 'advance_only',
 } as const;
 
 /**
@@ -1146,6 +1183,112 @@ export interface RazorpayReconcileInput {
 export interface RazorpayReconcileResponse {
   paid: boolean;
   order: Order | null;
+}
+
+export type LiveStockSettingsVersion = typeof LiveStockSettingsVersion[keyof typeof LiveStockSettingsVersion];
+
+
+export const LiveStockSettingsVersion = {
+  NUMBER_1: 1,
+} as const;
+
+export interface LiveStockSettings {
+  version: LiveStockSettingsVersion;
+  enabled: boolean;
+  advanceBookingEnabled: boolean;
+  /**
+     * @minimum 1
+     * @maximum 7
+     */
+  advanceBookingDays: number;
+  /**
+     * @minimum 1
+     * @maximum 50
+     */
+  lowStockThreshold: number;
+  showAdvanceBookedCount: boolean;
+}
+
+export interface LiveStockDateLabel {
+  date: string;
+  label: string;
+  shortLabel: string;
+}
+
+export type LiveStockAdvanceCouponDiscountType = typeof LiveStockAdvanceCouponDiscountType[keyof typeof LiveStockAdvanceCouponDiscountType];
+
+
+export const LiveStockAdvanceCouponDiscountType = {
+  fixed: 'fixed',
+  percentage: 'percentage',
+} as const;
+
+export interface LiveStockAdvanceCoupon {
+  code: string;
+  discountType: LiveStockAdvanceCouponDiscountType;
+  discountValue: number;
+  minimumSubtotal: number;
+  /** @nullable */
+  maximumDiscountAmount: number | null;
+}
+
+export interface LiveStockDateAvailability {
+  /** @nullable */
+  totalStock: number | null;
+  /** @nullable */
+  advanceCap: number | null;
+  booked: number;
+  /** @nullable */
+  remaining: number | null;
+}
+
+export type LiveStockPackItemFutureByDate = {[key: string]: LiveStockDateAvailability};
+
+export interface LiveStockPackItem {
+  productId: number;
+  packOptionId: string;
+  trackStock: boolean;
+  /** @nullable */
+  todayTotalStock: number | null;
+  todayBooked: number;
+  /** @nullable */
+  todayRemaining: number | null;
+  advanceBookingEnabled: boolean;
+  /** @nullable */
+  advanceMaxPerDay: number | null;
+  futureByDate: LiveStockPackItemFutureByDate;
+}
+
+export interface LiveStockSnapshot {
+  settings: LiveStockSettings;
+  todayDate: string;
+  advanceDates: LiveStockDateLabel[];
+  advanceCoupons: LiveStockAdvanceCoupon[];
+  items: LiveStockPackItem[];
+}
+
+export interface LiveStockEntryInput {
+  productId: number;
+  packOptionId: string;
+  /** @nullable */
+  stockDate?: string | null;
+  /**
+     * @minimum 0
+     * @nullable
+     */
+  totalStock?: number | null;
+  /**
+     * @minimum 1
+     * @nullable
+     */
+  advanceCap?: number | null;
+  trackStock?: boolean;
+  advanceBookingEnabled?: boolean;
+  /**
+     * @minimum 1
+     * @nullable
+     */
+  advanceMaxPerDay?: number | null;
 }
 
 export type RecordRazorpayFailure200 = {

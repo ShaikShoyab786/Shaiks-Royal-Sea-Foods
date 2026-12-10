@@ -30,6 +30,7 @@ import { AlertDialog, AlertDialogAction, AlertDialogCancel, AlertDialogContent, 
 import { Plus, Edit2, Trash2, X, Package, IndianRupee, Upload, ImageIcon, Loader2, ArrowUp, ArrowDown } from 'lucide-react';
 import { useAuthStore } from '@/store/useAuthStore';
 import { formatRupees, getPackPricing, roundCurrency } from '@/lib/productPricing';
+import { LiveStockControlPanel } from '@/components/admin/LiveStockControlPanel';
 
 const productSchema = z.object({
   name: z.string().min(1, 'Name is required'),
@@ -62,6 +63,9 @@ export default function AdminProductsPage() {
     regularPrice: price,
     offerPrice: price,
     discountEnabled: false,
+    trackStock: false,
+    advanceBookingEnabled: true,
+    advanceMaxPerDay: null,
   });
   const [packs, setPacks] = useState<PackOption[]>([newPack('1 kg', 1000, 0)]);
   const patchPack = (id: string, patch: Partial<PackOption>) => setPacks(ps => ps.map(p => p.id === id ? { ...p, ...patch } : p));
@@ -109,6 +113,9 @@ export default function AdminProductsPage() {
           regularPrice: p.regularPrice ?? p.price,
           offerPrice: p.offerPrice ?? p.price,
           discountEnabled: p.discountEnabled ?? false,
+          trackStock: p.trackStock ?? false,
+          advanceBookingEnabled: p.advanceBookingEnabled ?? true,
+          advanceMaxPerDay: p.advanceMaxPerDay ?? null,
         }))
       : [newPack('1 kg', 1000, product.pricePerKg)]);
     setIsDialogOpen(true);
@@ -183,6 +190,9 @@ export default function AdminProductsPage() {
         regularPrice,
         offerPrice,
         discountEnabled,
+        trackStock: p.trackStock ?? false,
+        advanceBookingEnabled: p.advanceBookingEnabled ?? true,
+        advanceMaxPerDay: p.advanceMaxPerDay ? Math.max(1, Math.trunc(Number(p.advanceMaxPerDay))) : null,
         price: discountEnabled ? offerPrice : regularPrice,
       };
     });
@@ -447,6 +457,39 @@ export default function AdminProductsPage() {
                           aria-label={`Enable discount for ${p.label || `pack ${idx + 1}`}`}
                         />
                       </div>
+                      <div className="grid grid-cols-1 gap-2 border-t border-border/50 pt-3 sm:grid-cols-3 sm:items-center">
+                        <label className="flex items-center justify-between gap-2 text-xs">
+                          <span className="font-medium">Track live stock</span>
+                          <Switch
+                            checked={p.trackStock ?? false}
+                            onCheckedChange={(checked) => patchPack(p.id, { trackStock: checked })}
+                          />
+                        </label>
+                        <label className="flex items-center justify-between gap-2 text-xs">
+                          <span className="font-medium">Advance booking</span>
+                          <Switch
+                            checked={p.advanceBookingEnabled ?? true}
+                            disabled={!(p.trackStock ?? false)}
+                            onCheckedChange={(checked) => patchPack(p.id, { advanceBookingEnabled: checked })}
+                          />
+                        </label>
+                        <div className="space-y-1">
+                          <Input
+                            type="number"
+                            min={1}
+                            step={1}
+                            disabled={!(p.trackStock ?? false) || !(p.advanceBookingEnabled ?? true)}
+                            value={p.advanceMaxPerDay ?? ''}
+                            placeholder="Adv cap / day (∞)"
+                            onChange={(e) =>
+                              patchPack(p.id, {
+                                advanceMaxPerDay: e.target.value.trim() ? Number(e.target.value) : null,
+                              })
+                            }
+                            className="h-8 text-xs"
+                          />
+                        </div>
+                      </div>
                       {(() => {
                         const pricing = getPackPricing(p);
                         return pricing.discountEnabled ? (
@@ -495,6 +538,9 @@ export default function AdminProductsPage() {
             </Form>
           </DialogContent>
         </Dialog>
+
+        {/* Live Stock & 7-Day Advance Booking Controls */}
+        <LiveStockControlPanel products={products ?? []} />
 
         {/* Product grid */}
         <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 gap-6 overflow-y-auto pb-8">

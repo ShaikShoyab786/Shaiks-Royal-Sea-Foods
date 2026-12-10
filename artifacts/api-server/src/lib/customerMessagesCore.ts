@@ -5,6 +5,7 @@ export const CUSTOMER_MESSAGE_CATEGORIES = [
   "Checkout validation",
   "Delivery",
   "Coupons",
+  "Live Stock & Scarcity",
 ] as const;
 
 export const DEFAULT_CUSTOMER_MESSAGE_CATALOG = {
@@ -41,6 +42,13 @@ export const DEFAULT_CUSTOMER_MESSAGE_CATALOG = {
     { id: "coupon_not_active", category: "Coupons", label: "Coupon not active yet", content: "This coupon is not active yet.", active: true },
     { id: "coupon_customer_limit", category: "Coupons", label: "Customer coupon limit reached", content: "You have already used this coupon the maximum number of times.", active: true },
     { id: "coupon_not_applicable", category: "Coupons", label: "Coupon not applicable", content: "This coupon does not apply to the selected products.", active: true },
+    { id: "coupon_advance_only", category: "Coupons", label: "Advance booking coupon restriction", content: "This special coupon is valid only for Advance Bookings (Tomorrow or later).", active: true },
+    { id: "stock_available", category: "Live Stock & Scarcity", label: "Live stock counter (normal)", content: "{{remaining}} more left — hurry up, catch your seafood!", active: true },
+    { id: "stock_low", category: "Live Stock & Scarcity", label: "Live stock counter (low stock)", content: "Only {{remaining}} left — hurry up!", active: true },
+    { id: "stock_with_advance", category: "Live Stock & Scarcity", label: "Live stock with advance orders included", content: "{{remaining}} left today ({{booked}} already advance booked!) — catch your seafood!", active: true },
+    { id: "stock_sold_out_advance", category: "Live Stock & Scarcity", label: "Sold out today · advance booking open", content: "Today's catch sold out — open for Advance Booking!", active: true },
+    { id: "stock_sold_out_closed", category: "Live Stock & Scarcity", label: "Sold out · booking closed", content: "Sold out right now — check back soon.", active: true },
+    { id: "advance_booking_banner", category: "Live Stock & Scarcity", label: "Advance booking banner", content: "Advance Booking open up to {{days}} days ahead! Use code {{code}} for special savings.", active: true },
   ],
 };
 

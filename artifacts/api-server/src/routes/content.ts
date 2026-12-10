@@ -20,6 +20,11 @@ import {
 } from "@workspace/delivery";
 import { invalidateDeliverySettingsCache } from "../lib/deliverySettings";
 import { invalidateRouteQuoteCache } from "../lib/routeDistance";
+import {
+  DEFAULT_LIVE_STOCK_SETTINGS,
+  LiveStockSettingsSchema,
+  normalizeLiveStockSettings,
+} from "../lib/liveStock";
 
 const ThemeColorsSchema = z.object({
   primary: z.string().regex(/^#[0-9a-fA-F]{6}$/),
@@ -199,6 +204,7 @@ const SEED_DATA: Record<string, unknown> = {
   customer_messages: DEFAULT_CUSTOMER_MESSAGE_CATALOG,
   delivery_settings: DEFAULT_DELIVERY_SETTINGS,
   business_info: DEFAULT_BUSINESS_INFO,
+  live_stock_settings: DEFAULT_LIVE_STOCK_SETTINGS,
 };
 
 /** Insert seed if key doesn't exist yet. Returns current value. */
@@ -237,6 +243,9 @@ async function getOrSeed(key: string): Promise<unknown> {
       return parsedBusinessInfo.success
         ? parsedBusinessInfo.data
         : DEFAULT_BUSINESS_INFO;
+    }
+    if (key === "live_stock_settings") {
+      return normalizeLiveStockSettings(value);
     }
     return value;
   }
@@ -324,6 +333,16 @@ router.put("/content/:key", requireAuth, requireRole("admin"), async (req, res):
       return;
     }
     value = parsedBusinessInfo.data;
+  }
+  if (key === "live_stock_settings") {
+    const parsedLiveStock = LiveStockSettingsSchema.safeParse(value);
+    if (!parsedLiveStock.success) {
+      res.status(400).json({
+        error: parsedLiveStock.error.issues[0]?.message ?? "Invalid live stock settings",
+      });
+      return;
+    }
+    value = parsedLiveStock.data;
   }
 
   try {

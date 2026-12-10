@@ -21,4 +21,11 @@ export interface PackOption {
   /** @minimum 0 */
   offerPrice?: number;
   discountEnabled?: boolean;
+  trackStock?: boolean;
+  advanceBookingEnabled?: boolean;
+  /**
+     * @minimum 1
+     * @nullable
+     */
+  advanceMaxPerDay?: number | null;
 }

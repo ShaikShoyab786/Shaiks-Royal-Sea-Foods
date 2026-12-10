@@ -11,6 +11,9 @@ export type ProductPackOption = {
   regularPrice?: number;
   offerPrice?: number;
   discountEnabled?: boolean;
+  trackStock?: boolean;
+  advanceBookingEnabled?: boolean;
+  advanceMaxPerDay?: number | null;
 };
 
 export const productsTable = pgTable("products", {

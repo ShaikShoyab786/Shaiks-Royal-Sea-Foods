@@ -10,6 +10,7 @@ import { zodResolver } from '@hookform/resolvers/zod';
 import { z } from 'zod';
 import {
   getGetMeQueryKey,
+  getGetPublicLiveStockQueryKey,
   getListSavedAddressesQueryKey,
   useCreateOrder,
   useCreateRazorpayOrder,
@@ -24,6 +25,7 @@ import {
   useListProducts,
   useListTimeslots,
   useSetPrimarySavedAddress,
+  useGetPublicLiveStock,
   type SavedAddress,
   type CouponValidation,
   type OrderPricingReview,
@@ -56,6 +58,8 @@ import {
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog';
 import { formatRupees } from '@/lib/productPricing';
 import { resolveCustomerMessage, type CustomerMessageCatalog } from '@/lib/customerMessages';
+import { findPackSnapshot, formatAdvanceCouponSummary } from '@/lib/liveStockUi';
+import { CalendarClock, Sparkles } from 'lucide-react';
 
 function createCheckoutSchema(message: (id: string) => string) {
 return z.object({
@@ -151,6 +155,12 @@ export default function CheckoutPage() {
 
   const { data: timeslots, isLoading: loadingTimeslots } = useListTimeslots();
   const { data: catalog } = useListProducts();
+  const { data: liveStock } = useGetPublicLiveStock({
+    query: {
+      queryKey: getGetPublicLiveStockQueryKey(),
+      refetchInterval: 10_000,
+    },
+  });
   useEffect(() => {
     if (catalog) syncCatalog(catalog);
   }, [catalog, syncCatalog]);
@@ -202,8 +212,68 @@ export default function CheckoutPage() {
   const displayedDeliveryCharge = pricingReview?.deliveryCharge ?? deliveryCharge;
   const total = pricingReview?.total ?? Math.max(0, displayedSubtotal - couponDiscount) + (routeQuoteReady ? displayedDeliveryCharge : 0);
 
-  const today = format(new Date(), 'yyyy-MM-dd');
-  const tomorrow = format(addDays(new Date(), 1), 'yyyy-MM-dd');
+  const today = liveStock?.todayDate ?? format(new Date(), 'yyyy-MM-dd');
+  const tomorrow = liveStock?.advanceDates[0]?.date ?? format(addDays(new Date(), 1), 'yyyy-MM-dd');
+
+  const dateOptions = useMemo(() => {
+    if (liveStock?.settings.enabled && liveStock.settings.advanceBookingEnabled) {
+      return [
+        { date: liveStock.todayDate, label: `Today (${format(new Date(`${liveStock.todayDate}T00:00:00`), 'MMM dd')})`, isAdvance: false },
+        ...liveStock.advanceDates.map((d) => ({ date: d.date, label: d.label, isAdvance: true })),
+      ];
+    }
+    return [
+      { date: today, label: `Today (${format(new Date(), 'MMM dd')})`, isAdvance: false },
+      { date: tomorrow, label: `Tomorrow (${format(addDays(new Date(), 1), 'MMM dd')})`, isAdvance: true },
+    ];
+  }, [liveStock, today, tomorrow]);
+
+  const dateEligibility = useMemo(() => {
+    const qtyByPackKey = new Map<string, { qty: number; label: string }>();
+    for (const item of items) {
+      const k = `${item.product.id}:${item.pack.id}`;
+      const existing = qtyByPackKey.get(k);
+      qtyByPackKey.set(k, {
+        qty: (existing?.qty ?? 0) + item.quantity,
+        label: `${item.product.name} (${item.pack.label})`,
+      });
+    }
+
+    const byDate = new Map<string, { eligible: boolean; reasons: string[] }>();
+    for (const opt of dateOptions) {
+      const reasons: string[] = [];
+      if (liveStock?.settings.enabled) {
+        for (const [k, reqItem] of qtyByPackKey.entries()) {
+          const [pidStr, packId] = k.split(':');
+          const snap = findPackSnapshot(liveStock, Number(pidStr), packId);
+          if (!snap || !snap.trackStock) continue;
+          if (!opt.isAdvance) {
+            const rem = snap.todayRemaining ?? 0;
+            if (reqItem.qty > rem) {
+              reasons.push(`${reqItem.label}: only ${rem} left today (you requested ${reqItem.qty})`);
+            }
+          } else {
+            if (!liveStock.settings.advanceBookingEnabled || !snap.advanceBookingEnabled) {
+              reasons.push(`${reqItem.label} is not available for advance booking`);
+            } else {
+              const fut = snap.futureByDate?.[opt.date];
+              if (fut && fut.remaining !== null && reqItem.qty > fut.remaining) {
+                reasons.push(`${reqItem.label}: only ${fut.remaining} left for ${opt.label}`);
+              }
+            }
+          }
+        }
+      }
+      byDate.set(opt.date, { eligible: reasons.length === 0, reasons });
+    }
+    return byDate;
+  }, [dateOptions, items, liveStock]);
+
+  const todayCheck = dateEligibility.get(today) ?? { eligible: true, reasons: [] };
+  const firstEligibleAdvanceDate = useMemo(
+    () => dateOptions.find((opt) => opt.isAdvance && (dateEligibility.get(opt.date)?.eligible ?? true))?.date ?? tomorrow,
+    [dateOptions, dateEligibility, tomorrow],
+  );
 
   const form = useForm<z.infer<typeof checkoutSchema>>({
     resolver: zodResolver(checkoutValidationSchema),
@@ -224,6 +294,49 @@ export default function CheckoutPage() {
 
   const selectedDate = form.watch('deliveryDate');
   const recipientType = form.watch('recipientType');
+
+  useEffect(() => {
+    if (!todayCheck.eligible && selectedDate === today) {
+      form.setValue('deliveryDate', firstEligibleAdvanceDate, { shouldValidate: true });
+    }
+  }, [todayCheck.eligible, selectedDate, today, firstEligibleAdvanceDate, form]);
+
+  useEffect(() => {
+    if (!appliedCoupon || items.length === 0) return;
+    let cancelled = false;
+    void validateCouponMutation
+      .mutateAsync({
+        data: {
+          code: appliedCoupon.couponCode ?? couponCodeInput.trim(),
+          deliveryDate: selectedDate,
+          items: couponItems(),
+        },
+      })
+      .then((result) => {
+        if (cancelled) return;
+        if (!result.valid) {
+          setAppliedCoupon(null);
+          setPricingReview((prev) => ({
+            error: result.message,
+            reason: 'coupon_unavailable',
+            couponMessage: result.message,
+            couponCode: null,
+            merchandiseSubtotal: prev?.merchandiseSubtotal ?? result.merchandiseSubtotal,
+            couponDiscount: 0,
+            deliveryCharge: prev?.deliveryCharge ?? deliveryCharge,
+            total: (prev?.merchandiseSubtotal ?? result.merchandiseSubtotal) + (prev?.deliveryCharge ?? deliveryCharge),
+          }));
+        } else {
+          setAppliedCoupon(result);
+        }
+      })
+      .catch(() => {
+        // Ignore silent background revalidation error
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [selectedDate]);
 
   const recalcDistance = useCallback((latitude: number, longitude: number, confirmed: boolean) => {
     const requestId = ++routeQuoteRequestRef.current;
@@ -348,8 +461,11 @@ export default function CheckoutPage() {
     quantity: item.quantity,
   }));
 
-  const applyCoupon = async () => {
-    const code = couponCodeInput.trim();
+  const applyCoupon = async (overrideCode?: string) => {
+    const code = (overrideCode ?? couponCodeInput).trim();
+    if (overrideCode !== undefined) {
+      setCouponCodeInput(overrideCode);
+    }
     if (!code) {
       toast.error(message('coupon_code_required'));
       return;
@@ -360,7 +476,7 @@ export default function CheckoutPage() {
     }
     try {
       const result = await validateCouponMutation.mutateAsync({
-        data: { code, items: couponItems() },
+        data: { code, deliveryDate: selectedDate, items: couponItems() },
       });
       if (!result.valid) {
         setAppliedCoupon(null);
@@ -402,14 +518,17 @@ export default function CheckoutPage() {
         } : current);
       }
       void queryClient.invalidateQueries({ queryKey: ['/api/products'] });
+      void queryClient.invalidateQueries({ queryKey: getGetPublicLiveStockQueryKey() });
       toast.error(updatedQuote.couponMessage || updatedQuote.error);
       return;
     }
+    void queryClient.invalidateQueries({ queryKey: getGetPublicLiveStockQueryKey() });
     toast.error(err?.data?.error || message('order_failed'));
   };
 
   const completeSuccessfulOrder = (orderId: number) => {
     clearCart();
+    void queryClient.invalidateQueries({ queryKey: getGetPublicLiveStockQueryKey() });
     submissionKeyRef.current = null;
     setConfirmationOpen(false);
     setPendingOrder(null);
@@ -824,17 +943,46 @@ export default function CheckoutPage() {
                       render={({ field }) => (
                         <FormItem>
                           <FormLabel>Select Date</FormLabel>
-                          <Select onValueChange={field.onChange} defaultValue={field.value}>
+                          {!todayCheck.eligible && (
+                            <div
+                              className="mb-2 rounded-xl border border-amber-500/40 bg-amber-500/10 p-3 text-xs text-amber-950 dark:text-amber-100"
+                              data-testid="checkout-today-unavailable-banner"
+                            >
+                              <p className="flex items-center gap-1.5 font-semibold">
+                                <CalendarClock className="h-4 w-4 shrink-0" />
+                                Today&apos;s batch cannot fulfill all items — Advance Booking selected
+                              </p>
+                              <ul className="mt-1 list-disc pl-4 space-y-0.5">
+                                {todayCheck.reasons.map((r) => (
+                                  <li key={r}>{r}</li>
+                                ))}
+                              </ul>
+                            </div>
+                          )}
+                          <Select value={field.value} onValueChange={field.onChange}>
                             <FormControl>
-                              <SelectTrigger className="bg-background/50 h-12">
+                              <SelectTrigger className="bg-background/50 h-12" data-testid="select-delivery-date">
                                 <SelectValue placeholder="Select a date" />
                               </SelectTrigger>
                             </FormControl>
                             <SelectContent>
-                              <SelectItem value={today}>Today ({format(new Date(), 'MMM dd')})</SelectItem>
-                              <SelectItem value={tomorrow}>Tomorrow ({format(addDays(new Date(), 1), 'MMM dd')})</SelectItem>
+                              {dateOptions.map((opt) => {
+                                const check = dateEligibility.get(opt.date);
+                                const disabled = check ? !check.eligible : false;
+                                return (
+                                  <SelectItem key={opt.date} value={opt.date} disabled={disabled}>
+                                    {opt.label}{disabled ? ' (Unavailable for cart)' : ''}
+                                  </SelectItem>
+                                );
+                              })}
                             </SelectContent>
                           </Select>
+                          {selectedDate > today && (
+                            <p className="mt-1.5 flex items-center gap-1.5 text-xs font-medium text-indigo-700 dark:text-indigo-300">
+                              <Sparkles className="h-3.5 w-3.5 shrink-0" />
+                              Advance booking confirmed for {dateOptions.find((d) => d.date === selectedDate)?.label ?? selectedDate}.
+                            </p>
+                          )}
                           <FormMessage />
                         </FormItem>
                       )}
@@ -1007,6 +1155,33 @@ export default function CheckoutPage() {
                         <TicketPercent className="h-4 w-4 text-primary" />
                         Coupon code
                       </label>
+                      {liveStock?.settings.enabled && liveStock.advanceCoupons.length > 0 && (
+                        <div className="mb-2.5 flex flex-wrap items-center gap-1.5 rounded-lg border border-amber-500/35 bg-amber-500/10 px-2.5 py-2 text-xs">
+                          <span className="font-semibold text-amber-900 dark:text-amber-200">
+                            {selectedDate > today ? 'Advance offer unlocked:' : 'Advance booking offer:'}
+                          </span>
+                          {liveStock.advanceCoupons.map((coupon) => (
+                            <button
+                              key={coupon.code}
+                              type="button"
+                              disabled={selectedDate <= today || validateCouponMutation.isPending}
+                              onClick={() => void applyCoupon(coupon.code)}
+                              className={`inline-flex items-center gap-1 rounded-full border px-2 py-0.5 font-mono text-[11px] font-bold transition ${
+                                selectedDate > today
+                                  ? 'border-amber-600/40 bg-card text-primary hover:bg-primary hover:text-primary-foreground cursor-pointer'
+                                  : 'border-border bg-background/60 text-muted-foreground opacity-80 cursor-not-allowed'
+                              }`}
+                            >
+                              {coupon.code} · {formatAdvanceCouponSummary(coupon)}
+                            </button>
+                          ))}
+                          {selectedDate <= today && (
+                            <span className="text-[11px] text-muted-foreground">
+                              Select Tomorrow or later to apply
+                            </span>
+                          )}
+                        </div>
+                      )}
                       <div className="flex gap-2">
                         <Input
                           id="checkout-coupon-code"

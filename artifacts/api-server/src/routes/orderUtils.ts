@@ -7,11 +7,12 @@ import {
   randomInt,
 } from "node:crypto";
 import type { Request, Response } from "express";
-import { and, desc, eq, gte, isNull, sql } from "drizzle-orm";
+import { and, desc, eq, gte, isNull, notInArray, sql } from "drizzle-orm";
 import {
   db,
   ordersTable,
   orderItemsTable,
+  productDailyStockTable,
   productsTable,
   usersTable,
   timeslotsTable,
@@ -36,6 +37,12 @@ import {
   normalizeCouponCode,
 } from "../lib/couponPricing";
 import { persistNotifications } from "../lib/notifications";
+import {
+  computePackDateAvailability,
+  getLiveStockSettings,
+  indiaDateString,
+  listDeliveryDateWindow,
+} from "../lib/liveStock";
 
 export const DELIVERY_OTP_EXPIRY_GRACE_MS = 24 * 60 * 60 * 1000;
 
@@ -206,6 +213,7 @@ export interface ValidatedCustomerOrderDraft {
     pricePerKg: number;
     packOptionId: string;
     packLabel: string;
+    quantity: number;
     unitPrice: number;
     total: number;
   }>;
@@ -312,6 +320,22 @@ export async function resolveValidatedSavedAddress(
       ? data.deliveryDate.toISOString().slice(0, 10)
       : String(data.deliveryDate);
 
+  const liveStockSettings = await getLiveStockSettings(db);
+  const allowedDates =
+    liveStockSettings.enabled && liveStockSettings.advanceBookingEnabled
+      ? new Set(listDeliveryDateWindow(liveStockSettings.advanceBookingDays))
+      : new Set([indiaDateString(0), indiaDateString(1)]);
+
+  if (!allowedDates.has(deliveryDate)) {
+    return {
+      ok: false,
+      status: 400,
+      body: {
+        error: "Selected delivery date is outside our available booking window.",
+      },
+    };
+  }
+
   return {
     ok: true,
     deliveryAddress,
@@ -370,6 +394,10 @@ export async function prepareCustomerOrderDraftInTx(
     };
   }
 
+  const liveStockSettings = await getLiveStockSettings(tx);
+  const todayStr = indiaDateString(0);
+  const requestedQtyByKey = new Map<string, number>();
+
   let subtotalCents = 0;
   const itemsWithPrices: ValidatedCustomerOrderDraft["itemsWithPrices"] = [];
 
@@ -395,6 +423,79 @@ export async function prepareCustomerOrderDraftInTx(
         : undefined);
     if (!pack) throw new Error(`Pack option ${item.packOptionId} is unavailable`);
 
+    if (liveStockSettings.enabled && pack.trackStock) {
+      const packKey = `${product.id}:${pack.id}`;
+      await tx.execute(
+        sql`select pg_advisory_xact_lock(hashtext(${`stock:${packKey}:${resolved.deliveryDate}`}))`,
+      );
+      const [dailyRow] = await tx
+        .select({
+          totalStock: productDailyStockTable.totalStock,
+          advanceCap: productDailyStockTable.advanceCap,
+        })
+        .from(productDailyStockTable)
+        .where(
+          and(
+            eq(productDailyStockTable.productId, product.id),
+            eq(productDailyStockTable.packOptionId, pack.id),
+            eq(productDailyStockTable.stockDate, resolved.deliveryDate),
+          ),
+        )
+        .limit(1);
+
+      const [bookedRow] = await tx
+        .select({
+          booked: sql<number>`coalesce(sum(${orderItemsTable.quantity}), 0)::int`.mapWith(Number),
+        })
+        .from(orderItemsTable)
+        .innerJoin(ordersTable, eq(orderItemsTable.orderId, ordersTable.id))
+        .where(
+          and(
+            eq(orderItemsTable.productId, product.id),
+            eq(sql`coalesce(${orderItemsTable.packOptionId}, 'default')`, pack.id),
+            eq(ordersTable.deliveryDate, resolved.deliveryDate),
+            notInArray(ordersTable.status, ["cancelled", "rejected"]),
+          ),
+        );
+
+      const availability = computePackDateAvailability({
+        pack,
+        stockDate: resolved.deliveryDate,
+        todayStr,
+        dailyRow: dailyRow ?? null,
+        bookedQty: bookedRow?.booked ?? 0,
+        settings: liveStockSettings,
+      });
+
+      const priorQty = requestedQtyByKey.get(packKey) ?? 0;
+      const nextTotalQty = priorQty + item.quantity;
+      requestedQtyByKey.set(packKey, nextTotalQty);
+
+      if (resolved.deliveryDate > todayStr && !availability.advanceOpen) {
+        return {
+          ok: false,
+          status: 409,
+          body: {
+            error: `${product.name} (${pack.label}) is not available for advance booking on ${resolved.deliveryDate}.`,
+          },
+        };
+      }
+
+      if (availability.remaining !== null && nextTotalQty > availability.remaining) {
+        const message =
+          resolved.deliveryDate <= todayStr
+            ? availability.advanceOpen
+              ? `${product.name} (${pack.label}) only has ${availability.remaining} left for today (${availability.booked} already booked). Select Tomorrow or an advance date instead.`
+              : `${product.name} (${pack.label}) only has ${availability.remaining} left for today.`
+            : `${product.name} (${pack.label}) only has ${availability.remaining} left for ${resolved.deliveryDate}.`;
+        return {
+          ok: false,
+          status: 409,
+          body: { error: message },
+        };
+      }
+    }
+
     const unitPriceCents = moneyToCents(getEffectivePackPrice(pack));
     const totalCents = unitPriceCents * item.quantity;
     subtotalCents += totalCents;
@@ -404,6 +505,7 @@ export async function prepareCustomerOrderDraftInTx(
       pricePerKg: (pack.regularPrice ?? pack.price) / (pack.weightGrams / 1000),
       packOptionId: pack.id,
       packLabel: item.quantity > 1 ? `${pack.label} × ${item.quantity}` : pack.label,
+      quantity: item.quantity,
       unitPrice: centsToMoney(unitPriceCents),
       total: centsToMoney(totalCents),
     });
@@ -443,6 +545,7 @@ export async function prepareCustomerOrderDraftInTx(
         subtotalCents,
         usageCount: usage?.total ?? 0,
         customerUsageCount: usage?.customer ?? 0,
+        deliveryDate: resolved.deliveryDate,
       });
       if (failureReason) {
         couponFailureMessage = await getCouponCustomerMessage(failureReason, {

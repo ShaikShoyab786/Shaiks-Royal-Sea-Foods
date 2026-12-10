@@ -1532,6 +1532,75 @@ paths:
               schema:
                 $ref: "#/components/schemas/ErrorResponse"
 
+  /live-stock:
+    get:
+      operationId: getPublicLiveStock
+      tags: [products]
+      summary: Get live product pack availability, today/7-day advance dates, and advance booking coupons
+      responses:
+        "200":
+          description: Live stock snapshot
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/LiveStockSnapshot"
+
+  /admin/live-stock/settings:
+    put:
+      operationId: updateLiveStockSettings
+      tags: [products]
+      summary: Update global live stock tracking & advance booking settings (Admin)
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/LiveStockSettings"
+      responses:
+        "200":
+          description: Updated settings
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/LiveStockSettings"
+        "400":
+          description: Invalid settings
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+
+  /admin/live-stock/entry:
+    put:
+      operationId: updateLiveStockEntry
+      tags: [products]
+      summary: Update pack stock quota, date allocation, or advance booking settings (Admin)
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/LiveStockEntryInput"
+      responses:
+        "200":
+          description: Updated live stock snapshot
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/LiveStockSnapshot"
+        "400":
+          description: Invalid request
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        "404":
+          description: Product or pack not found
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+
 components:
   schemas:
     HealthStatus:
@@ -1932,6 +2001,13 @@ components:
           multipleOf: 0.01
         discountEnabled:
           type: boolean
+        trackStock:
+          type: boolean
+        advanceBookingEnabled:
+          type: boolean
+        advanceMaxPerDay:
+          type: ["integer", "null"]
+          minimum: 1
       required:
         - id
         - label
@@ -2237,6 +2313,9 @@ components:
           type: ["integer", "null"]
         maxRedemptionsPerCustomer:
           type: ["integer", "null"]
+        orderDateScope:
+          type: string
+          enum: [all, advance_only]
         isActive:
           type: boolean
         archivedAt:
@@ -2301,6 +2380,10 @@ components:
         maxRedemptionsPerCustomer:
           type: ["integer", "null"]
           minimum: 1
+        orderDateScope:
+          type: string
+          enum: [all, advance_only]
+          default: all
         isActive:
           type: boolean
           default: false
@@ -2345,6 +2428,9 @@ components:
         maxRedemptionsPerCustomer:
           type: ["integer", "null"]
           minimum: 1
+        orderDateScope:
+          type: string
+          enum: [all, advance_only]
         isActive:
           type: boolean
 
@@ -2355,6 +2441,9 @@ components:
           type: string
           minLength: 1
           maxLength: 64
+        deliveryDate:
+          type: ["string", "null"]
+          format: date
         items:
           type: array
           minItems: 1
@@ -2371,7 +2460,7 @@ components:
           type: boolean
         reason:
           type: ["string", "null"]
-          enum: [invalid, unavailable, expired, not_yet_active, minimum_subtotal, usage_limit, customer_limit, null]
+          enum: [invalid, unavailable, expired, not_yet_active, minimum_subtotal, usage_limit, customer_limit, advance_only, null]
         message:
           type: string
         couponCode:
@@ -3155,3 +3244,170 @@ components:
       required:
         - paid
         - order
+
+    LiveStockSettings:
+      type: object
+      properties:
+        version:
+          type: integer
+          enum: [1]
+        enabled:
+          type: boolean
+        advanceBookingEnabled:
+          type: boolean
+        advanceBookingDays:
+          type: integer
+          minimum: 1
+          maximum: 7
+        lowStockThreshold:
+          type: integer
+          minimum: 1
+          maximum: 50
+        showAdvanceBookedCount:
+          type: boolean
+      required:
+        - version
+        - enabled
+        - advanceBookingEnabled
+        - advanceBookingDays
+        - lowStockThreshold
+        - showAdvanceBookedCount
+
+    LiveStockDateLabel:
+      type: object
+      properties:
+        date:
+          type: string
+        label:
+          type: string
+        shortLabel:
+          type: string
+      required:
+        - date
+        - label
+        - shortLabel
+
+    LiveStockAdvanceCoupon:
+      type: object
+      properties:
+        code:
+          type: string
+        discountType:
+          type: string
+          enum: [fixed, percentage]
+        discountValue:
+          type: number
+        minimumSubtotal:
+          type: number
+        maximumDiscountAmount:
+          type: ["number", "null"]
+      required:
+        - code
+        - discountType
+        - discountValue
+        - minimumSubtotal
+        - maximumDiscountAmount
+
+    LiveStockDateAvailability:
+      type: object
+      properties:
+        totalStock:
+          type: ["integer", "null"]
+        advanceCap:
+          type: ["integer", "null"]
+        booked:
+          type: integer
+        remaining:
+          type: ["integer", "null"]
+      required:
+        - totalStock
+        - advanceCap
+        - booked
+        - remaining
+
+    LiveStockPackItem:
+      type: object
+      properties:
+        productId:
+          type: integer
+        packOptionId:
+          type: string
+        trackStock:
+          type: boolean
+        todayTotalStock:
+          type: ["integer", "null"]
+        todayBooked:
+          type: integer
+        todayRemaining:
+          type: ["integer", "null"]
+        advanceBookingEnabled:
+          type: boolean
+        advanceMaxPerDay:
+          type: ["integer", "null"]
+        futureByDate:
+          type: object
+          additionalProperties:
+            $ref: "#/components/schemas/LiveStockDateAvailability"
+      required:
+        - productId
+        - packOptionId
+        - trackStock
+        - todayTotalStock
+        - todayBooked
+        - todayRemaining
+        - advanceBookingEnabled
+        - advanceMaxPerDay
+        - futureByDate
+
+    LiveStockSnapshot:
+      type: object
+      properties:
+        settings:
+          $ref: "#/components/schemas/LiveStockSettings"
+        todayDate:
+          type: string
+        advanceDates:
+          type: array
+          items:
+            $ref: "#/components/schemas/LiveStockDateLabel"
+        advanceCoupons:
+          type: array
+          items:
+            $ref: "#/components/schemas/LiveStockAdvanceCoupon"
+        items:
+          type: array
+          items:
+            $ref: "#/components/schemas/LiveStockPackItem"
+      required:
+        - settings
+        - todayDate
+        - advanceDates
+        - advanceCoupons
+        - items
+
+    LiveStockEntryInput:
+      type: object
+      properties:
+        productId:
+          type: integer
+        packOptionId:
+          type: string
+        stockDate:
+          type: ["string", "null"]
+          format: date
+        totalStock:
+          type: ["integer", "null"]
+          minimum: 0
+        advanceCap:
+          type: ["integer", "null"]
+          minimum: 1
+        trackStock:
+          type: boolean
+        advanceBookingEnabled:
+          type: boolean
+        advanceMaxPerDay:
+          type: ["integer", "null"]
+          minimum: 1
+      required:
+        - productId
+        - packOptionId

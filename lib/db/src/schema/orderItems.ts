@@ -11,6 +11,7 @@ export const orderItemsTable = pgTable("order_items", {
   packOptionId: text("pack_option_id"),
   packLabel: text("pack_label"),
   unitPrice: real("unit_price"),
+  quantity: integer("quantity").notNull().default(1),
   total: real("total").notNull(),
   createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
 });

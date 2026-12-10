@@ -1,5 +1,5 @@
 import React from 'react';
-import { useListProducts } from '@workspace/api-client-react';
+import { getGetPublicLiveStockQueryKey, useListProducts, useGetPublicLiveStock, useGetContent } from '@workspace/api-client-react';
 import { usePageContent } from '@/lib/pageContent';
 import { PageImageBanner } from '@/components/PageImageBanner';
 import { Navbar } from '@/components/Navbar';
@@ -7,19 +7,41 @@ import { useCartStore, itemKey } from '@/store/useCartStore';
 import { Link } from 'wouter';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent } from '@/components/ui/card';
-import { Minus, Plus, Trash2, ArrowRight, ShoppingBag } from 'lucide-react';
+import { Minus, Plus, Trash2, ArrowRight, ShoppingBag, CalendarClock, TicketPercent } from 'lucide-react';
 import { Separator } from '@/components/ui/separator';
 import { formatRupees, getPackPricing } from '@/lib/productPricing';
+import { type CustomerMessageCatalog } from '@/lib/customerMessages';
+import { formatAdvanceCouponSummary, getPackStockStatus } from '@/lib/liveStockUi';
 
 export default function CartPage() {
   const t = usePageContent();
   const { data: catalog } = useListProducts();
+  const { data: liveStock } = useGetPublicLiveStock({
+    query: {
+      queryKey: getGetPublicLiveStockQueryKey(),
+      refetchInterval: 10_000,
+    },
+  });
+  const { data: customerMessages } = useGetContent<CustomerMessageCatalog>('customer_messages');
   const { items, updateQuantity, removeItem, getTotal, syncCatalog } = useCartStore();
   React.useEffect(() => {
     if (catalog) syncCatalog(catalog);
   }, [catalog, syncCatalog]);
   const subtotal = getTotal();
   const estimatedDelivery = items.length > 0 ? "Calculated at checkout" : "₹0";
+  const anyNeedsAdvance = Boolean(
+    liveStock?.settings.enabled &&
+      items.some((item) => {
+        const st = getPackStockStatus({
+          snapshot: liveStock,
+          catalog: customerMessages,
+          productId: item.product.id,
+          productInStock: item.product.inStock,
+          packOptionId: item.pack.id,
+        });
+        return st.tracked && (st.todayRemaining ?? 0) < item.quantity;
+      }),
+  );
 
   return (
     <div className="min-h-screen bg-background flex flex-col">
@@ -77,6 +99,35 @@ export default function CartPage() {
                               {formatRupees(getPackPricing(item.pack).regularPrice)} regular · Save {formatRupees(getPackPricing(item.pack).savings)} each
                             </p>
                           )}
+                          {(() => {
+                            const st = getPackStockStatus({
+                              snapshot: liveStock,
+                              catalog: customerMessages,
+                              productId: item.product.id,
+                              productInStock: item.product.inStock,
+                              packOptionId: item.pack.id,
+                            });
+                            if (!st.tracked) return null;
+                            const needsAdvance = (st.todayRemaining ?? 0) < item.quantity;
+                            return (
+                              <p
+                                className={`mt-1.5 inline-flex items-center gap-1.5 rounded-md px-2 py-0.5 text-xs font-medium ${
+                                  needsAdvance
+                                    ? 'bg-indigo-500/10 text-indigo-800 dark:text-indigo-200'
+                                    : st.badgeTone === 'low'
+                                      ? 'bg-amber-500/10 text-amber-800 dark:text-amber-200'
+                                      : 'bg-emerald-500/10 text-emerald-800 dark:text-emerald-200'
+                                }`}
+                              >
+                                <CalendarClock className="h-3.5 w-3.5 shrink-0" />
+                                {needsAdvance
+                                  ? st.hasAvailableAdvanceDate
+                                    ? `Only ${st.todayRemaining ?? 0} left today — Advance Booking (Tomorrow–+${liveStock?.settings.advanceBookingDays ?? 7}d) selects at checkout`
+                                    : `Only ${st.todayRemaining ?? 0} left`
+                                  : st.headline}
+                              </p>
+                            );
+                          })()}
                         </div>
                         <p className="font-serif text-xl font-bold text-primary">
                           {formatRupees(item.pack.price * item.quantity)}
@@ -142,6 +193,24 @@ export default function CartPage() {
                       <span className="font-bold font-serif text-primary text-2xl">₹{subtotal}</span>
                     </div>
                   </div>
+
+                  {anyNeedsAdvance && liveStock?.settings.advanceBookingEnabled && (
+                    <div className="mt-5 rounded-xl border border-indigo-500/30 bg-indigo-500/10 p-3 text-xs text-indigo-950 dark:text-indigo-100">
+                      <p className="flex items-center gap-1.5 font-semibold">
+                        <CalendarClock className="h-4 w-4 shrink-0" />
+                        Advance Booking Scheduled
+                      </p>
+                      <p className="mt-1 opacity-90">
+                        Your cart includes items sold out for today. At checkout you can choose Tomorrow or up to {liveStock.settings.advanceBookingDays} days ahead.
+                      </p>
+                      {liveStock.advanceCoupons.length > 0 && (
+                        <p className="mt-1.5 flex items-center gap-1 font-semibold text-primary">
+                          <TicketPercent className="h-3.5 w-3.5 shrink-0" />
+                          Use {liveStock.advanceCoupons[0].code} ({formatAdvanceCouponSummary(liveStock.advanceCoupons[0])}) at checkout!
+                        </p>
+                      )}
+                    </div>
+                  )}
                   
                   <Link href="/checkout">
                     <Button size="lg" className="w-full mt-8 h-14 rounded-xl text-lg shadow-[0_0_20px_rgba(212,175,55,0.15)]">

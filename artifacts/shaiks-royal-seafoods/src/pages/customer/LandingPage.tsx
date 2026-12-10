@@ -2,15 +2,17 @@ import { usePageContentState } from '@/lib/pageContent';
 import React, { useRef, useState, useEffect } from 'react';
 import { Navbar } from '@/components/Navbar';
 import { Link } from 'wouter';
-import { ArrowRight, ShieldCheck, Snowflake, Truck, Droplets, Star, Package, Phone, MessageCircle, Info } from 'lucide-react';
+import { ArrowRight, ShieldCheck, Snowflake, Truck, Droplets, Star, Package, Phone, MessageCircle, Info, CalendarClock, Flame, Sparkles, TicketPercent } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { Badge } from '@/components/ui/badge';
-import { useListProducts, useGetContent, type EventCta } from '@workspace/api-client-react';
+import { getGetPublicLiveStockQueryKey, useListProducts, useGetContent, useGetPublicLiveStock, type EventCta } from '@workspace/api-client-react';
 import { RoyalStandardSection } from '@/components/RoyalStandardSection';
 import { JourneySection } from '@/components/JourneySection';
 import { useSiteIdentity, type FooterBackgroundSettings } from '@/lib/site-identity';
 import { getPacks } from '@/store/useCartStore';
 import { formatRupees, getPackPricing } from '@/lib/productPricing';
+import { resolveCustomerMessage, type CustomerMessageCatalog } from '@/lib/customerMessages';
+import { formatAdvanceCouponSummary, getPackStockStatus } from '@/lib/liveStockUi';
 
 export default function LandingPage() {
   const { t, isLoading: isPageContentLoading } = usePageContentState();
@@ -18,6 +20,13 @@ export default function LandingPage() {
   const heroImageSrc = customHeroImage || (isPageContentLoading ? '' : '/images/hero.jpg');
   const siteIdentity = useSiteIdentity();
   const { data: products } = useListProducts();
+  const { data: liveStock } = useGetPublicLiveStock({
+    query: {
+      queryKey: getGetPublicLiveStockQueryKey(),
+      refetchInterval: 10_000,
+    },
+  });
+  const { data: customerMessages } = useGetContent<CustomerMessageCatalog>('customer_messages');
   const { data: eventCta } = useGetContent<EventCta>('event_cta');
   const { data: footerBackground } = useGetContent<FooterBackgroundSettings>('footer_background');
   const footerBackgroundUrl = footerBackground?.backgroundImage ?? '';
@@ -159,6 +168,41 @@ export default function LandingPage() {
             </div>
           )}
 
+          {liveStock?.settings.enabled && liveStock.settings.advanceBookingEnabled && liveStock.advanceCoupons.length > 0 && (
+            <div
+              className="mb-6 flex flex-col gap-3 rounded-2xl border border-amber-500/35 bg-gradient-to-r from-amber-500/10 via-primary/5 to-secondary/10 p-4 sm:flex-row sm:items-center sm:justify-between"
+              data-testid="home-advance-booking-banner"
+            >
+              <div className="flex items-start gap-3">
+                <div className="mt-0.5 grid h-9 w-9 shrink-0 place-items-center rounded-xl bg-amber-500/20 text-amber-800 dark:text-amber-200">
+                  <TicketPercent className="h-5 w-5" />
+                </div>
+                <div>
+                  <p className="text-xs font-bold uppercase tracking-wider text-amber-900 dark:text-amber-200">
+                    {liveStock.settings.advanceBookingDays}-Day Advance Booking Open
+                  </p>
+                  <p className="mt-0.5 text-sm text-foreground">
+                    {resolveCustomerMessage(customerMessages, 'advance_booking_banner', {
+                      days: liveStock.settings.advanceBookingDays,
+                      code: liveStock.advanceCoupons[0].code,
+                    })}
+                  </p>
+                </div>
+              </div>
+              <div className="flex flex-wrap items-center gap-2">
+                {liveStock.advanceCoupons.slice(0, 2).map((coupon) => (
+                  <span
+                    key={coupon.code}
+                    className="inline-flex items-center gap-1.5 rounded-full border border-amber-500/40 bg-card px-3 py-1 text-xs font-semibold text-primary shadow-xs"
+                  >
+                    <span className="font-mono">{coupon.code}</span>
+                    <span className="text-muted-foreground">· {formatAdvanceCouponSummary(coupon)}</span>
+                  </span>
+                ))}
+              </div>
+            </div>
+          )}
+
           <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4">
             {products?.filter(p => p.inStock).map(product => (
               <Link key={product.id} href="/products" className="block group">
@@ -194,6 +238,76 @@ export default function LandingPage() {
                       {product.name}
                     </h3>
                     <p className="text-xs text-muted-foreground mb-2 line-clamp-2 flex-1 leading-relaxed">{product.description}</p>
+
+                    {liveStock?.settings.enabled && (() => {
+                      const packs = getPacks(product);
+                      const packStatuses = packs
+                        .map((pk) => ({
+                          pack: pk,
+                          status: getPackStockStatus({
+                            snapshot: liveStock,
+                            catalog: customerMessages,
+                            productId: product.id,
+                            productInStock: product.inStock,
+                            packOptionId: pk.id,
+                          }),
+                        }))
+                        .filter((entry) => entry.status.tracked);
+                      if (packStatuses.length === 0) return null;
+                      const featured = packStatuses[0];
+                      const toneClasses =
+                        featured.status.badgeTone === 'low'
+                          ? 'border-amber-500/40 bg-amber-500/10 text-amber-900 dark:text-amber-200'
+                          : featured.status.badgeTone === 'advance'
+                            ? 'border-indigo-500/35 bg-indigo-500/10 text-indigo-900 dark:text-indigo-200'
+                            : featured.status.badgeTone === 'sold_out'
+                              ? 'border-destructive/30 bg-destructive/10 text-destructive'
+                              : 'border-emerald-500/35 bg-emerald-500/10 text-emerald-900 dark:text-emerald-200';
+                      return (
+                        <div className="mb-2.5 space-y-1.5" data-testid={`home-live-stock-${product.id}`}>
+                          <div className="flex flex-wrap gap-1.5">
+                            {packStatuses.map(({ pack, status }) => (
+                              <span
+                                key={pack.id}
+                                className="inline-flex items-center gap-1 rounded-full border border-border/70 bg-background/80 px-2 py-0.5 text-[10px] font-semibold text-foreground"
+                              >
+                                <span
+                                  className={`h-1.5 w-1.5 rounded-full ${
+                                    status.badgeTone === 'low'
+                                      ? 'bg-amber-500 animate-pulse'
+                                      : status.badgeTone === 'advance'
+                                        ? 'bg-indigo-500'
+                                        : status.badgeTone === 'sold_out'
+                                          ? 'bg-destructive'
+                                          : 'bg-emerald-500 animate-pulse'
+                                  }`}
+                                />
+                                <span>{pack.label}:</span>
+                                <span>
+                                  {status.isSoldOutToday
+                                    ? status.hasAvailableAdvanceDate
+                                      ? 'Advance'
+                                      : 'Sold out'
+                                    : `${status.todayRemaining} left`}
+                                </span>
+                              </span>
+                            ))}
+                          </div>
+                          {featured.status.headline && (
+                            <p className={`flex items-center gap-1.5 rounded-lg border px-2 py-1 text-[11px] font-medium leading-snug ${toneClasses}`}>
+                              {featured.status.badgeTone === 'low' ? (
+                                <Flame className="h-3.5 w-3.5 shrink-0" />
+                              ) : featured.status.badgeTone === 'advance' ? (
+                                <CalendarClock className="h-3.5 w-3.5 shrink-0" />
+                              ) : (
+                                <Sparkles className="h-3.5 w-3.5 shrink-0" />
+                              )}
+                              <span>{featured.status.headline}</span>
+                            </p>
+                          )}
+                        </div>
+                      );
+                    })()}
 
                     <div className="flex flex-col gap-1.5 pt-2.5 border-t border-border/40">
                       {(() => {

@@ -7,7 +7,8 @@ export type CouponFailureReason =
   | "not_yet_active"
   | "minimum_subtotal"
   | "usage_limit"
-  | "customer_limit";
+  | "customer_limit"
+  | "advance_only";
 
 export const moneyToCents = (value: number): number =>
   Math.round((value + Number.EPSILON) * 100);
@@ -27,17 +28,32 @@ export function getCouponFailureReason(
     subtotalCents,
     usageCount,
     customerUsageCount,
+    deliveryDate,
+    todayDate,
     now = new Date(),
   }: {
     subtotalCents: number;
     usageCount: number;
     customerUsageCount: number;
+    deliveryDate?: string | null;
+    todayDate?: string;
     now?: Date;
   },
 ): CouponFailureReason | null {
   if (coupon.archivedAt || !coupon.isActive) return "unavailable";
   if (coupon.expiresAt && coupon.expiresAt.getTime() <= now.getTime()) return "expired";
   if (coupon.startsAt && coupon.startsAt.getTime() > now.getTime()) return "not_yet_active";
+  if (coupon.orderDateScope === "advance_only") {
+    const todayStr =
+      todayDate ??
+      new Intl.DateTimeFormat("en-CA", {
+        timeZone: "Asia/Kolkata",
+        year: "numeric",
+        month: "2-digit",
+        day: "2-digit",
+      }).format(now);
+    if (!deliveryDate || deliveryDate <= todayStr) return "advance_only";
+  }
   if (subtotalCents < moneyToCents(coupon.minimumSubtotal)) return "minimum_subtotal";
   if (coupon.maxRedemptions !== null && usageCount >= coupon.maxRedemptions) return "usage_limit";
   if (
@@ -63,6 +79,8 @@ export function getCouponFailureMessage(reason: CouponFailureReason): string {
       return "Sorry, this coupon has reached its usage limit.";
     case "customer_limit":
       return "You have already used this coupon the maximum number of times.";
+    case "advance_only":
+      return "This special coupon is valid only for Advance Bookings (Tomorrow or later).";
   }
 }
 

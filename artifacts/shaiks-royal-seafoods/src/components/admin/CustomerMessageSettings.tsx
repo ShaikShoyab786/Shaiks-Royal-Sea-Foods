@@ -13,7 +13,7 @@ import {
   type CustomerMessageCatalog,
 } from "@/lib/customerMessages";
 
-const CATEGORIES = ["Orders", "Checkout validation", "Delivery", "Coupons"] as const;
+const CATEGORIES = ["Orders", "Checkout validation", "Delivery", "Coupons", "Live Stock & Scarcity"] as const;
 
 function mergeCatalog(value: unknown): CustomerMessageCatalog {
   const stored = value as Partial<CustomerMessageCatalog> | null;
@@ -29,15 +29,17 @@ function mergeCatalog(value: unknown): CustomerMessageCatalog {
 }
 
 function samplePreview(id: string) {
-  const values: Record<string, string | number> = {
+  return {
     distance: "7.2",
     fee: "65",
     maxDistance: "30",
     minimum: "500",
-    remaining: "200",
+    remaining: id.startsWith("stock_") ? "20" : "200",
+    booked: "30",
+    days: "7",
+    code: "ADVANCE10",
     savings: "75",
   };
-  return values;
 }
 
 export function CustomerMessageSettings() {
@@ -92,7 +94,7 @@ export function CustomerMessageSettings() {
 
   return (
     <div className="space-y-5" data-testid="customer-message-settings">
-      <div className="grid grid-cols-2 gap-2 md:grid-cols-4" role="tablist" aria-label="Message category">
+      <div className="grid grid-cols-2 gap-2 md:grid-cols-5" role="tablist" aria-label="Message category">
         {CATEGORIES.map((item) => (
           <button
             key={item}
@@ -139,15 +141,27 @@ export function CustomerMessageSettings() {
                 Keep <code>{"{{minimum}}"}</code> and <code>{"{{remaining}}"}</code> in the text. They are filled with the coupon’s real minimum and the customer’s remaining amount.
               </p>
             )}
-            {(message.id === "delivery_available" || message.id === "delivery_unavailable" || message.id === "coupon_applied") && (
+            {(message.id === "delivery_available" ||
+              message.id === "delivery_unavailable" ||
+              message.id === "coupon_applied" ||
+              message.id === "stock_available" ||
+              message.id === "stock_low" ||
+              message.id === "stock_with_advance" ||
+              message.id === "advance_booking_banner") && (
               <p className="text-xs text-muted-foreground">
                 Available placeholders:{" "}
                 {message.id === "delivery_available" ? (
                   <><code>{"{{distance}}"}</code>, <code>{"{{fee}}"}</code></>
                 ) : message.id === "delivery_unavailable" ? (
                   <code>{"{{maxDistance}}"}</code>
-                ) : (
+                ) : message.id === "coupon_applied" ? (
                   <code>{"{{savings}}"}</code>
+                ) : message.id === "stock_available" || message.id === "stock_low" ? (
+                  <code>{"{{remaining}}"}</code>
+                ) : message.id === "stock_with_advance" ? (
+                  <><code>{"{{remaining}}"}</code>, <code>{"{{booked}}"}</code></>
+                ) : (
+                  <><code>{"{{days}}"}</code>, <code>{"{{code}}"}</code></>
                 )}.
               </p>
             )}

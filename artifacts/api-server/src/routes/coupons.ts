@@ -98,6 +98,7 @@ function couponToResponse(
 ) {
   return {
     ...coupon,
+    orderDateScope: coupon.orderDateScope === "advance_only" ? "advance_only" : "all",
     startsAt: coupon.startsAt?.toISOString() ?? null,
     expiresAt: coupon.expiresAt?.toISOString() ?? null,
     archivedAt: coupon.archivedAt?.toISOString() ?? null,
@@ -201,6 +202,7 @@ router.post("/coupons", requireAuth, requireRole("admin"), async (req, res): Pro
       expiresAt: parsed.data.expiresAt ? new Date(parsed.data.expiresAt) : null,
       maxRedemptions: parsed.data.maxRedemptions ?? null,
       maxRedemptionsPerCustomer: parsed.data.maxRedemptionsPerCustomer ?? null,
+      orderDateScope: parsed.data.orderDateScope ?? "all",
       isActive: parsed.data.isActive ?? false,
     }).returning();
     const response = await getCouponResponse(coupon.id);
@@ -246,10 +248,17 @@ router.post("/coupons/validate", requireAuth, requireRole("customer"), async (re
     return;
   }
   const usage = await readCouponUsage(coupon.id, req.user!.userId);
+  const deliveryDate =
+    parsed.data.deliveryDate == null
+      ? undefined
+      : parsed.data.deliveryDate instanceof Date
+        ? parsed.data.deliveryDate.toISOString().slice(0, 10)
+        : String(parsed.data.deliveryDate);
   const reason = getCouponFailureReason(coupon, {
     subtotalCents,
     usageCount: usage.total,
     customerUsageCount: usage.customer,
+    deliveryDate,
   });
   if (reason) {
     res.json(ValidateCouponResponse.parse({
@@ -327,6 +336,7 @@ router.patch("/coupons/:id", requireAuth, requireRole("admin"), async (req, res)
         maxRedemptionsPerCustomer: parsed.data.maxRedemptionsPerCustomer === undefined
           ? existing.maxRedemptionsPerCustomer
           : parsed.data.maxRedemptionsPerCustomer,
+        orderDateScope: parsed.data.orderDateScope ?? existing.orderDateScope,
       };
       const validationError = validateCouponFields(merged);
       if (validationError) return { status: 400 as const, error: validationError };
@@ -348,6 +358,7 @@ router.patch("/coupons/:id", requireAuth, requireRole("admin"), async (req, res)
         expiresAt: merged.expiresAt ? new Date(merged.expiresAt) : null,
         maxRedemptions: merged.maxRedemptions,
         maxRedemptionsPerCustomer: merged.maxRedemptionsPerCustomer,
+        orderDateScope: merged.orderDateScope,
         ...(parsed.data.isActive === undefined ? {} : { isActive: parsed.data.isActive }),
         updatedAt: new Date(),
       }).where(eq(couponsTable.id, existing.id)).returning();

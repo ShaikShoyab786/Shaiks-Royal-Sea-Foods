@@ -1,23 +1,32 @@
 import { usePageContent } from '@/lib/pageContent';
 import React, { useRef, useState, useEffect } from 'react';
 import { Navbar } from '@/components/Navbar';
-import { useListProducts, useGetContent, type ProductsHero } from '@workspace/api-client-react';
+import { getGetPublicLiveStockQueryKey, useListProducts, useGetContent, useGetPublicLiveStock, type ProductsHero } from '@workspace/api-client-react';
 import { useCartStore, getPacks, lineKey, itemKey } from '@/store/useCartStore';
 import { useAuthStore } from '@/store/useAuthStore';
 import { playConfiguredSound, soundEnabledFromStorage } from '@/lib/sounds';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardFooter } from '@/components/ui/card';
 import { Skeleton } from '@/components/ui/skeleton';
-import { Plus, Minus, ShoppingBag, Info, ChevronLeft, ChevronRight } from 'lucide-react';
+import { Plus, Minus, ShoppingBag, Info, ChevronLeft, ChevronRight, Flame, CalendarClock, Sparkles } from 'lucide-react';
 import { showCartToast } from '@/components/CartToast';
 import { useLocation } from 'wouter';
 import { formatRupees, getPackPricing } from '@/lib/productPricing';
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from '@/components/ui/dialog';
+import { type CustomerMessageCatalog } from '@/lib/customerMessages';
+import { getPackStockStatus } from '@/lib/liveStockUi';
 
 export default function ProductsPage() {
   const t = usePageContent();
     const [, navigate] = useLocation();
   const { data: products, isLoading } = useListProducts();
+  const { data: liveStock } = useGetPublicLiveStock({
+    query: {
+      queryKey: getGetPublicLiveStockQueryKey(),
+      refetchInterval: 10_000,
+    },
+  });
+  const { data: customerMessages } = useGetContent<CustomerMessageCatalog>('customer_messages');
   const { items, addItem, removeItem, updateQuantity, syncCatalog } = useCartStore();
 
   const { data: productsHero } = useGetContent<ProductsHero>('products_hero');
@@ -236,6 +245,13 @@ export default function ProductsPage() {
                   <div className="mt-2 flex flex-wrap gap-1 sm:mt-3 sm:gap-1.5" role="radiogroup" aria-label="Pack size">
                     {getPacks(product).map(pk => {
                       const on = packFor(product).id === pk.id;
+                      const pkStock = getPackStockStatus({
+                        snapshot: liveStock,
+                        catalog: customerMessages,
+                        productId: product.id,
+                        productInStock: product.inStock,
+                        packOptionId: pk.id,
+                      });
                       return (
                         <button
                           key={pk.id}
@@ -247,10 +263,61 @@ export default function ProductsPage() {
                           className={`rounded-full border px-2 py-1 text-[10px] font-semibold transition-all duration-200 active:scale-95 sm:px-3 sm:py-1.5 sm:text-xs ${on ? 'border-primary bg-primary text-primary-foreground shadow-md shadow-primary/20' : 'border-primary/30 text-muted-foreground hover:border-primary/60 hover:text-primary'}`}
                         >
                           {pk.label}
+                          {pkStock.tracked && (
+                            <span className={`ml-1 text-[9px] ${on ? 'opacity-85' : 'text-primary'}`}>
+                              · {pkStock.isSoldOutToday ? (pkStock.hasAvailableAdvanceDate ? 'Adv' : '0') : pkStock.todayRemaining}
+                            </span>
+                          )}
                         </button>
                       );
                     })}
                   </div>
+                  {(() => {
+                    const activePack = packFor(product);
+                    const stockStatus = getPackStockStatus({
+                      snapshot: liveStock,
+                      catalog: customerMessages,
+                      productId: product.id,
+                      productInStock: product.inStock,
+                      packOptionId: activePack.id,
+                    });
+                    if (!stockStatus.tracked || !stockStatus.headline) return null;
+                    const cartQty = getQuantity(product.id, activePack.id);
+                    const exceedsToday =
+                      stockStatus.todayRemaining !== null &&
+                      stockStatus.todayRemaining > 0 &&
+                      cartQty > stockStatus.todayRemaining &&
+                      stockStatus.hasAvailableAdvanceDate;
+                    const boxClass =
+                      stockStatus.badgeTone === 'low'
+                        ? 'border-amber-500/40 bg-amber-500/10 text-amber-900 dark:text-amber-200'
+                        : stockStatus.badgeTone === 'advance'
+                          ? 'border-indigo-500/35 bg-indigo-500/10 text-indigo-900 dark:text-indigo-200'
+                          : stockStatus.badgeTone === 'sold_out'
+                            ? 'border-destructive/30 bg-destructive/10 text-destructive'
+                            : 'border-emerald-500/35 bg-emerald-500/10 text-emerald-900 dark:text-emerald-200';
+                    return (
+                      <div className={`mt-2 rounded-lg border px-2.5 py-1.5 text-[10px] sm:text-xs ${boxClass}`} data-testid={`pack-stock-banner-${product.id}`}>
+                        <p className="flex items-center gap-1.5 font-semibold leading-snug">
+                          {stockStatus.badgeTone === 'low' ? (
+                            <Flame className="h-3.5 w-3.5 shrink-0" />
+                          ) : stockStatus.badgeTone === 'advance' ? (
+                            <CalendarClock className="h-3.5 w-3.5 shrink-0" />
+                          ) : (
+                            <Sparkles className="h-3.5 w-3.5 shrink-0" />
+                          )}
+                          <span>{stockStatus.headline}</span>
+                        </p>
+                        {exceedsToday ? (
+                          <p className="mt-0.5 text-[10px] opacity-90">
+                            {cartQty} in cart (&gt; {stockStatus.todayRemaining} today) — schedules for Advance Booking at checkout.
+                          </p>
+                        ) : stockStatus.subline ? (
+                          <p className="mt-0.5 text-[10px] opacity-90">{stockStatus.subline}</p>
+                        ) : null}
+                      </div>
+                    );
+                  })()}
                 </CardContent>
 
                 {/* Footer */}
@@ -306,10 +373,31 @@ export default function ProductsPage() {
                   ) : (
                     <Button
                       data-testid={`button-add-to-cart-${product.id}`}
+                      disabled={(() => {
+                        const st = getPackStockStatus({
+                          snapshot: liveStock,
+                          catalog: customerMessages,
+                          productId: product.id,
+                          productInStock: product.inStock,
+                          packOptionId: packFor(product).id,
+                        });
+                        return !st.canAddToCart;
+                      })()}
                       className="h-9 w-full rounded-full px-3 text-xs shadow-md shadow-primary/20 transition-all duration-200 hover:scale-[1.02] hover:shadow-primary/40 active:scale-[0.97] sm:w-auto sm:px-5 sm:text-sm"
                       onClick={() => handleAdd(product)}
                     >
-                      Add to Cart
+                      {(() => {
+                        const st = getPackStockStatus({
+                          snapshot: liveStock,
+                          catalog: customerMessages,
+                          productId: product.id,
+                          productInStock: product.inStock,
+                          packOptionId: packFor(product).id,
+                        });
+                        if (!st.canAddToCart) return 'Sold Out';
+                        if (st.isSoldOutToday && st.hasAvailableAdvanceDate) return 'Book Advance';
+                        return 'Add to Cart';
+                      })()}
                     </Button>
                   )}
                 </CardFooter>
@@ -372,6 +460,22 @@ export default function ProductsPage() {
                         </button>
                       ))}
                     </div>
+                    {(() => {
+                      const qvStock = getPackStockStatus({
+                        snapshot: liveStock,
+                        catalog: customerMessages,
+                        productId: quickViewProduct.id,
+                        productInStock: quickViewProduct.inStock,
+                        packOptionId: pack.id,
+                      });
+                      if (!qvStock.tracked || !qvStock.headline) return null;
+                      return (
+                        <p className="rounded-lg border border-border/60 bg-background/60 px-3 py-2 text-xs font-medium text-primary">
+                          {qvStock.headline}
+                          {qvStock.subline ? ` · ${qvStock.subline}` : ''}
+                        </p>
+                      );
+                    })()}
                   </div>
                   <div className="flex items-center justify-between gap-3 border-t border-border/50 pt-4">
                     <div className="inline-flex items-center gap-3 rounded-full border border-border p-1">
@@ -379,9 +483,24 @@ export default function ProductsPage() {
                       <span className="min-w-5 text-center font-semibold" aria-live="polite">{quickViewQuantity}</span>
                       <Button type="button" size="icon" variant="ghost" aria-label="Increase quantity" onClick={() => setQuickViewQuantity((quantity) => quantity + 1)}><Plus className="h-4 w-4" /></Button>
                     </div>
-                    <Button type="button" className="flex-1" onClick={addQuickViewProduct} disabled={!quickViewProduct.inStock}>
-                      {quickViewProduct.inStock ? `Add to Cart · ${formatRupees(getPackPricing(pack).sellingPrice * quickViewQuantity)}` : 'Out of stock'}
-                    </Button>
+                    {(() => {
+                      const qvStock = getPackStockStatus({
+                        snapshot: liveStock,
+                        catalog: customerMessages,
+                        productId: quickViewProduct.id,
+                        productInStock: quickViewProduct.inStock,
+                        packOptionId: pack.id,
+                      });
+                      return (
+                        <Button type="button" className="flex-1" onClick={addQuickViewProduct} disabled={!quickViewProduct.inStock || !qvStock.canAddToCart}>
+                          {!quickViewProduct.inStock || !qvStock.canAddToCart
+                            ? 'Out of stock'
+                            : qvStock.isSoldOutToday && qvStock.hasAvailableAdvanceDate
+                              ? `Book Advance · ${formatRupees(getPackPricing(pack).sellingPrice * quickViewQuantity)}`
+                              : `Add to Cart · ${formatRupees(getPackPricing(pack).sellingPrice * quickViewQuantity)}`}
+                        </Button>
+                      );
+                    })()}
                   </div>
                 </div>
               </div>
