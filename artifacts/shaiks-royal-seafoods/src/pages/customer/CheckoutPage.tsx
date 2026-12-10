@@ -286,27 +286,26 @@ export default function CheckoutPage() {
       savedAddressVersion: 0,
       recipientType: 'self',
       recipientName: '',
-      deliveryDate: today,
+      deliveryDate: preferredDeliveryDate && preferredDeliveryDate > today ? preferredDeliveryDate : today,
       paymentMethod: OrderInputPaymentMethod.cod,
       notes: '',
     },
   });
 
-  const preferredAppliedRef = useRef(false);
+  const manualDateChangedRef = useRef(false);
   const selectedDate = form.watch('deliveryDate');
   const recipientType = form.watch('recipientType');
 
   useEffect(() => {
-    if (preferredAppliedRef.current || !preferredDeliveryDate || !liveStock?.settings.enabled) return;
+    if (manualDateChangedRef.current || !preferredDeliveryDate || !liveStock?.settings.enabled) return;
     if (preferredDeliveryDate <= today) return;
     const isEligible =
       dateOptions.some((opt) => opt.date === preferredDeliveryDate) &&
       (dateEligibility.get(preferredDeliveryDate)?.eligible ?? true);
-    if (isEligible) {
-      preferredAppliedRef.current = true;
+    if (isEligible && selectedDate !== preferredDeliveryDate) {
       form.setValue('deliveryDate', preferredDeliveryDate, { shouldValidate: true });
     }
-  }, [preferredDeliveryDate, liveStock, today, dateOptions, dateEligibility, form]);
+  }, [preferredDeliveryDate, liveStock, today, dateOptions, dateEligibility, selectedDate, form]);
 
   useEffect(() => {
     if (!todayCheck.eligible && selectedDate === today) {
@@ -431,6 +430,13 @@ export default function CheckoutPage() {
       hasValidCoordinates(primaryAddress.latitude, primaryAddress.longitude);
     const latitude = hasSavedCoordinates ? primaryAddress.latitude! : activeHubLat;
     const longitude = hasSavedCoordinates ? primaryAddress.longitude! : activeHubLng;
+    const currentDeliveryDate = form.getValues('deliveryDate');
+    const preservedDeliveryDate =
+      currentDeliveryDate && currentDeliveryDate > today
+        ? currentDeliveryDate
+        : preferredDeliveryDate && preferredDeliveryDate > today
+          ? preferredDeliveryDate
+          : today;
     setSelectedAddressId(primaryAddress.id);
     form.reset({
       deliveryAddress: primaryAddress.address,
@@ -441,7 +447,7 @@ export default function CheckoutPage() {
       savedAddressVersion: primaryAddress.version,
       recipientType: 'self',
       recipientName: '',
-      deliveryDate: today,
+      deliveryDate: preservedDeliveryDate,
       paymentMethod: OrderInputPaymentMethod.cod,
       notes: '',
     });
@@ -972,7 +978,13 @@ export default function CheckoutPage() {
                               </ul>
                             </div>
                           )}
-                          <Select value={field.value} onValueChange={field.onChange}>
+                          <Select
+                            value={field.value}
+                            onValueChange={(val) => {
+                              manualDateChangedRef.current = true;
+                              field.onChange(val);
+                            }}
+                          >
                             <FormControl>
                               <SelectTrigger className="bg-background/50 h-12" data-testid="select-delivery-date">
                                 <SelectValue placeholder="Select a date" />
