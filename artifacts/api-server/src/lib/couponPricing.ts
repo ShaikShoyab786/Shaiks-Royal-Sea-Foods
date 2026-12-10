@@ -8,6 +8,7 @@ export type CouponFailureReason =
   | "minimum_subtotal"
   | "usage_limit"
   | "customer_limit"
+  | "today_only"
   | "advance_only";
 
 export const moneyToCents = (value: number): number =>
@@ -43,7 +44,7 @@ export function getCouponFailureReason(
   if (coupon.archivedAt || !coupon.isActive) return "unavailable";
   if (coupon.expiresAt && coupon.expiresAt.getTime() <= now.getTime()) return "expired";
   if (coupon.startsAt && coupon.startsAt.getTime() > now.getTime()) return "not_yet_active";
-  if (coupon.orderDateScope === "advance_only") {
+  if (coupon.orderDateScope === "advance_only" || coupon.orderDateScope === "today_only") {
     const todayStr =
       todayDate ??
       new Intl.DateTimeFormat("en-CA", {
@@ -52,7 +53,12 @@ export function getCouponFailureReason(
         month: "2-digit",
         day: "2-digit",
       }).format(now);
-    if (!deliveryDate || deliveryDate <= todayStr) return "advance_only";
+    if (coupon.orderDateScope === "advance_only" && (!deliveryDate || deliveryDate <= todayStr)) {
+      return "advance_only";
+    }
+    if (coupon.orderDateScope === "today_only" && (!deliveryDate || deliveryDate > todayStr)) {
+      return "today_only";
+    }
   }
   if (subtotalCents < moneyToCents(coupon.minimumSubtotal)) return "minimum_subtotal";
   if (coupon.maxRedemptions !== null && usageCount >= coupon.maxRedemptions) return "usage_limit";
@@ -79,8 +85,10 @@ export function getCouponFailureMessage(reason: CouponFailureReason): string {
       return "Sorry, this coupon has reached its usage limit.";
     case "customer_limit":
       return "You have already used this coupon the maximum number of times.";
+    case "today_only":
+      return "Not eligible for advance dates — this coupon works only for Today's (Instant) booking.";
     case "advance_only":
-      return "This special coupon is valid only for Advance Bookings (Tomorrow or later).";
+      return "Not eligible for today — this coupon works only for Advance Bookings (Tomorrow or later).";
   }
 }
 

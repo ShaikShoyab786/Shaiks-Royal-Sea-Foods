@@ -29,7 +29,7 @@ export const couponsTable = pgTable("coupons", {
   check("coupons_max_redemptions_positive_check", sql`${table.maxRedemptions} IS NULL OR ${table.maxRedemptions} > 0`),
   check("coupons_customer_limit_positive_check", sql`${table.maxRedemptionsPerCustomer} IS NULL OR ${table.maxRedemptionsPerCustomer} > 0`),
   check("coupons_validity_dates_check", sql`${table.startsAt} IS NULL OR ${table.expiresAt} IS NULL OR ${table.startsAt} < ${table.expiresAt}`),
-  check("coupons_order_date_scope_check", sql`${table.orderDateScope} IN ('all', 'advance_only')`),
+  check("coupons_order_date_scope_check", sql`${table.orderDateScope} IN ('all', 'today_only', 'advance_only')`),
 ]);
 
 export type Coupon = typeof couponsTable.$inferSelect;

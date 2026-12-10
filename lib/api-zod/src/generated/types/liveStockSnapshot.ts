@@ -15,5 +15,6 @@ export interface LiveStockSnapshot {
   todayDate: string;
   advanceDates: LiveStockDateLabel[];
   advanceCoupons: LiveStockAdvanceCoupon[];
+  instantCoupons: LiveStockAdvanceCoupon[];
   items: LiveStockPackItem[];
 }

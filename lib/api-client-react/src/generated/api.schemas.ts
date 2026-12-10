@@ -506,6 +506,7 @@ export type CouponOrderDateScope = typeof CouponOrderDateScope[keyof typeof Coup
 
 export const CouponOrderDateScope = {
   all: 'all',
+  today_only: 'today_only',
   advance_only: 'advance_only',
 } as const;
 
@@ -558,6 +559,7 @@ export type CouponInputOrderDateScope = typeof CouponInputOrderDateScope[keyof t
 
 export const CouponInputOrderDateScope = {
   all: 'all',
+  today_only: 'today_only',
   advance_only: 'advance_only',
 } as const;
 
@@ -609,6 +611,7 @@ export type CouponUpdateOrderDateScope = typeof CouponUpdateOrderDateScope[keyof
 
 export const CouponUpdateOrderDateScope = {
   all: 'all',
+  today_only: 'today_only',
   advance_only: 'advance_only',
 } as const;
 
@@ -673,6 +676,7 @@ export const CouponValidationReason = {
   minimum_subtotal: 'minimum_subtotal',
   usage_limit: 'usage_limit',
   customer_limit: 'customer_limit',
+  today_only: 'today_only',
   advance_only: 'advance_only',
 } as const;
 
@@ -1264,6 +1268,7 @@ export interface LiveStockSnapshot {
   todayDate: string;
   advanceDates: LiveStockDateLabel[];
   advanceCoupons: LiveStockAdvanceCoupon[];
+  instantCoupons: LiveStockAdvanceCoupon[];
   items: LiveStockPackItem[];
 }
 

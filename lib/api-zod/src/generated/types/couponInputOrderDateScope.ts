@@ -11,5 +11,6 @@ export type CouponInputOrderDateScope = typeof CouponInputOrderDateScope[keyof t
 
 export const CouponInputOrderDateScope = {
   all: 'all',
+  today_only: 'today_only',
   advance_only: 'advance_only',
 } as const;

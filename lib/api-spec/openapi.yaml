@@ -2315,7 +2315,7 @@ components:
           type: ["integer", "null"]
         orderDateScope:
           type: string
-          enum: [all, advance_only]
+          enum: [all, today_only, advance_only]
         isActive:
           type: boolean
         archivedAt:
@@ -2382,7 +2382,7 @@ components:
           minimum: 1
         orderDateScope:
           type: string
-          enum: [all, advance_only]
+          enum: [all, today_only, advance_only]
           default: all
         isActive:
           type: boolean
@@ -2430,7 +2430,7 @@ components:
           minimum: 1
         orderDateScope:
           type: string
-          enum: [all, advance_only]
+          enum: [all, today_only, advance_only]
         isActive:
           type: boolean
 
@@ -2460,7 +2460,7 @@ components:
           type: boolean
         reason:
           type: ["string", "null"]
-          enum: [invalid, unavailable, expired, not_yet_active, minimum_subtotal, usage_limit, customer_limit, advance_only, null]
+          enum: [invalid, unavailable, expired, not_yet_active, minimum_subtotal, usage_limit, customer_limit, today_only, advance_only, null]
         message:
           type: string
         couponCode:
@@ -3374,6 +3374,10 @@ components:
           type: array
           items:
             $ref: "#/components/schemas/LiveStockAdvanceCoupon"
+        instantCoupons:
+          type: array
+          items:
+            $ref: "#/components/schemas/LiveStockAdvanceCoupon"
         items:
           type: array
           items:
@@ -3383,6 +3387,7 @@ components:
         - todayDate
         - advanceDates
         - advanceCoupons
+        - instantCoupons
         - items
 
     LiveStockEntryInput:

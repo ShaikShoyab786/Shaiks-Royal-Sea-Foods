@@ -20,5 +20,6 @@ export const CouponValidationReason = {
   minimum_subtotal: 'minimum_subtotal',
   usage_limit: 'usage_limit',
   customer_limit: 'customer_limit',
+  today_only: 'today_only',
   advance_only: 'advance_only',
 } as const;

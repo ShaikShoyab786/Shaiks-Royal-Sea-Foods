@@ -124,26 +124,31 @@ export async function buildPublicLiveStockSnapshot() {
       .where(
         and(
           eq(couponsTable.isActive, true),
-          eq(couponsTable.orderDateScope, "advance_only"),
+          inArray(couponsTable.orderDateScope, ["advance_only", "today_only"]),
           isNull(couponsTable.archivedAt),
         ),
       ),
   ]);
 
   const nowMs = Date.now();
-  const advanceCoupons = activeCoupons
-    .filter(
-      (coupon) =>
-        (!coupon.startsAt || coupon.startsAt.getTime() <= nowMs) &&
-        (!coupon.expiresAt || coupon.expiresAt.getTime() > nowMs),
-    )
-    .map((coupon) => ({
-      code: coupon.code,
-      discountType: coupon.discountType as "fixed" | "percentage",
-      discountValue: coupon.discountValue,
-      minimumSubtotal: coupon.minimumSubtotal,
-      maximumDiscountAmount: coupon.maximumDiscountAmount ?? null,
-    }));
+  const validScopedCoupons = activeCoupons.filter(
+    (coupon) =>
+      (!coupon.startsAt || coupon.startsAt.getTime() <= nowMs) &&
+      (!coupon.expiresAt || coupon.expiresAt.getTime() > nowMs),
+  );
+  const toScopedSummary = (coupon: typeof couponsTable.$inferSelect) => ({
+    code: coupon.code,
+    discountType: coupon.discountType as "fixed" | "percentage",
+    discountValue: coupon.discountValue,
+    minimumSubtotal: coupon.minimumSubtotal,
+    maximumDiscountAmount: coupon.maximumDiscountAmount ?? null,
+  });
+  const advanceCoupons = validScopedCoupons
+    .filter((coupon) => coupon.orderDateScope === "advance_only")
+    .map(toScopedSummary);
+  const instantCoupons = validScopedCoupons
+    .filter((coupon) => coupon.orderDateScope === "today_only")
+    .map(toScopedSummary);
 
   const items: Array<{
     productId: number;
@@ -214,6 +219,7 @@ export async function buildPublicLiveStockSnapshot() {
     todayDate,
     advanceDates,
     advanceCoupons,
+    instantCoupons,
     items,
   };
 }

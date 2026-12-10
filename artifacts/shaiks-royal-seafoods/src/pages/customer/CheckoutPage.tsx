@@ -144,6 +144,7 @@ export default function CheckoutPage() {
   const [confirmationOpen, setConfirmationOpen] = useState(false);
   const [pendingOrder, setPendingOrder] = useState<z.infer<typeof checkoutSchema> | null>(null);
   const [couponCodeInput, setCouponCodeInput] = useState('');
+  const [couponError, setCouponError] = useState<string | null>(null);
   const [appliedCoupon, setAppliedCoupon] = useState<CouponValidation | null>(null);
   const [pricingReview, setPricingReview] = useState<OrderPricingReview | null>(null);
   const [verifyingUpiPayment, setVerifyingUpiPayment] = useState(false);
@@ -314,6 +315,7 @@ export default function CheckoutPage() {
   }, [todayCheck.eligible, selectedDate, today, firstEligibleAdvanceDate, form]);
 
   useEffect(() => {
+    setCouponError(null);
     if (!appliedCoupon || items.length === 0) return;
     let cancelled = false;
     void validateCouponMutation
@@ -328,6 +330,7 @@ export default function CheckoutPage() {
         if (cancelled) return;
         if (!result.valid) {
           setAppliedCoupon(null);
+          setCouponError(result.message);
           setPricingReview((prev) => ({
             error: result.message,
             reason: 'coupon_unavailable',
@@ -339,6 +342,7 @@ export default function CheckoutPage() {
             total: (prev?.merchandiseSubtotal ?? result.merchandiseSubtotal) + (prev?.deliveryCharge ?? deliveryCharge),
           }));
         } else {
+          setCouponError(null);
           setAppliedCoupon(result);
         }
       })
@@ -485,12 +489,17 @@ export default function CheckoutPage() {
     if (overrideCode !== undefined) {
       setCouponCodeInput(overrideCode);
     }
+    setCouponError(null);
     if (!code) {
-      toast.error(message('coupon_code_required'));
+      const msg = message('coupon_code_required');
+      setCouponError(msg);
+      toast.error(msg);
       return;
     }
     if (items.length === 0) {
-      toast.error(message('coupon_cart_empty'));
+      const msg = message('coupon_cart_empty');
+      setCouponError(msg);
+      toast.error(msg);
       return;
     }
     try {
@@ -500,21 +509,26 @@ export default function CheckoutPage() {
       if (!result.valid) {
         setAppliedCoupon(null);
         setPricingReview(null);
+        setCouponError(result.message);
         toast.error(result.message);
         return;
       }
       setAppliedCoupon(result);
       setPricingReview(null);
+      setCouponError(null);
       setCouponCodeInput(result.couponCode ?? code);
       toast.success(result.message);
     } catch (error: any) {
-      toast.error(error?.data?.error || message('coupon_service_failure'));
+      const msg = error?.data?.error || message('coupon_service_failure');
+      setCouponError(msg);
+      toast.error(msg);
     }
   };
 
   const removeCoupon = () => {
     setAppliedCoupon(null);
     setPricingReview(null);
+    setCouponError(null);
     setCouponCodeInput('');
   };
 
@@ -1180,6 +1194,24 @@ export default function CheckoutPage() {
                         <TicketPercent className="h-4 w-4 text-primary" />
                         Coupon code
                       </label>
+                      {liveStock?.settings.enabled && selectedDate <= today && (liveStock.instantCoupons?.length ?? 0) > 0 && (
+                        <div className="mb-2.5 flex flex-wrap items-center gap-1.5 rounded-lg border border-emerald-500/35 bg-emerald-500/10 px-2.5 py-2 text-xs">
+                          <span className="font-semibold text-emerald-900 dark:text-emerald-200">
+                            Instant delivery offer:
+                          </span>
+                          {liveStock.instantCoupons.map((coupon) => (
+                            <button
+                              key={coupon.code}
+                              type="button"
+                              disabled={validateCouponMutation.isPending}
+                              onClick={() => void applyCoupon(coupon.code)}
+                              className="inline-flex items-center gap-1 rounded-full border border-emerald-600/40 bg-card px-2 py-0.5 font-mono text-[11px] font-bold text-emerald-700 hover:bg-emerald-600 hover:text-white cursor-pointer transition dark:text-emerald-300"
+                            >
+                              {coupon.code} · {formatAdvanceCouponSummary(coupon)}
+                            </button>
+                          ))}
+                        </div>
+                      )}
                       {liveStock?.settings.enabled && liveStock.advanceCoupons.length > 0 && (
                         <div className="mb-2.5 flex flex-wrap items-center gap-1.5 rounded-lg border border-amber-500/35 bg-amber-500/10 px-2.5 py-2 text-xs">
                           <span className="font-semibold text-amber-900 dark:text-amber-200">
@@ -1217,6 +1249,7 @@ export default function CheckoutPage() {
                           onChange={(event) => {
                             const nextCode = event.target.value;
                             setCouponCodeInput(nextCode);
+                            setCouponError(null);
                             if (appliedCoupon && nextCode.trim().toUpperCase() !== appliedCoupon.couponCode) {
                               setAppliedCoupon(null);
                               setPricingReview(null);
@@ -1248,7 +1281,13 @@ export default function CheckoutPage() {
                           </Button>
                         </div>
                       )}
-                      {pricingReview?.couponMessage && !appliedCoupon && (
+                      {couponError && !appliedCoupon && (
+                        <div role="alert" className="mt-2 flex items-start gap-2 rounded-lg border border-destructive/30 bg-destructive/10 px-2.5 py-2 text-xs font-medium text-destructive" data-testid="text-coupon-error">
+                          <AlertCircle className="mt-0.5 h-3.5 w-3.5 shrink-0" />
+                          <span>{couponError}</span>
+                        </div>
+                      )}
+                      {pricingReview?.couponMessage && !appliedCoupon && !couponError && (
                         <p role="alert" className="mt-2 text-sm text-destructive">{pricingReview.couponMessage}</p>
                       )}
                       {pricingReview?.reason === 'pricing_changed' && (

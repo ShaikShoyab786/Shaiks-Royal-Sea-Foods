@@ -117,3 +117,45 @@ test("advance_only coupons fail for today's date and succeed for advance dates",
     null,
   );
 });
+
+test("today_only coupons succeed for today's date and fail for advance dates", () => {
+  const today = indiaDateString(0);
+  const tomorrow = indiaDateString(1);
+  const coupon = {
+    id: 2,
+    code: "INSTANT100",
+    discountType: "fixed",
+    discountValue: 100,
+    minimumSubtotal: 500,
+    maximumDiscountAmount: null,
+    startsAt: null,
+    expiresAt: null,
+    maxRedemptions: null,
+    maxRedemptionsPerCustomer: null,
+    orderDateScope: "today_only",
+    isActive: true,
+    archivedAt: null,
+    createdAt: new Date(),
+    updatedAt: new Date(),
+  };
+
+  assert.equal(
+    getCouponFailureReason(coupon, {
+      subtotalCents: 60_000,
+      usageCount: 0,
+      customerUsageCount: 0,
+      deliveryDate: tomorrow,
+    }),
+    "today_only",
+  );
+
+  assert.equal(
+    getCouponFailureReason(coupon, {
+      subtotalCents: 60_000,
+      usageCount: 0,
+      customerUsageCount: 0,
+      deliveryDate: today,
+    }),
+    null,
+  );
+});

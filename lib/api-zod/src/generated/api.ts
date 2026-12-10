@@ -641,7 +641,7 @@ export const ListCouponsResponseItem = zod.object({
   "expiresAt": zod.coerce.date().nullable(),
   "maxRedemptions": zod.number().nullable(),
   "maxRedemptionsPerCustomer": zod.number().nullable(),
-  "orderDateScope": zod.enum(['all', 'advance_only']).optional(),
+  "orderDateScope": zod.enum(['all', 'today_only', 'advance_only']).optional(),
   "isActive": zod.boolean(),
   "archivedAt": zod.coerce.date().nullable(),
   "status": zod.enum(['active', 'inactive', 'expired', 'not_yet_active', 'archived']),
@@ -683,7 +683,7 @@ export const CreateCouponBody = zod.object({
   "expiresAt": zod.coerce.date().nullish(),
   "maxRedemptions": zod.number().min(1).nullish(),
   "maxRedemptionsPerCustomer": zod.number().min(1).nullish(),
-  "orderDateScope": zod.enum(['all', 'advance_only']).default(createCouponBodyOrderDateScopeDefault),
+  "orderDateScope": zod.enum(['all', 'today_only', 'advance_only']).default(createCouponBodyOrderDateScopeDefault),
   "isActive": zod.boolean().default(createCouponBodyIsActiveDefault)
 })
 
@@ -698,7 +698,7 @@ export const CreateCouponResponse = zod.object({
   "expiresAt": zod.coerce.date().nullable(),
   "maxRedemptions": zod.number().nullable(),
   "maxRedemptionsPerCustomer": zod.number().nullable(),
-  "orderDateScope": zod.enum(['all', 'advance_only']).optional(),
+  "orderDateScope": zod.enum(['all', 'today_only', 'advance_only']).optional(),
   "isActive": zod.boolean(),
   "archivedAt": zod.coerce.date().nullable(),
   "status": zod.enum(['active', 'inactive', 'expired', 'not_yet_active', 'archived']),
@@ -729,7 +729,7 @@ export const ValidateCouponBody = zod.object({
 
 export const ValidateCouponResponse = zod.object({
   "valid": zod.boolean(),
-  "reason": zod.union([zod.literal('invalid'),zod.literal('unavailable'),zod.literal('expired'),zod.literal('not_yet_active'),zod.literal('minimum_subtotal'),zod.literal('usage_limit'),zod.literal('customer_limit'),zod.literal('advance_only'),zod.literal(null)]).nullable(),
+  "reason": zod.union([zod.literal('invalid'),zod.literal('unavailable'),zod.literal('expired'),zod.literal('not_yet_active'),zod.literal('minimum_subtotal'),zod.literal('usage_limit'),zod.literal('customer_limit'),zod.literal('today_only'),zod.literal('advance_only'),zod.literal(null)]).nullable(),
   "message": zod.string(),
   "couponCode": zod.string().nullable(),
   "discountType": zod.union([zod.literal('fixed'),zod.literal('percentage'),zod.literal(null)]).nullable(),
@@ -775,7 +775,7 @@ export const UpdateCouponBody = zod.object({
   "expiresAt": zod.coerce.date().nullish(),
   "maxRedemptions": zod.number().min(1).nullish(),
   "maxRedemptionsPerCustomer": zod.number().min(1).nullish(),
-  "orderDateScope": zod.enum(['all', 'advance_only']).optional(),
+  "orderDateScope": zod.enum(['all', 'today_only', 'advance_only']).optional(),
   "isActive": zod.boolean().optional()
 })
 
@@ -790,7 +790,7 @@ export const UpdateCouponResponse = zod.object({
   "expiresAt": zod.coerce.date().nullable(),
   "maxRedemptions": zod.number().nullable(),
   "maxRedemptionsPerCustomer": zod.number().nullable(),
-  "orderDateScope": zod.enum(['all', 'advance_only']).optional(),
+  "orderDateScope": zod.enum(['all', 'today_only', 'advance_only']).optional(),
   "isActive": zod.boolean(),
   "archivedAt": zod.coerce.date().nullable(),
   "status": zod.enum(['active', 'inactive', 'expired', 'not_yet_active', 'archived']),
@@ -817,7 +817,7 @@ export const ArchiveCouponResponse = zod.object({
   "expiresAt": zod.coerce.date().nullable(),
   "maxRedemptions": zod.number().nullable(),
   "maxRedemptionsPerCustomer": zod.number().nullable(),
-  "orderDateScope": zod.enum(['all', 'advance_only']).optional(),
+  "orderDateScope": zod.enum(['all', 'today_only', 'advance_only']).optional(),
   "isActive": zod.boolean(),
   "archivedAt": zod.coerce.date().nullable(),
   "status": zod.enum(['active', 'inactive', 'expired', 'not_yet_active', 'archived']),
@@ -2393,6 +2393,13 @@ export const GetPublicLiveStockResponse = zod.object({
   "minimumSubtotal": zod.number(),
   "maximumDiscountAmount": zod.number().nullable()
 })),
+  "instantCoupons": zod.array(zod.object({
+  "code": zod.string(),
+  "discountType": zod.enum(['fixed', 'percentage']),
+  "discountValue": zod.number(),
+  "minimumSubtotal": zod.number(),
+  "maximumDiscountAmount": zod.number().nullable()
+})),
   "items": zod.array(zod.object({
   "productId": zod.number(),
   "packOptionId": zod.string(),
@@ -2488,6 +2495,13 @@ export const UpdateLiveStockEntryResponse = zod.object({
   "shortLabel": zod.string()
 })),
   "advanceCoupons": zod.array(zod.object({
+  "code": zod.string(),
+  "discountType": zod.enum(['fixed', 'percentage']),
+  "discountValue": zod.number(),
+  "minimumSubtotal": zod.number(),
+  "maximumDiscountAmount": zod.number().nullable()
+})),
+  "instantCoupons": zod.array(zod.object({
   "code": zod.string(),
   "discountType": zod.enum(['fixed', 'percentage']),
   "discountValue": zod.number(),

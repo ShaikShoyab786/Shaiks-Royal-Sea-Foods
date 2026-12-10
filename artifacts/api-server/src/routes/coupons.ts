@@ -98,7 +98,10 @@ function couponToResponse(
 ) {
   return {
     ...coupon,
-    orderDateScope: coupon.orderDateScope === "advance_only" ? "advance_only" : "all",
+    orderDateScope:
+      coupon.orderDateScope === "advance_only" || coupon.orderDateScope === "today_only"
+        ? coupon.orderDateScope
+        : "all",
     startsAt: coupon.startsAt?.toISOString() ?? null,
     expiresAt: coupon.expiresAt?.toISOString() ?? null,
     archivedAt: coupon.archivedAt?.toISOString() ?? null,
