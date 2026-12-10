@@ -8,6 +8,7 @@ import {
   Sparkles,
   TicketPercent,
   ArrowRight,
+  Zap,
 } from "lucide-react";
 import type { LiveStockSnapshot, Product, Timeslot } from "@workspace/api-client-react";
 import { Button } from "@/components/ui/button";
@@ -27,6 +28,7 @@ interface HeroLiveStockWidgetProps {
   timeslots: Timeslot[];
   preferredDate: string | null;
   onSelectAdvanceDate: (date: string, label: string) => void;
+  onBookNowToday: () => void;
   advanceDialogOpen: boolean;
   onOpenAdvanceDialog: (open: boolean) => void;
 }
@@ -61,6 +63,7 @@ export function HeroLiveStockCard({
   products,
   timeslots,
   preferredDate,
+  onBookNowToday,
   onOpenAdvanceDialog,
 }: Omit<HeroLiveStockWidgetProps, "onSelectAdvanceDate" | "advanceDialogOpen">) {
   const [nowMs, setNowMs] = useState(() => Date.now());
@@ -242,38 +245,54 @@ export function HeroLiveStockCard({
         </div>
       )}
 
-      {/* Advance Coupon Highlight + Direct Advance Booking Button */}
-      {liveStock.settings.advanceBookingEnabled && (
-        <div className="mt-3.5 space-y-2.5 border-t border-border/50 pt-3">
-          {liveStock.advanceCoupons.length > 0 && (
-            <div className="flex items-center justify-between gap-2 rounded-lg border border-amber-500/35 bg-amber-500/10 px-2.5 py-1.5 text-[11px]">
-              <span className="flex items-center gap-1.5 font-semibold text-amber-900 dark:text-amber-200">
-                <TicketPercent className="h-3.5 w-3.5 shrink-0" />
-                Advance Offer: <span className="font-mono font-bold">{liveStock.advanceCoupons[0].code}</span>
-              </span>
-              <span className="font-semibold text-primary">
-                {formatAdvanceCouponSummary(liveStock.advanceCoupons[0])}
-              </span>
-            </div>
-          )}
+      {/* Advance Coupon Highlight + Book Now (Today) & Advance Book Buttons */}
+      <div className="mt-3.5 space-y-2.5 border-t border-border/50 pt-3">
+        {liveStock.settings.advanceBookingEnabled && liveStock.advanceCoupons.length > 0 && (
+          <div className="flex items-center justify-between gap-2 rounded-lg border border-amber-500/35 bg-amber-500/10 px-2.5 py-1.5 text-[11px]">
+            <span className="flex items-center gap-1.5 font-semibold text-amber-900 dark:text-amber-200">
+              <TicketPercent className="h-3.5 w-3.5 shrink-0" />
+              Advance Offer: <span className="font-mono font-bold">{liveStock.advanceCoupons[0].code}</span>
+            </span>
+            <span className="font-semibold text-primary">
+              {formatAdvanceCouponSummary(liveStock.advanceCoupons[0])}
+            </span>
+          </div>
+        )}
 
+        <div className={`grid gap-2 ${liveStock.settings.advanceBookingEnabled ? "grid-cols-2" : "grid-cols-1"}`}>
           <Button
             type="button"
-            variant="secondary"
-            onClick={() => onOpenAdvanceDialog(true)}
-            className="w-full justify-between rounded-xl border border-primary/25 bg-primary/10 px-3.5 py-2.5 text-xs font-bold text-primary hover:bg-primary hover:text-primary-foreground transition-all"
-            data-testid="button-hero-card-advance-book"
+            disabled={isClosedToday || (trackedRows.length > 0 && totalRemainingToday <= 0)}
+            onClick={onBookNowToday}
+            className="w-full justify-center gap-1.5 rounded-xl bg-emerald-600 px-3 py-2.5 text-xs font-bold text-white shadow-sm hover:bg-emerald-700 disabled:bg-muted disabled:text-muted-foreground"
+            data-testid="button-hero-card-book-now"
           >
-            <span className="flex items-center gap-2">
-              <CalendarClock className="h-4 w-4 shrink-0" />
-              {activeAdvanceLabel
-                ? `Advance Date Set: ${activeAdvanceLabel} (Change)`
-                : `Advance Book (Tomorrow – +${liveStock.settings.advanceBookingDays} Days)`}
+            <Zap className="h-3.5 w-3.5 shrink-0" />
+            <span>
+              {isClosedToday
+                ? "Today Closed"
+                : trackedRows.length > 0 && totalRemainingToday <= 0
+                  ? "Today Sold Out"
+                  : "Book Now"}
             </span>
-            <ArrowRight className="h-4 w-4 shrink-0" />
           </Button>
+
+          {liveStock.settings.advanceBookingEnabled && (
+            <Button
+              type="button"
+              variant="secondary"
+              onClick={() => onOpenAdvanceDialog(true)}
+              className="w-full justify-center gap-1.5 rounded-xl border border-primary/30 bg-primary/10 px-3 py-2.5 text-xs font-bold text-primary hover:bg-primary hover:text-primary-foreground transition-all"
+              data-testid="button-hero-card-advance-book"
+            >
+              <CalendarClock className="h-3.5 w-3.5 shrink-0" />
+              <span className="truncate">
+                {activeAdvanceLabel ? `Adv: ${activeAdvanceLabel}` : "Advance Book"}
+              </span>
+            </Button>
+          )}
         </div>
-      )}
+      </div>
     </div>
   );
 }

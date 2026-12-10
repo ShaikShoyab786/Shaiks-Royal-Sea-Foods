@@ -136,38 +136,52 @@ export default function LandingPage() {
 
             {/* CTA buttons */}
             <div className="flex flex-col sm:flex-row flex-wrap gap-3 pt-1">
-              <Link href="/products">
-                <Button size="lg" className="w-full sm:w-auto px-7 rounded-full shadow-[0_0_24px_rgba(212,175,55,0.35)] hover:shadow-[0_0_36px_rgba(212,175,55,0.55)] transition-all duration-300 hover:scale-[1.02] active:scale-[0.98]">
-                  Shop Now
-                </Button>
-              </Link>
               {liveStock?.settings.enabled && liveStock.settings.advanceBookingEnabled ? (
-                <Button
-                  type="button"
-                  variant="outline"
-                  size="lg"
-                  onClick={() => setAdvanceModalOpen(true)}
-                  className="w-full sm:w-auto px-7 rounded-full border-primary/50 bg-card/60 backdrop-blur-sm text-primary hover:bg-primary hover:text-primary-foreground transition-all duration-200 gap-2"
-                  data-testid="button-hero-advance-book"
-                >
-                  <CalendarClock className="h-4 w-4" />
-                  Advance Book ({liveStock.settings.advanceBookingDays}d)
-                </Button>
+                <>
+                  <Button
+                    type="button"
+                    size="lg"
+                    onClick={() => {
+                      setPreferredDeliveryDate(null);
+                      navigate('/products');
+                    }}
+                    className="w-full sm:w-auto px-7 rounded-full bg-emerald-600 text-white hover:bg-emerald-700 shadow-[0_0_24px_rgba(16,185,129,0.3)] transition-all duration-300 hover:scale-[1.02] active:scale-[0.98]"
+                    data-testid="button-hero-book-now"
+                  >
+                    Book Now (Today)
+                  </Button>
+                  <Button
+                    type="button"
+                    variant="outline"
+                    size="lg"
+                    onClick={() => setAdvanceModalOpen(true)}
+                    className="w-full sm:w-auto px-7 rounded-full border-primary/50 bg-card/60 backdrop-blur-sm text-primary hover:bg-primary hover:text-primary-foreground transition-all duration-200 gap-2"
+                    data-testid="button-hero-advance-book"
+                  >
+                    <CalendarClock className="h-4 w-4" />
+                    Advance Book ({liveStock.settings.advanceBookingDays}d)
+                  </Button>
+                  <a href="#products" className="sm:hidden lg:inline-flex">
+                    <Button variant="ghost" size="lg" className="w-full sm:w-auto px-5 rounded-full text-primary hover:bg-primary/10 gap-1.5">
+                      Explore Catch
+                      <ArrowRight className="h-4 w-4" />
+                    </Button>
+                  </a>
+                </>
               ) : (
-                <a href="#products">
-                  <Button variant="outline" size="lg" className="w-full sm:w-auto px-8 rounded-full border-primary/40 text-primary hover:bg-primary/10 hover:border-primary/60 transition-all duration-200">
-                    Explore Products
-                    <ArrowRight className="ml-2 h-4 w-4" />
-                  </Button>
-                </a>
-              )}
-              {liveStock?.settings.enabled && liveStock.settings.advanceBookingEnabled && (
-                <a href="#products" className="sm:hidden lg:inline-flex">
-                  <Button variant="ghost" size="lg" className="w-full sm:w-auto px-5 rounded-full text-primary hover:bg-primary/10 gap-1.5">
-                    Explore Catch
-                    <ArrowRight className="h-4 w-4" />
-                  </Button>
-                </a>
+                <>
+                  <Link href="/products">
+                    <Button size="lg" className="w-full sm:w-auto px-8 rounded-full shadow-[0_0_24px_rgba(212,175,55,0.35)] hover:shadow-[0_0_36px_rgba(212,175,55,0.55)] transition-all duration-300 hover:scale-[1.02] active:scale-[0.98]">
+                      Shop Now
+                    </Button>
+                  </Link>
+                  <a href="#products">
+                    <Button variant="outline" size="lg" className="w-full sm:w-auto px-8 rounded-full border-primary/40 text-primary hover:bg-primary/10 hover:border-primary/60 transition-all duration-200">
+                      Explore Products
+                      <ArrowRight className="ml-2 h-4 w-4" />
+                    </Button>
+                  </a>
+                </>
               )}
             </div>
           </div>
@@ -179,6 +193,10 @@ export default function LandingPage() {
                 products={products ?? []}
                 timeslots={timeslots ?? []}
                 preferredDate={preferredDeliveryDate}
+                onBookNowToday={() => {
+                  setPreferredDeliveryDate(null);
+                  navigate('/products');
+                }}
                 onOpenAdvanceDialog={setAdvanceModalOpen}
               />
             </div>
